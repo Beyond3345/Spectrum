@@ -41,7 +41,6 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::Line => "Line",
         Key::UpDownAt => "Up and down, at x =",
         Key::AcrossAt => "Across, at y =",
-        Key::To => "To",
         Key::LabelLatex => "Label (LaTeX)",
         Key::LabelGoes => "Label goes",
         Key::AboveRight => "Above right",
@@ -180,6 +179,9 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::AxesBox => "Box",
         Key::AxesSketch => "Sketch: arrows, no ticks",
         Key::XScale => "x scale",
+        Key::LogStartHint => {
+            "A logarithmic x axis needs each series to start above 0, or the plot doesn’t compile."
+        }
         Key::YScale => "y scale",
         Key::Linear => "Linear",
         Key::Logarithmic => "Logarithmic",
@@ -208,6 +210,7 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::AddSeries => "Add a series",
         Key::AddAnnotation => "Add an annotation",
         Key::SeriesKind => "Series {n}: {kind}",
+        Key::AnnotationAt => "{kind}: {at}",
         Key::InPanel => "Panel {n}, {name}",
         Key::AllPanels => "All panels",
         Key::GroupColumns => "Panels in a row",

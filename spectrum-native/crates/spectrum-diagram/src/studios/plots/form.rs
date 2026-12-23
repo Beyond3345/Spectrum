@@ -2,6 +2,7 @@
 //! fields, the notes under them, and which panel of a group an id is in.
 
 use super::code::{fit_equation, points_of};
+use super::eval::Expression;
 use super::model::{Piece, PlotModel, Series, Source};
 use super::studio::{choice, series_label, words};
 use crate::draw::annotate;
@@ -393,10 +394,16 @@ fn look_fields(rows: &mut Rows, s: &Series, model: &PlotModel) {
     if data || s.source == Source::Points {
         rows.toggle("bars", "Bars", s.bars);
     }
+    // arrows, bars and stems are what these draw: with no line they are the same, or gone
+    let drawn = s.source == Source::Quiver || s.bars || s.stem;
+    let lines: Vec<_> = LINES
+        .into_iter()
+        .filter(|(id, _)| *id != "none" || !drawn || s.line == "none")
+        .collect();
     rows.choice(
         "line",
         "Line",
-        &LINES,
+        &lines,
         if s.line.is_empty() { "solid" } else { &s.line },
     );
     if s.source != Source::Quiver {
@@ -448,7 +455,13 @@ pub(super) fn axes_fields(model: &PlotModel, si: Option<bool>) -> Vec<Field> {
     } else {
         &model.grid
     };
-    rows.choice("grid", "Grid", &GRIDS, grid);
+    // only a log axis has minor ticks for minor lines to stand on
+    let log = model.xmode == "log" || model.ymode == "log";
+    let grids: Vec<_> = GRIDS
+        .into_iter()
+        .filter(|(id, _)| *id != "both" || log || grid == "both")
+        .collect();
+    rows.choice("grid", "Grid", &grids, grid);
     rows.text("width", "Width in cm", &model.width);
     rows.text("height", "Height in cm", &model.height);
     rows.toggle("equal", "Equal axes", model.equal);
@@ -713,8 +726,23 @@ pub(super) fn series_hint(s: &Series, model: &PlotModel, field: &str) -> FieldHi
     FieldHint { note, placeholder }
 }
 
-pub(super) fn axes_hint(field: &str) -> FieldHint {
+/// Whether a series starts where a log axis has no place, which pgfplots refuses.
+fn starts_off_log(model: &PlotModel) -> bool {
+    model.series.iter().any(|s| {
+        let ends: Vec<&String> = match s.source {
+            Source::Points | Source::Data | Source::Histogram => Vec::new(),
+            Source::Signal if !matches!(s.signal.as_str(), "sine" | "rectified") => Vec::new(),
+            Source::Piecewise => s.pieces.iter().flat_map(|p| [&p.from, &p.to]).collect(),
+            _ => vec![&s.from, &s.to],
+        };
+        let off = |end: &String| Expression::constant(end).is_some_and(|v| v <= 0.);
+        ends.into_iter().any(off)
+    })
+}
+
+pub(super) fn axes_hint(model: &PlotModel, field: &str) -> FieldHint {
     let note = match field {
+        "xmode" if model.xmode == "log" && starts_off_log(model) => t(Key::LogStartHint),
         "equal" => t(Key::EqualHint),
         "bw" => t(Key::BwHint),
         "yticks" => t(Key::TicksHint),

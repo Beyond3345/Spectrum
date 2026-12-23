@@ -3,7 +3,7 @@
 
 use super::hand_edits::{drawn, page, plot};
 use super::*;
-use crate::studio::Inspector;
+use crate::studio::{Field, FieldKind, Inspector};
 use crate::studios::plots::model::PlotModel;
 use serde_json::json;
 
@@ -97,7 +97,7 @@ const FORMS: [Form; 13] = [
     ),
     (
         "points",
-        &[("points", "1, 2\n2, 3"), ("bars", "on"), ("line", "none")],
+        &[("points", "1, 2\n2, 3"), ("line", "none"), ("bars", "on")],
         &["ybar", "only marks"],
     ),
     (
@@ -204,8 +204,9 @@ const FORMS: [Form; 13] = [
     ),
     (
         "histogram",
-        &[("points", "1 2 2 3 3 3"), ("bins", "3")],
-        &["ybar interval"],
+        &[("points", "1 2 2 3 3 3"), ("bins", "3"), ("colour", "teal")],
+        // the fill is a tint of the colour, so it comes after it
+        &["color=teal, no markers, ybar interval, fill=.!30"],
     ),
 ];
 
@@ -270,6 +271,7 @@ const AXES: [(&str, &str, &str); 22] = [
     ("ymin", "1", "ymin=1"),
     ("ymax", "100", "ymax=100"),
     ("legendPos", "below", "legend columns=-1"),
+    ("xmode", "log", "xmode=log"),
     ("grid", "both", "grid=both"),
     ("width", "9", "width=9cm"),
     ("height", "6.5", "height=6.5cm"),
@@ -277,7 +279,6 @@ const AXES: [(&str, &str, &str); 22] = [
     ("xReverse", "on", "x dir=reverse"),
     ("bw", "on", "black white"),
     ("axes", "sketch", "axis lines=middle"),
-    ("xmode", "log", "xmode=log"),
     ("ymode", "log", "ymode=log"),
     ("xticks", "1; pi = $\\pi$", "xtick={1,pi}"),
     ("yticks", "10", "ytick={10}"),
@@ -327,15 +328,106 @@ fn every_axes_field_is_written_and_reads_back() {
     assert_eq!(value(&session, "axis", "grid").as_deref(), Some("none"));
 }
 
+/// A field's other values: the other options of a menu, the other way of a switch.
+fn others(field: &Field) -> Vec<FieldValue> {
+    let text = |v: &str| FieldValue::Text(v.into());
+    match &field.kind {
+        FieldKind::Toggle => vec![FieldValue::On(field.value != FieldValue::On(true))],
+        FieldKind::Choice(options) => {
+            let now = field.value.text();
+            let others = options.iter().filter(|(v, _)| *v != now);
+            others.map(|(v, _)| text(v)).collect()
+        }
+        FieldKind::Colour(_) => vec![text("teal"), text("#1f4e9c"), text("blue!15")],
+        _ => vec![text("1.5")],
+    }
+}
+
+/// Each field of the axes and of each kind of annotation changes the code, one at a time, in a plot
+/// that has a legend, a unit in a label and two curves.
+#[test]
+fn no_field_of_the_axes_or_an_annotation_does_nothing() {
+    let start = || {
+        let mut session = plot(&json!([
+            { "id": "s1", "expr": "x^2", "from": "0.5", "to": "3", "legend": "L" },
+            { "id": "s2", "expr": "x", "from": "0.5", "to": "3" },
+        ]));
+        fill(&mut session, "axis", "xlabel", "Time (s)");
+        let id = add(&mut session, "add-annotation");
+        (session, id)
+    };
+    let mut idle = Vec::new();
+    let mut check = |id: &str, make: &dyn Fn() -> Session| {
+        for field in shown(&make(), id).fields {
+            for value in others(&field) {
+                let mut session = make();
+                let before = session.code().to_owned();
+                let set = session.set_field(&[id.to_owned()], &field.id, &value);
+                if !set || session.code() == before {
+                    idle.push(format!("{id} {} = {}", field.id, value.text()));
+                }
+            }
+        }
+    };
+    check("axis", &|| start().0);
+    let (_, id) = start();
+    for kind in ["point", "tangent", "secant", "line", "area", "label"] {
+        let make = || {
+            let mut session = start().0;
+            if kind != "point" {
+                fill(&mut session, &id, "kind", kind);
+            }
+            let at = if kind == "line" { "2" } else { "1" };
+            fill(&mut session, &id, "at", at);
+            if matches!(kind, "point" | "label") {
+                fill(&mut session, &id, "text", "$P$");
+            }
+            session
+        };
+        let _ = page(make().code());
+        check(&id, &make);
+    }
+    assert!(idle.is_empty(), "these do nothing: {idle:#?}");
+}
+
+/// "Major and minor lines" prints the page of "Major lines" on linear axes, which have no minor ticks.
+#[test]
+fn minor_lines_are_offered_where_there_are_minor_ticks() {
+    let mut session = plot(&json!([{ "id": "s1", "expr": "x", "from": "1", "to": "3" }]));
+    let both = FieldValue::Text("both".into());
+    assert!(!session.set_style("grid", &both));
+    fill(&mut session, "axis", "xmode", "log");
+    assert!(session.set_style("grid", &both));
+    // one that has them keeps them in the menu
+    fill(&mut session, "axis", "xmode", "");
+    assert_eq!(value(&session, "axis", "grid").as_deref(), Some("both"));
+}
+
+/// A log axis that a series starts at 0 on doesn't compile, and the form says why.
+#[test]
+fn a_log_axis_says_where_a_series_can_start() {
+    let mut session = plot(&json!([{ "id": "s1", "expr": "x^2", "from": "-2", "to": "2" }]));
+    let note = |session: &Session| {
+        let (studio, drawing) = (session.studio().unwrap(), session.drawing().unwrap());
+        studio.hint(drawing, &[], "xmode").note
+    };
+    assert_eq!(note(&session), "");
+    fill(&mut session, "axis", "xmode", "log");
+    assert!(note(&session).contains("above 0"), "{}", note(&session));
+    fill(&mut session, "s1", "from", "0.1");
+    assert_eq!(note(&session), "");
+    let _ = page(session.code());
+}
+
 /// Each kind alone, each with its defaults and with its fields filled in, compiled where TeX is.
 #[test]
 fn a_plot_of_each_kind_built_by_the_form_compiles() {
     for (kind, fields, _) in FORMS {
-        if kind == "data" {
-            // the file isn't beside the page: its code is checked above
-            continue;
-        }
         for fields in [&[][..], fields] {
+            if kind == "data" && fields.is_empty() {
+                // draws nothing until its file is picked
+                continue;
+            }
             let (mut session, id) = built(kind, fields);
             // alone, but for a fit's points
             if kind != "fit" {

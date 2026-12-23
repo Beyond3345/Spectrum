@@ -299,6 +299,27 @@ mod mac {
         save(cx, window, &format!("composer-circuit-sets{tag}"));
     }
 
+    /// A plot's own page, printed by the TeX on this Mac.
+    fn printed(
+        root: &Path,
+        plot: &spectrum_diagram::Session,
+        name: &str,
+        pdf: Option<&PathBuf>,
+    ) -> Option<PathBuf> {
+        // no PDFium to show it with
+        pdf?;
+        let tex = format!("{name}.tex");
+        std::fs::write(root.join(&tex), plot.code()).unwrap();
+        let ran = std::process::Command::new("/Library/TeX/texbin/pdflatex")
+            .args(["-interaction=batchmode", &tex])
+            .current_dir(root)
+            .output();
+        ran.ok()?
+            .status
+            .success()
+            .then(|| root.join(format!("{name}.pdf")))
+    }
+
     /// The plot form (B-101): the axes with nothing selected, a series of three kinds with its
     /// fold open, an annotation, and a panel of a group. Each form's foot as well.
     fn plot_form(
@@ -319,7 +340,11 @@ mod mac {
             )
         };
         let rel = "diagrams/form.tex";
-        std::fs::write(root.join("load.csv"), "time,load,error\n0,1,0.1\n1,3,0.2\n").unwrap();
+        std::fs::write(
+            root.join("load.csv"),
+            "time,load,error\n0,5,0.4\n1,6,0.3\n2,2,0.5\n3,3,0.4\n",
+        )
+        .unwrap();
         let text = spectrum_diagram::catalogue::starter("plot")
             .and_then(spectrum_diagram::catalogue::Starter::file_text)
             .unwrap();
@@ -332,7 +357,6 @@ mod mac {
         set("s1", "line", "dashed");
         set("s1", "colour", "#1f4e9c");
         set("s1", "legend", "$f(x)$");
-        set("axis", "grid", "both");
         let points = plot.run(&[], "add-series").unwrap();
         let data = plot.run(&[], "add-series").unwrap();
         let point = plot.run(&[], "add-annotation").unwrap();
@@ -343,13 +367,33 @@ mod mac {
             assert!(plot.set_field(&data, field, &FieldValue::Text(value.into())));
         }
         std::fs::write(root.join(rel), plot.file_text()).unwrap();
-        for (name, picked) in [
-            ("axes", Vec::new()),
-            ("function", on("s1").to_vec()),
-            ("points", points),
-            ("data", data),
-            ("annotation", point),
+        let page = printed(root, &plot, "form", pdf);
+        // the same with something set under each fold, which opens it
+        let mut set = |id: &str, field: &str, value: &str| {
+            let value = FieldValue::Text(value.into());
+            assert!(plot.set_field(&on(id), field, &value), "{id} {field}");
+        };
+        set("axis", "width", "9");
+        set("axis", "height", "6");
+        set(&points[0], "mark", "square*");
+        set(&points[0], "colour", "teal");
+        set(&data[0], "yerr", "error");
+        set(&point[0], "colour", "blue!50");
+        let open_page = printed(root, &plot, "form-open", pdf);
+        let opened = "diagrams/form-open.tex";
+        std::fs::write(root.join(opened), plot.file_text()).unwrap();
+        for (name, rel, picked) in [
+            ("axes", rel, Vec::new()),
+            ("axes-open", opened, Vec::new()),
+            ("function-open", rel, on("s1").to_vec()),
+            ("points", rel, points.clone()),
+            ("points-open", opened, points),
+            ("data", rel, data.clone()),
+            ("data-open", opened, data),
+            ("annotation-open", opened, point),
         ] {
+            let page = if rel == opened { &open_page } else { &page };
+            let pdf = page.as_ref().or(pdf);
             let (window, view) = open(cx, root, Some(rel), pdf.cloned(), size);
             cx.update(|cx| view.update(cx, |v, cx| v.select(&picked, cx)));
             save(cx, window, &format!("composer-plot-{name}{tag}"));
@@ -363,6 +407,18 @@ mod mac {
                 },
             );
             save(cx, window, &format!("composer-plot-{name}-foot{tag}"));
+            if name == "function-open" {
+                // the round swatch at the foot, over the box for the colour
+                let at = gpui_kit::point(px(size.0 - 177.), px(size.1 - 57.));
+                cx.simulate_click(window.into(), at, gpui_kit::Modifiers::default());
+                save(cx, window, &format!("composer-plot-colour{tag}"));
+            }
+            if name == "axes" {
+                let (window, _) = open(cx, root, Some(rel), pdf.cloned(), size);
+                let at = gpui_kit::point(px(size.0 - 98.), px(97.));
+                cx.simulate_click(window.into(), at, gpui_kit::Modifiers::default());
+                save(cx, window, &format!("composer-plot-menu{tag}"));
+            }
         }
         let group = serde_json::json!({
             "language": "tikz", "pkg": "pgfplots", "version": 5, "style": {},
@@ -377,6 +433,8 @@ mod mac {
         assert!(group.set_style("groupColumns", &FieldValue::Number(1.)));
         assert!(group.set_style("groupColumns", &FieldValue::Number(2.)));
         std::fs::write(root.join("diagrams/group.tex"), group.file_text()).unwrap();
+        let page = printed(root, &group, "group", pdf);
+        let pdf = page.as_ref().or(pdf);
         let file = Some("diagrams/group.tex");
         let (window, view) = open(cx, root, file, pdf.cloned(), size);
         cx.update(|cx| view.update(cx, |v, cx| v.select(&on("p1-axis"), cx)));

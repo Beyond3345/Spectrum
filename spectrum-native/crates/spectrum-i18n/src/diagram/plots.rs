@@ -85,8 +85,6 @@ crate::area! {
         UpDownAt,
         /// A horizontal guide.
         AcrossAt,
-        /// The end of a range.
-        To,
         /// An annotation's label.
         LabelLatex,
         /// Where an annotation's label goes.
@@ -355,6 +353,8 @@ crate::area! {
         AxesSketch,
         /// An axis' scale.
         XScale,
+        /// Under the x scale: a series starts at 0 or below.
+        LogStartHint,
         /// An axis' scale.
         YScale,
         /// A scale.
@@ -392,6 +392,7 @@ crate::area! {
         /// A series in a choice.
         SeriesKind,
         /// A part of a group in the inspector's menu.
+        AnnotationAt,
         InPanel,
         /// The group itself in that menu.
         AllPanels,

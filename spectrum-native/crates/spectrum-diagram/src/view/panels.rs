@@ -25,8 +25,9 @@ use spectrum_ui::{PillButton, SpectrumIcon, choice_menu, toggle};
 const PALETTE_WIDTH: f32 = 208.;
 const INSPECTOR_WIDTH: f32 = 196.;
 /// Two ends of a range, or two sides, on one row.
-const PAIRS: [(&str, &str); 5] = [
+const PAIRS: [(&str, &str); 6] = [
     ("from", "to"),
+    ("at", "to"),
     ("yFrom", "yTo"),
     ("xmin", "xmax"),
     ("ymin", "ymax"),
@@ -476,8 +477,11 @@ impl ComposerView {
         theme: &SpectrumTheme,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
+        // more than three side by side have no room for their names
+        let columns = u16::try_from(tools.len().clamp(1, 3)).unwrap_or(1);
         div()
-            .flex()
+            .grid()
+            .grid_cols(columns)
             .gap(px(3.))
             .p(px(2.))
             .rounded(px(7.))
@@ -497,7 +501,6 @@ impl ComposerView {
                 let id = tool.id.clone();
                 div()
                     .id(SharedString::from(format!("tool-{}", tool.id)))
-                    .flex_1()
                     .min_w_0()
                     .py(px(3.))
                     .rounded(px(5.))
@@ -546,15 +549,17 @@ impl ComposerView {
         let groups = studio.palette(drawing, editor.studio_tab);
         let query = editor.find.read(cx).value().trim().to_lowercase();
         // the switch and the search stay put; the parts scroll between them and Symbol sets…
-        let panel = panel.child(switch).child(
+        // a plot has no parts to find
+        let find = (!groups.is_empty()).then(|| {
             div()
                 .rounded(px(6.))
                 .border_1()
                 .border_color(theme.border)
                 .bg(theme.bg_panel)
                 .text_size(px(11.5))
-                .child(Input::new(&editor.find).appearance(false)),
-        );
+                .child(Input::new(&editor.find).appearance(false))
+        });
+        let panel = panel.child(switch).children(find);
         let mut parts = div()
             .id("composer-palette-parts")
             .flex_1()
@@ -653,7 +658,8 @@ impl ComposerView {
             .focus_visible(move |s| s.border_color(focus))
             .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
             .flex()
-            .items_center()
+            // the arrow stays with the first line of a heading of two
+            .items_start()
             .gap(px(5.))
             .pt(px(4.))
             .border_t_1()
@@ -701,7 +707,10 @@ impl ComposerView {
                 SharedString::from(format!("command-{}", command.id)),
                 label,
                 false,
-                cx.listener(move |this, _, window, cx| this.run_command(&id, window, cx)),
+                cx.listener(move |this, _, window, cx| {
+                    this.rest();
+                    this.run_command(&id, window, cx);
+                }),
             )
         });
         // a plot's axes are picked for their fields, and can't go
@@ -858,6 +867,14 @@ impl ComposerView {
         notes
     }
 
+    /// What was changed so far is an undo step of its own, before a click that makes another: typing
+    /// rests for a moment first, a click doesn't.
+    pub(super) fn rest(&mut self) {
+        if let Some(editor) = self.editor_mut() {
+            editor.session.commit();
+        }
+    }
+
     /// An option picked in a field's menu. A .csv split by semicolons has its separator set with it.
     pub(super) fn option_picked(
         &mut self,
@@ -866,6 +883,7 @@ impl ComposerView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.rest();
         let data = self.editor().and_then(|e| e.data.as_ref());
         let split = field.kind == FieldKind::File
             && data.is_some_and(|d| d.iter().any(|f| f.path == value && f.semicolons));
@@ -883,15 +901,35 @@ impl ComposerView {
             .items_center()
             .gap(px(4.))
             .text_color(theme.text_tertiary)
-            .child(if field.label.ends_with('=') {
+            // in a box of its own, the words wrap when the row is short
+            .child(div().min_w_0().child(if field.label.ends_with('=') {
                 field.label.clone()
             } else {
                 tf(Key::FieldLabel, &[("label", &field.label)])
-            })
+            }))
             // the plan's "Value (siunitx)": what's typed goes in as \qty
             .when(field.kind == FieldKind::Value, |d| {
                 d.child(tag(theme, "siunitx", false))
             })
+    }
+
+    /// The switch of a field that is on or off.
+    fn switch(field: &Field, cx: &mut Context<Self>) -> AnyElement {
+        let id = field.id.clone();
+        let view = cx.entity().downgrade();
+        toggle(
+            SharedString::from(format!("field-{id}")),
+            field.value == FieldValue::On(true),
+            field.label.clone(),
+            move |on, window, cx| {
+                let on = *on;
+                let _ = view.update(cx, |this, cx| {
+                    this.rest();
+                    this.field_typed(&id, &FieldValue::On(on), window, cx);
+                });
+            },
+        )
+        .into_any_element()
     }
 
     fn field_row(
@@ -962,28 +1000,18 @@ impl ComposerView {
                 });
                 menu.unwrap_or_else(|| div().into_any_element())
             }
-            FieldKind::Toggle => {
-                let on = field.value == FieldValue::On(true);
-                let view = cx.entity().downgrade();
-                toggle(
-                    SharedString::from(format!("field-{id}")),
-                    on,
-                    field.label.clone(),
-                    move |on, window, cx| {
-                        let id = id.clone();
-                        let on = *on;
-                        let _ = view.update(cx, |this, cx| {
-                            this.field_typed(&id, &FieldValue::On(on), window, cx);
-                        });
-                    },
-                )
-                .into_any_element()
-            }
+            FieldKind::Toggle => Self::switch(field, cx),
         };
         let row = div().flex().gap(px(6.)).text_size(px(11.5));
-        let beside = field.kind == FieldKind::Toggle
-            || (options_shown(&field.kind) && field.label.chars().count() + length <= 22);
-        let row = if beside {
+        let beside = options_shown(&field.kind) && field.label.chars().count() + length <= 22;
+        let row = if field.kind == FieldKind::Toggle {
+            // a long label takes a second line, and the switches stay under one another
+            row.items_center()
+                .justify_between()
+                .child(label.min_w_0())
+                .child(div().flex_none().child(control))
+                .into_any_element()
+        } else if beside {
             row.flex_wrap()
                 .items_center()
                 .justify_between()

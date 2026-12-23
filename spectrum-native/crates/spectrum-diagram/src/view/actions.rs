@@ -392,6 +392,7 @@ impl ComposerView {
     }
 
     pub(crate) fn remove(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.rest();
         let Some(editor) = self.editor_mut() else {
             return;
         };

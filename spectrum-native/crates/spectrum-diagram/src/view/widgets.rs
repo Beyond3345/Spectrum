@@ -83,7 +83,9 @@ pub(crate) fn chip(
     let _ = theme;
     div()
         .flex()
-        .min_w_0()
+        // in a narrow window its name gives way, down to the icon
+        .min_w(px(25.))
+        .overflow_hidden()
         .items_center()
         .gap(px(4.))
         .px(px(7.))
@@ -94,7 +96,7 @@ pub(crate) fn chip(
         .text_size(px(11.))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(hue)
-        .child(icon(glyph, 11., hue))
+        .child(div().flex_none().child(icon(glyph, 11., hue)))
         .child(div().min_w_0().truncate().child(label.into()))
 }
 

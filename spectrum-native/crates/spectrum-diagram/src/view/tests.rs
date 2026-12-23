@@ -15,6 +15,7 @@ use crate::studio::{
     CodeContext, DrawnSheet, FieldValue, Inspector, PaletteGroup, ParseError, Parsed, RawBlock,
     Sheet, Studio, StudioError, StudioId, Studios, Tool,
 };
+use crate::studios::plots::model::{PlotModel, Source};
 use futures::future::BoxFuture;
 use gpui_kit::{
     AppContext as _, Entity, Focusable as _, TestAppContext, VisualTestContext, WindowOptions,
@@ -907,6 +908,109 @@ fn a_plot_is_built_in_the_inspector(cx: &mut TestAppContext) {
     pick("y", "v", cx);
     let code = code_of(&view, cx);
     assert!(code.contains("x={t}, y={v}, col sep=semicolon"), "{code}");
+}
+
+/// B-327: Import table… in a group of plots, from the menu to the undo.
+#[gpui_kit::test]
+fn a_table_is_imported_into_the_selected_panel(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(dir.path().join("diagrams")).unwrap();
+    std::fs::write(
+        dir.path().join("sales.md"),
+        "| Year | Sales |\n| --- | --- |\n| 2021 | 10 |\n| 2022 | 14 |\n",
+    )
+    .unwrap();
+    let group = serde_json::json!({
+        "language": "tikz", "pkg": "pgfplots", "version": 5, "style": {},
+        "model": { "series": [], "panels": [
+            { "series": [{ "id": "s1", "expr": "x" }] },
+            { "series": [{ "id": "s1", "expr": "x^3" }] },
+        ] },
+    });
+    let group = Drawing::from_json(&group.to_string()).unwrap();
+    let text = crate::format::diagram_file_text(&group, "", None);
+    std::fs::write(dir.path().join("diagrams/g.tex"), text).unwrap();
+    let (view, _, cx) = composer(cx, dir.path(), Some("diagrams/g.tex"));
+    let import = |cx: &mut VisualTestContext| {
+        cx.update(|_, cx| view.update(cx, ComposerView::open_import_table));
+        // the project's tables are looked for off the UI thread
+        cx.run_until_parked();
+        cx.update(|window, cx| view.update(cx, |v, cx| v.apply_import(window, cx)));
+        cx.run_until_parked();
+        cx.read(|cx| assert!(view.read(cx).import.is_none(), "the sheet is still open"));
+    };
+    let series = |cx: &mut VisualTestContext| -> [Vec<Source>; 3] {
+        let model = cx.read(|cx| {
+            let session = view.read(cx).session().unwrap();
+            session.drawing().unwrap().model().clone()
+        });
+        let model: PlotModel = serde_json::from_value(model).unwrap();
+        [&model.panels[0], &model.panels[1], &model]
+            .map(|plot| plot.series.iter().map(|s| s.source).collect())
+    };
+    let [first, second, around] = series(cx);
+    assert_eq!((first.len(), second.len()), (1, 1));
+    // with the second panel's curve selected, in the second panel
+    cx.update(|_, cx| view.update(cx, |v, cx| v.select(&["p1-s1".into()], cx)));
+    import(cx);
+    let points = |mut before: Vec<Source>| {
+        before.push(Source::Points);
+        before
+    };
+    assert_eq!(
+        series(cx),
+        [first.clone(), points(second.clone()), around.clone()]
+    );
+    assert!(code_of(&view, cx).contains("(2021,10) (2022,14)"));
+    // one undo takes it all back
+    cx.update(|window, cx| view.update(cx, |v, cx| v.step(true, window, cx)));
+    assert_eq!(series(cx), [first.clone(), second.clone(), around.clone()]);
+    // with nothing selected, in the first
+    cx.update(|_, cx| view.update(cx, |v, cx| v.select(&[], cx)));
+    import(cx);
+    assert_eq!(series(cx), [points(first), second, around]);
+}
+
+/// Each click in the plot form is an undo step, however fast they follow one another.
+#[gpui_kit::test]
+fn quick_clicks_in_the_inspector_are_steps_of_their_own(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(dir.path().join("diagrams")).unwrap();
+    std::fs::write(dir.path().join("load.csv"), "t;v\n0,5;1\n1,5;3\n").unwrap();
+    let text = crate::catalogue::starter("plot")
+        .and_then(crate::catalogue::Starter::file_text)
+        .unwrap();
+    std::fs::write(dir.path().join("diagrams/p.tex"), text).unwrap();
+    let (view, _, cx) = composer(cx, dir.path(), Some("diagrams/p.tex"));
+    cx.update(|_, cx| view.update(cx, |v, cx| v.select(&["s1".into()], cx)));
+    cx.run_until_parked();
+    let start = code_of(&view, cx);
+    let mut codes = vec![start];
+    for (id, value) in [
+        ("line", "dashed"),
+        ("line", "dotted"),
+        ("kind", "data"),
+        // sets how the file is split with it
+        ("file", "load.csv"),
+        ("x", "t"),
+        ("y", "v"),
+    ] {
+        cx.update(|window, cx| {
+            view.update(cx, |v, cx| {
+                let fields = v.editor().unwrap().inspected().unwrap().fields;
+                let field = fields.iter().find(|f| f.id == id).unwrap();
+                v.option_picked(field, value.to_owned(), window, cx);
+            });
+        });
+        // the boxes and the list of files, but no time for a rest
+        cx.run_until_parked();
+        codes.push(code_of(&view, cx));
+    }
+    codes.dedup();
+    for before in codes.iter().rev().skip(1) {
+        cx.update(|window, cx| view.update(cx, |v, cx| v.step(true, window, cx)));
+        assert_eq!(code_of(&view, cx), *before);
+    }
 }
 
 /// B-326: a flowchart's fill takes any colour, for several boxes at once.

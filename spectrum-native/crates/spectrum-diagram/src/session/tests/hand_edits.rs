@@ -259,6 +259,9 @@ pub(super) fn page(code: &str) -> Option<(f32, f32)> {
     let dir = tempfile::tempdir().unwrap();
     let source = format!("\\pdfobjcompresslevel=0\n{code}");
     std::fs::write(dir.path().join("t.tex"), source).unwrap();
+    // what a plot's data series reads
+    let data = "t;v;e\n0;1;0.1\n1;3;0.2\n2;4;0.1\n";
+    std::fs::write(dir.path().join("data.csv"), data).unwrap();
     let run = std::process::Command::new("pdflatex")
         .args(["-interaction=batchmode", "-halt-on-error", "t.tex"])
         .current_dir(dir.path())

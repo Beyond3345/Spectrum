@@ -287,14 +287,17 @@ fn annotation_fields(model: &PlotModel, ann: &Annotation) -> Vec<Field> {
             if ann.axis == "y" { "y" } else { "x" },
         ));
     }
-    let at = if ann.kind == AnnotationKind::Line && ann.axis == "y" {
+    let ranged = matches!(ann.kind, AnnotationKind::Secant | AnnotationKind::Area);
+    let at = if ranged {
+        "x from"
+    } else if ann.kind == AnnotationKind::Line && ann.axis == "y" {
         "y ="
     } else {
         "x ="
     };
     fields.push(annotation_field("at", at, FieldKind::Text, &ann.at));
-    if matches!(ann.kind, AnnotationKind::Secant | AnnotationKind::Area) {
-        fields.push(annotation_field("to", "To", FieldKind::Text, &ann.to));
+    if ranged {
+        fields.push(annotation_field("to", "x to", FieldKind::Text, &ann.to));
     }
     if matches!(
         ann.kind,
@@ -580,7 +583,8 @@ impl Studio for Plots {
             }
             for a in &plot.annotations {
                 let kind = KINDS.iter().find(|(k, _)| *k == a.kind.key());
-                let name = format!("{}: {}", words(kind.map_or("", |(_, l)| l)), a.at);
+                let kind = words(kind.map_or("", |(_, l)| l));
+                let name = tf(Key::AnnotationAt, &[("kind", &kind), ("at", &a.at)]);
                 items.push((form::id_in(ix, &a.id), named(name)));
             }
         };
@@ -720,7 +724,7 @@ impl Studio for Plots {
             return FieldHint::default();
         };
         let [id] = selection else {
-            return form::axes_hint(field);
+            return form::axes_hint(&model, field);
         };
         let Some((ix, id)) = form::place(&model, id) else {
             return FieldHint::default();
@@ -729,7 +733,7 @@ impl Studio for Plots {
         match part(plot, id) {
             Some(Part::Series(s)) => form::series_hint(s, plot, field),
             Some(Part::Annotation(a)) => annotation_hint(plot, a, field),
-            _ => form::axes_hint(field),
+            _ => form::axes_hint(plot, field),
         }
     }
 

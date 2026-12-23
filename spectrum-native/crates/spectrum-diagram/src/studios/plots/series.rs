@@ -320,7 +320,8 @@ pub(crate) fn series_lines(s: &Series, model: &PlotModel) -> Vec<String> {
                 .map(|(x, y)| format!("({},{})", exact(*x), exact(*y)))
                 .collect::<Vec<_>>()
                 .join(" ");
-            styling.insert(0, "ybar interval, fill=.!30".into());
+            // after the colour, as the fill is a tint of it
+            styling.push("ybar interval, fill=.!30".into());
             styling.push(name);
             addplot(styling, &format!("coordinates {{{coordinates}}}"))
         }
