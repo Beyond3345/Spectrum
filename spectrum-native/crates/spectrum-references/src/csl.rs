@@ -10,7 +10,7 @@ use serde_json::Value;
 use crate::detect::{clean_doi, isbn_of, strip_version};
 use crate::entry::{Draft, Style, format_entry};
 use crate::text::{
-    clean_text, fold_ascii, latex_to_text, normalise_title, plain_tex, re, tex_escape,
+    clean_text, fold_ascii, is_cjk, latex_to_text, normalise_title, plain_tex, re, tex_escape,
 };
 
 /// A person or a group, as CSL names them.
@@ -697,13 +697,44 @@ pub fn summary_of(rec: &Record) -> Summary {
     }
 }
 
-/// Last word of a surname, folded: "van den Oord" → "oord", "{`OpenAI`}" → "openai".
-pub(crate) fn surname_key(name: &str) -> String {
-    normalise_title(name)
-        .split(' ')
-        .next_back()
-        .unwrap_or("")
-        .to_owned()
+// after a surname, and no part of it
+const NAME_SUFFIXES: &[&str] = &["jr", "sr", "ii", "iii", "iv"];
+
+/// What an author is compared by ([`same_author`]), from a name as a `.bib`, a record or a model writes it: the
+/// last word of the surname, folded ("van den Oord" → "oord", "{`OpenAI`}" → "openai", "John Smith Jr." →
+/// "smith"); a name in Chinese characters, kana or Hangul whole, since its surname can't be told.
+pub(crate) fn surname(name: &str) -> String {
+    let text = latex_to_text(name).replace(['{', '}'], "");
+    let whole: String = text.chars().filter(|c| is_cjk(*c)).collect();
+    if !whole.is_empty() {
+        return whole;
+    }
+    let family = normalise_title(text.split(',').next().unwrap_or(""));
+    let mut words: Vec<&str> = family.split(' ').collect();
+    while words.len() > 1 && NAME_SUFFIXES.contains(&words[words.len() - 1]) {
+        words.pop();
+    }
+    words.pop().unwrap_or("").to_owned()
+}
+
+/// Whether two [`surname`]s can be one person's; `None` when that can't be told: one is unknown, or they are in
+/// two scripts. Chinese names are cut and ordered in every way (`王, 小明`, `小明 王`), so the same characters
+/// are the same name, and a surname alone agrees with a name it starts or ends.
+pub(crate) fn same_author(a: &str, b: &str) -> Option<bool> {
+    let cjk = |s: &str| s.chars().next().is_some_and(is_cjk);
+    if a.is_empty() || b.is_empty() || cjk(a) != cjk(b) {
+        return None;
+    }
+    if a == b || !cjk(a) {
+        return Some(a == b);
+    }
+    let sorted = |s: &str| {
+        let mut c: Vec<char> = s.chars().collect();
+        c.sort_unstable();
+        c
+    };
+    let (short, long) = if a.len() <= b.len() { (a, b) } else { (b, a) };
+    Some(sorted(a) == sorted(b) || long.starts_with(short) || long.ends_with(short))
 }
 
 const BOOK_TYPES: &[&str] = &["book", "monograph", "edited-book", "reference-book"];
@@ -726,7 +757,11 @@ pub fn identity_of(rec: &Record) -> crate::dedupe::Identity {
         first_author: author
             .map(|a| {
                 let lit = a.literal_text();
-                surname_key(&if lit.is_empty() { a.last() } else { lit })
+                surname(&if lit.is_empty() {
+                    format!("{}, {}", a.last(), clean_text(&a.given))
+                } else {
+                    lit
+                })
             })
             .unwrap_or_default(),
         ..crate::dedupe::Identity::default()

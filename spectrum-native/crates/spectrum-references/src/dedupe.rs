@@ -8,7 +8,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use crate::bibtex::{BibEntry, line_of, parse_bib_entries};
-use crate::csl::surname_key;
+use crate::csl::{same_author, surname};
 use crate::detect::{
     ARXIV_BARE_RE, ARXIV_LABELLED_RE, ARXIV_URL_RE, DOI_RE, clean_doi, isbn_of, strip_version,
 };
@@ -23,6 +23,7 @@ pub struct Identity {
     pub doi: String,
     pub isbn: String,
     pub arxiv: String,
+    /// The first author's surname; a name in Chinese characters whole.
     pub first_author: String,
     pub title: String,
     pub year: String,
@@ -76,11 +77,6 @@ pub fn bib_identity(entry: &BibEntry, file: &str) -> Identity {
             .unwrap_or_default();
     }
     let author = AND.split(f("author")).next().unwrap_or("").trim();
-    let surname = if author.contains(',') {
-        author.split(',').next().unwrap_or("")
-    } else {
-        author
-    };
     let year_source = if f("year").is_empty() {
         f("date")
     } else {
@@ -96,7 +92,7 @@ pub fn bib_identity(entry: &BibEntry, file: &str) -> Identity {
             String::new()
         },
         arxiv: strip_version(&arxiv).to_lowercase(),
-        first_author: surname_key(surname),
+        first_author: surname(author),
         title: normalise_title(f("title")),
         year: four_digits(year_source).unwrap_or_default(),
         display_title: squash(&latex_to_text(f("title"))),
@@ -104,15 +100,14 @@ pub fn bib_identity(entry: &BibEntry, file: &str) -> Identity {
 }
 
 /// The entry that is this work: the same DOI, ISBN or arXiv id, or the same normalised title and year. A
-/// generic title ("Deep learning") under two different DOIs also needs the same first author.
+/// generic title ("Deep learning") isn't enough: the first authors may not differ, and under two different DOIs
+/// they must be known to agree.
 pub fn find_duplicate<'a>(index: &'a [Identity], id: &Identity) -> Option<&'a Identity> {
     let id_doi = id.doi.to_lowercase();
     let id_arxiv = id.arxiv.to_lowercase();
     let same_work = |e: &Identity| {
-        !(!e.doi.is_empty() && !id_doi.is_empty() && e.doi != id_doi)
-            || (!e.first_author.is_empty()
-                && !id.first_author.is_empty()
-                && e.first_author == id.first_author)
+        same_author(&e.first_author, &id.first_author)
+            .unwrap_or(e.doi.is_empty() || id_doi.is_empty() || e.doi == id_doi)
     };
     index.iter().find(|e| {
         (!id_doi.is_empty() && e.doi == id_doi)

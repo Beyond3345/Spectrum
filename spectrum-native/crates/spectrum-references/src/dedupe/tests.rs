@@ -1,4 +1,5 @@
 use super::*;
+use crate::csl::{Name, Record, identity_of};
 
 const EXISTING_BIB: &str = "@Article{Smith2020,\n  author = {Smith, Jane},\n  title = {{Deep} Learning for \\&-Things},\n  year = 2020,\n  doi = {10.9999/EXISTING}\n}\n\n@misc{Vaswani2017,\n  title = \"Attention Is {All} You Need\",\n  author = \"Vaswani, Ashish\",\n  eprint = {1706.03762v5},\n  archivePrefix = {arXiv},\n  year = {2017}\n}\n@inproceedings{Lee2019, title={Schr{\\\"o}dinger's Widgets}, year={2019}, note={arXiv:1901.00001}}";
 
@@ -69,7 +70,30 @@ fn finds_duplicates_by_doi_arxiv_id_or_title_and_year() {
         deep("10.1101/preprint.1", "lecun").as_deref(),
         Some("LeCun2015")
     );
-    assert_eq!(deep("", "someone").as_deref(), Some("LeCun2015"));
+    // references-12: a known first author who differs is another work, even with no DOI to tell them apart
+    assert_eq!(deep("", "someone"), None);
+    assert_eq!(deep("", "").as_deref(), Some("LeCun2015"));
+    let rec = |title: &str, name: Name| Record {
+        title: title.into(),
+        author: vec![name],
+        issued: vec![2015],
+        ..Record::default()
+    };
+    let of = |r: &Record| find_duplicate(&generic, &identity_of(r)).is_some();
+    assert!(!of(&rec(
+        "Deep learning",
+        Name::family("Goodfellow", "Ian")
+    )));
+    assert!(of(&rec("Deep learning", Name::family("LeCun", "Y."))));
+    // a Chinese name however it is cut
+    let index = build_bib_index(&[BibFile {
+        file: "r.bib".into(),
+        text: "@article{a, author={王小明 and 李四}, title={緒論}, year={2015}}".into(),
+    }]);
+    let of = |r: &Record| find_duplicate(&index, &identity_of(r)).is_some();
+    assert!(of(&rec("緒論", Name::family("王", "小明"))));
+    assert!(of(&rec("緒論", Name::family("小明", "王"))));
+    assert!(!of(&rec("緒論", Name::family("王", "小紅"))));
 }
 
 #[test]

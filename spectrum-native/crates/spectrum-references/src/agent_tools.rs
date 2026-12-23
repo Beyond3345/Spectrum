@@ -11,13 +11,15 @@ use spectrum_ai::agent::main_file;
 use spectrum_ai::workspace::{agent_hidden, safe_join};
 
 use crate::arxiv::{id_of_url, search_arxiv};
-use crate::csl::{ArxivRef, Record, base_key, parse_name, summary_of, to_bibtex};
+use crate::csl::{
+    ArxivRef, Record, base_key, parse_name, same_author, summary_of, surname, to_bibtex,
+};
 use crate::detect::{ItemKind, detect_input};
 use crate::entry::Style;
 use crate::error::RefError;
 use crate::research::sources::{ScholarHit, from_record, search_openalex, search_semantic_scholar};
 use crate::resolve::Resolver;
-use crate::review::{Level, compare, surname, verify_entries};
+use crate::review::{Level, compare, verify_entries};
 
 fn empty(s: &str) -> bool {
     s.is_empty()
@@ -401,7 +403,9 @@ pub async fn fetch_bibtex(
     let first = |p: &LiteraturePaper| surname(p.authors.first().map_or("", String::as_str));
     let others: Vec<String> = scored[1..]
         .iter()
-        .filter(|(h, l)| l == level && first(&h.paper) != first(&best.paper))
+        .filter(|(h, l)| {
+            l == level && same_author(&first(&h.paper), &first(&best.paper)) != Some(true)
+        })
         .map(|(h, _)| by(&h.paper))
         .collect();
     let mut notes = Vec::new();

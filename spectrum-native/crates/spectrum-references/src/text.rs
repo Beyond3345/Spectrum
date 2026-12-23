@@ -163,6 +163,12 @@ pub fn normalise_title(s: &str) -> String {
     out
 }
 
+/// A character of a Chinese, Japanese or Korean word.
+pub(crate) fn is_cjk(c: char) -> bool {
+    matches!(c, '々' | '\u{3041}'..='\u{3096}' | '\u{30a1}'..='\u{30fa}' | 'ー' | '\u{3400}'..='\u{4dbf}'
+        | '\u{4e00}'..='\u{9fff}' | '\u{ac00}'..='\u{d7a3}' | '\u{f900}'..='\u{faff}' | '\u{20000}'..='\u{3ffff}')
+}
+
 /// Whitespace runs as one space, ends trimmed.
 pub(crate) fn squash(s: &str) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ")
