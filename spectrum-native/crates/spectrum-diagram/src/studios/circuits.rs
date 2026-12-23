@@ -586,14 +586,16 @@ impl Studio for Circuits {
         let shape_of = |kind: &str, options: &[String]| shapes.shape(kind, options);
         let picked: HashSet<&str> = ids.iter().map(String::as_str).collect();
         let items = edit::copy(&model, &picked, &shape_of);
-        (!items.is_empty()).then(|| serde_json::to_value(items).unwrap_or(Value::Null))
+        let clip = subcircuits::Clip::new(&model, items);
+        (!clip.elements.is_empty()).then(|| serde_json::to_value(clip).unwrap_or(Value::Null))
     }
 
     fn paste(&self, drawing: &mut Drawing, clip: &Value) -> Vec<String> {
-        let Ok(items) = serde_json::from_value::<Vec<Element>>(clip.clone()) else {
+        let Ok(items) = serde_json::from_value::<subcircuits::Clip>(clip.clone()) else {
             return Vec::new();
         };
         self.edit(drawing, |model, shape_of| {
+            let items = items.onto(model);
             let ids = edit::paste(model, &items, crate::draw::P::new(2., -2.));
             edit::tidy(model, shape_of);
             Some(ids)
@@ -604,7 +606,9 @@ impl Studio for Circuits {
     fn remove(&self, drawing: &mut Drawing, ids: &[String]) -> bool {
         let picked: HashSet<&str> = ids.iter().map(String::as_str).collect();
         self.edit(drawing, |model, shape_of| {
+            let blocks = subcircuits::placed_blocks(model);
             edit::remove(model, &picked, shape_of);
+            subcircuits::forget_unplaced(model, blocks);
             edit::tidy(model, shape_of);
             Some(())
         })

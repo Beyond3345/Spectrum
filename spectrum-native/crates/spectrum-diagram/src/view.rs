@@ -240,7 +240,7 @@ pub(crate) struct Editor {
     /// The points clicked so far with a point-by-point tool, and where the pointer is.
     pub trace: Vec<Pt>,
     pub trace_to: Pt,
-    /// The pointer is over the drawing: where the tool keys answer.
+    /// The drawing has the keyboard: when its keys and the tool keys answer.
     pub canvas_focus: FocusHandle,
     pub code: Entity<SharedDocument>,
     pub code_view: Entity<EditorView>,
