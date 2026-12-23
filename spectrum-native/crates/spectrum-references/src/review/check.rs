@@ -256,7 +256,7 @@ fn updates_of(work: &Value) -> (Option<Notice>, Vec<Notice>) {
     (retraction, notices)
 }
 
-fn row(entry: &BibEntry, file: &str, line: usize, status: CheckStatus) -> CheckRow {
+pub(super) fn row(entry: &BibEntry, file: &str, line: usize, status: CheckStatus) -> CheckRow {
     CheckRow {
         key: entry.key.clone(),
         file: file.into(),
@@ -338,6 +338,8 @@ fn finish(
     r
 }
 
+const WEB: &[&str] = &["online", "electronic", "www", "misc", "software", "manual"];
+
 /// One entry checked: `file` and `line` say where it is, for click-to-jump.
 pub async fn check_entry(
     resolver: &Resolver,
@@ -355,7 +357,15 @@ pub async fn check_entry(
     let author = first_author_of(author_field);
     let want = (title.as_str(), author.as_str(), id.year.as_str());
     let mut r = row(entry, file, line, CheckStatus::Unchecked);
-    match check_inner(resolver, &id, want, r.clone(), !entry.get("url").is_empty()).await {
+    // OpenAlex lists works, not pages and packages: missing there says nothing about one
+    let url = entry.get("url");
+    if id.doi.is_empty() && id.arxiv.is_empty() && !url.is_empty() && WEB.contains(&&*entry.kind) {
+        r.note = format!(
+            "A web page or software with no DOI to look up: open its link to check it ({url})."
+        );
+        return r;
+    }
+    match check_inner(resolver, &id, want, r.clone(), !url.is_empty()).await {
         Ok(done) => done,
         Err((read, e)) => {
             r.read = read;

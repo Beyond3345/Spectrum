@@ -81,6 +81,8 @@ const REF_COMMANDS: &[&str] = &[
     "Cpageref",
     "namecref",
     "nameCref",
+    "subref",
+    "vpageref",
 ];
 
 fn is_cite_command(name: &str) -> bool {
@@ -96,6 +98,14 @@ static OPTION_LABEL: LazyLock<Regex> = LazyLock::new(|| {
 });
 static COMMAND_ARG: LazyLock<Regex> =
     LazyLock::new(|| re(r"\\([A-Za-z]+)\*?\s*(?:\[[^\]]*\]\s*){0,2}\{([^{}]*)\}"));
+// biblatex's \cites(pre)(post)[…][…]{a}[…]{b} and cleveref's and varioref's \crefrange{a}{b}
+static MANY_ARGS: LazyLock<Regex> = LazyLock::new(|| {
+    re(
+        r"\\(?:([A-Za-z]*[cC]ites)\*?\s*(?:\([^()]*\)\s*){0,2}|[A-Za-z]*refrange\*?\s*)((?:(?:\[[^\]]*\]\s*){0,2}\{[^{}]*\}\s*)+)",
+    )
+});
+static ONE_ARG: LazyLock<Regex> = LazyLock::new(|| re(r"(?:\[[^\]]*\]\s*){0,2}\{([^{}]*)\}"));
+static HYPERREF: LazyLock<Regex> = LazyLock::new(|| re(r"\\hyperref\s*\[([^\]]*)\]"));
 static BIBITEM: LazyLock<Regex> =
     LazyLock::new(|| re(r"\\bibitem\s*(?:\[[^\]]*\]\s*)?\{([^{}]+)\}"));
 static GRAPHICS: LazyLock<Regex> =
@@ -298,16 +308,32 @@ impl Context {
                 let at = c.get(0).map_or(0, |m| m.start());
                 self.label(c[1].trim(), &path, lines.at(at));
             }
+            let mut named: Vec<(usize, bool, String)> = Vec::new();
             for c in COMMAND_ARG.captures_iter(&code) {
                 let at = c.get(0).map_or(0, |m| m.start());
                 let is_ref = REF_COMMANDS.contains(&&c[1]);
-                if !is_ref && !is_cite_command(&c[1]) {
-                    continue;
+                if is_ref || (is_cite_command(&c[1]) && !c[1].ends_with("ites")) {
+                    named.push((at, is_ref, c[2].to_owned()));
                 }
-                for key in c[2].split(',').map(str::trim) {
+            }
+            for c in MANY_ARGS.captures_iter(&code) {
+                let at = c.get(0).map_or(0, |m| m.start());
+                let is_ref = c.get(1).is_none();
+                let args = ONE_ARG
+                    .captures_iter(&c[2])
+                    .take(if is_ref { 2 } else { usize::MAX });
+                named.extend(args.map(|a| (at, is_ref, a[1].to_owned())));
+            }
+            for c in HYPERREF.captures_iter(&code) {
+                let at = c.get(0).map_or(0, |m| m.start());
+                named.push((at, true, c[1].to_owned()));
+            }
+            named.sort_by_key(|(at, _, _)| *at);
+            for (at, is_ref, keys) in named {
+                for key in keys.split(',').map(str::trim) {
                     if key == "*" && !is_ref {
                         self.cites_all = true;
-                    } else if !key.is_empty() && !key.contains('#') {
+                    } else if !key.is_empty() && !key.contains(['#', '\\']) {
                         let k = Keyed {
                             key: key.into(),
                             file: path.clone(),
@@ -495,9 +521,14 @@ pub(crate) fn entry_checks(
                 true,
             );
         }
+        // xdata may give any field, and crossref what the volume has; the author and title are the entry's own
+        let has = |name: &str| e.fields.iter().any(|f| f == name);
         let lacking: Vec<String> = required(&e.kind)
             .iter()
-            .filter(|forms| !forms.iter().any(|f| e.fields.iter().any(|x| x == f)))
+            .filter(|forms| {
+                !has("xdata") && (!has("crossref") || ["author", "title"].contains(&forms[0]))
+            })
+            .filter(|forms| !forms.iter().any(|f| has(f)))
             .map(|forms| forms[0].to_owned())
             .collect();
         if !lacking.is_empty() {

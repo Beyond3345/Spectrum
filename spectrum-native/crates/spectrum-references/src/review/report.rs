@@ -63,9 +63,10 @@ impl Severity {
     }
 }
 
-/// Verify citations' row id.
+/// Verify citations' row id: a dismissed row comes back when its entry is found to be worse, and hides no other
+/// file's entry of the same key.
 pub fn exist_id(row: &CheckRow) -> String {
-    format!("exist|{}", row.key)
+    format!("exist|{}|{}|{:?}", row.file, row.key, row.status)
 }
 
 /// Every check's latest result.

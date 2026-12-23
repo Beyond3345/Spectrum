@@ -18,7 +18,7 @@ static MD_CODE: LazyLock<fancy_regex::Regex> = LazyLock::new(|| {
     )
 });
 static MD_CITE: LazyLock<fancy_regex::Regex> = LazyLock::new(|| {
-    fre(r"(?<![\w.@])-?@([A-Za-z0-9_][\w:.#$%&+?<>~/-]*?)(?=[.,;:!?]?(?:[\s\]};)]|$))")
+    fre(r"(?<![\w.@])-?@(\w[\w:.#$%&+?<>~/-]*?)(?=[.,;:!?]?(?:[^\w:.#$%&+?<>~/-]|$))")
 });
 static MD_FRONT: LazyLock<Regex> =
     LazyLock::new(|| re(r"^---\n((?s).*?)\n(?:---|\.\.\.)[ \t]*(?:\n|$)"));
@@ -185,16 +185,16 @@ static TYP_CODE: LazyLock<fancy_regex::Regex> = LazyLock::new(|| {
     )
 });
 static TYP_REF: LazyLock<Regex> = LazyLock::new(|| re(r"\b(?:ref|cite)\(\s*<([\w:.-]+)>"));
+// not in an email address; Chinese text may run right up to the @
 static TYP_AT: LazyLock<fancy_regex::Regex> =
-    LazyLock::new(|| fre(r"(?<![\w@./])@([A-Za-z_][\w:.-]*?)(?=[.:]?(?:[^\w:.-]|$))"));
-static TYP_LABEL: LazyLock<Regex> = LazyLock::new(|| re(r"<([A-Za-z_][\w:.-]*)>"));
+    LazyLock::new(|| fre(r"(?<![A-Za-z0-9_@./])@([\p{L}_][\w:.-]*?)(?=[.:]?(?:[^\w:.-]|$))"));
+static TYP_LABEL: LazyLock<Regex> = LazyLock::new(|| re(r"<([\p{L}_][\w:.-]*)>"));
 static TYP_LABEL_FN: LazyLock<Regex> = LazyLock::new(|| re(r#"\blabel\(\s*"([^"]+)"\s*\)"#));
 static TYP_BIB: LazyLock<Regex> =
     LazyLock::new(|| re(r#"\bbibliography\(\s*(\([^)]*\)|"[^"]*")([^)]*)"#));
 static TYP_IMAGE: LazyLock<Regex> = LazyLock::new(|| re(r#"\bimage\(\s*"([^"]+)""#));
 static STRING: LazyLock<Regex> = LazyLock::new(|| re(r#""([^"]+)""#));
-static YAML_KEY: LazyLock<Regex> =
-    LazyLock::new(|| re(r"(?m)^([A-Za-z0-9_][\w:.-]*):[ \t]*(?:#.*)?$"));
+static YAML_KEY: LazyLock<Regex> = LazyLock::new(|| re(r"(?m)^(\w[\w:.-]*):[ \t]*(?:#.*)?$"));
 
 #[allow(clippy::too_many_lines)]
 pub(crate) fn typst(input: &ReviewInput, cx: &Context, found: &mut Found) {
@@ -299,7 +299,8 @@ pub(crate) fn typst(input: &ReviewInput, cx: &Context, found: &mut Found) {
         .bib
         .iter()
         .flatten()
-        .filter(|e| bib_files.contains(&e.file))
+        // none named here: a template holds the bibliography, or takes its name
+        .filter(|e| bib_files.is_empty() || bib_files.contains(&e.file))
         .collect();
     let yaml_keys: Vec<String> = bib_files
         .iter()
