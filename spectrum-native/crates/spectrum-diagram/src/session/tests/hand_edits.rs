@@ -944,7 +944,7 @@ fn a_place_typed_another_way_moves_the_point() {
         ("90:2cm", 0., 2.),
         ("1cm,2", 1., 2.),
         ("15 mm, -1in", 1.5, -2.54),
-        ("2*2,{sqrt(2)}", 4., 1.41421),
+        ("2*2,{sqrt(3)}", 4., 1.73205),
         ("1e1,2", 10., 2.),
     ] {
         let mut session = vectors();

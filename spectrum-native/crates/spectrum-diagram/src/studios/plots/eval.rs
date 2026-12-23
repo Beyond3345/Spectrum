@@ -138,7 +138,7 @@ impl Expression {
     }
 
     /// The formula, and what to write in it for pgfmath: where, how many bytes it replaces, and what.
-    fn read(text: &str) -> Option<(Self, Vec<(usize, usize, String)>)> {
+    fn read(text: &str) -> Option<(Self, Vec<Edit>)> {
         // Bound both the recursive grammar and the depth of a left-associated chain.
         if text.len() > 16_384 {
             return None;
@@ -212,11 +212,14 @@ pub(crate) fn number(text: &str) -> Option<f64> {
     value.is_finite().then_some(value)
 }
 
+/// What to write in a formula: where, how many bytes it replaces, and the words.
+type Edit = (usize, usize, String);
+
 struct Parser<'a> {
     text: &'a str,
     rest: &'a str,
     budget: usize,
-    edits: Vec<(usize, usize, String)>,
+    edits: Vec<Edit>,
 }
 
 impl<'a> Parser<'a> {

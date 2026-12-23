@@ -748,7 +748,7 @@ fn the_fletcher_starters_are_written_as_2_8_writes_them() {
 }
 
 /// Two boxes side by side and an arrow between these sides.
-fn between(route: &str, sides: (&str, &str), more: Value) -> Value {
+fn between(route: &str, sides: (&str, &str), more: &Value) -> Value {
     let mut link = json!({ "id": "e1", "from": "n1", "to": "n2", "fromSide": sides.0,
         "toSide": sides.1, "route": route, "heads": "end" });
     link.as_object_mut()
@@ -789,7 +789,7 @@ fn an_arrow_leaves_by_its_own_sides_and_bends_as_on_the_canvas() {
         ("straight", ("r", "l"), "edge(<n1>, <n2>, ", ""),
         ("straight", ("t", "l"), "edge(<n1.north>, <n2.west>, ", ""),
     ] {
-        let drawn = between(route, sides, json!({}));
+        let drawn = between(route, sides, &json!({}));
         let body = written(&drawn, "");
         assert!(body.contains(ends) && body.contains(bend), "{body}");
         // and is read back with them
@@ -814,7 +814,7 @@ fn an_arrow_leaves_by_its_own_sides_and_bends_as_on_the_canvas() {
 #[test]
 fn an_arrow_written_before_its_sides_were_is_still_read() {
     let now = written(
-        &between("straight", ("r", "l"), json!({ "label": "a" })),
+        &between("straight", ("r", "l"), &json!({ "label": "a" })),
         "",
     );
     let old = now.replace(", label-side: center", "");

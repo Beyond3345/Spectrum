@@ -53,7 +53,10 @@ fn a_fit_through_small_x_values_is_drawn() {
     let one = fit("0, 2\n1, 3\n2, 4");
     assert_eq!(lines_of(&one, "$y = 2 + x$").len(), 1, "{}", one.code());
     // one x has no line through it
-    assert!(lines_of(&fit("2e-7, 1\n2e-7, 3"), "y = ").is_empty());
+    assert_eq!(
+        lines_of(&fit("2e-7, 1\n2e-7, 3"), "y = "),
+        Vec::<&str>::new()
+    );
     for session in [small, nano, one] {
         let _ = page(session.code());
     }
@@ -145,7 +148,7 @@ fn the_canvas_and_latex_read_the_same_formulas() {
             "{}",
             session.code()
         );
-        assert!(!line(&session.scene(), "s1").is_empty());
+        assert!(line(&session.scene(), "s1").len() > 1);
         let _ = page(session.code());
     }
     for text in [
