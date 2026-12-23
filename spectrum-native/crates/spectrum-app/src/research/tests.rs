@@ -1,9 +1,14 @@
+#![allow(clippy::unwrap_used, reason = "test helpers")]
+
 use spectrum_references::research::ResearchResult;
 
 use spectrum_i18n::Locale;
 
-use super::Show;
 use super::view::meta_line;
+use super::{ResearchPanel, Show};
+use gpui_kit::base::Root;
+use gpui_kit::{AppContext as _, Entity, TestAppContext, VisualTestContext, px, size};
+use spectrum_theme::{ColourStyle, ThemeMode};
 
 #[test]
 fn meta_lines_and_filters() {

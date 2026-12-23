@@ -17,7 +17,7 @@ use std::rc::Rc;
 
 use gpui_kit::{
     App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable, ScrollHandle,
-    Subscription, Window,
+    Subscription, Task, Window,
 };
 use spectrum_core::{AppPaths, UserNotice};
 use spectrum_i18n::research::Key as R;
@@ -126,6 +126,10 @@ pub struct ResearchPanel {
     key_entry: Option<(&'static str, Entity<InputState>)>,
     pub(crate) sessions: Vec<SessionSummary>,
     pub(crate) session: Option<ResearchSession>,
+    /// How many choices and reasons are being saved.
+    saving: usize,
+    /// Reads the session being opened.
+    opening: Task<()>,
     show: Show,
     /// What runs: "search", "add", "suggest", or a result's id and action.
     busy: Option<String>,
@@ -213,6 +217,8 @@ impl ResearchPanel {
             key_entry: None,
             sessions: Vec::new(),
             session: None,
+            saving: 0,
+            opening: Task::ready(()),
             show: Show::All,
             busy: None,
             status: String::new(),
@@ -332,6 +338,7 @@ impl ResearchPanel {
         self.status = tr(cx, R::ResearchSearching).into();
         cx.notify();
         let (root, paths, zotero) = (self.root.clone(), self.paths.clone(), self.zotero.clone());
+        let asked_in = query.session_id.clone();
         cx.spawn(async move |this, cx| {
             let out = spawn_tokio(async move {
                 let loaded = tokio::task::spawn_blocking(move || services::load(paths.as_ref()))
@@ -353,6 +360,11 @@ impl ResearchPanel {
             let _ = this.update(cx, |this, cx| {
                 this.busy = None;
                 match out {
+                    // gone elsewhere meanwhile: the list has the new results
+                    Ok(_) if !this.shows(asked_in.as_deref()) => {
+                        this.status.clear();
+                        this.reload(cx);
+                    }
                     Ok(session) => {
                         let failed = session.runs.last().map_or(0, |r| {
                             r.per_source.values().filter(|s| s.error.is_some()).count()
@@ -382,16 +394,22 @@ impl ResearchPanel {
         .detach();
     }
 
+    /// Whether the open session is still `id` (`None`: the list of them).
+    fn shows(&self, id: Option<&str>) -> bool {
+        self.session.as_ref().map(|s| s.id.as_str()) == id
+    }
+
     pub fn open_session(&mut self, id: Option<String>, cx: &mut Context<Self>) {
         self.status.clear();
         self.show = Show::All;
         let Some(id) = id else {
             self.session = None;
+            self.opening = Task::ready(());
             cx.notify();
             return;
         };
         let root = self.root.clone();
-        cx.spawn(async move |this, cx| {
+        self.opening = cx.spawn(async move |this, cx| {
             let got = cx
                 .background_executor()
                 .spawn(async move { get_session(&root, &id) })
@@ -403,8 +421,7 @@ impl ResearchPanel {
                 }
                 cx.notify();
             });
-        })
-        .detach();
+        });
     }
 
     fn delete_session(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
@@ -461,6 +478,8 @@ impl ResearchPanel {
             )],
         };
         let (root, sid) = (self.root.clone(), session.id.clone());
+        let saved_in = sid.clone();
+        self.saving += 1;
         cx.notify();
         cx.spawn(async move |this, cx| {
             let out = spawn_tokio(async move { update_session(&root, &sid, &change).await })
@@ -468,8 +487,13 @@ impl ResearchPanel {
                 .map_err(|e| e.to_string())
                 .and_then(|r| r.map_err(|e| e.to_string()));
             let _ = this.update(cx, |this, cx| {
+                this.saving -= 1;
                 match out {
-                    Ok(s) => this.session = Some(s),
+                    // the answer to the last save has every choice made since; a session left stays left
+                    Ok(s) if this.saving == 0 && this.shows(Some(&saved_in)) => {
+                        this.session = Some(s);
+                    }
+                    Ok(_) => {}
                     Err(e) => this.status = tr_fill(cx, R::ResearchSaveFailed, &[("error", &e)]),
                 }
                 this.reload(cx);
@@ -609,6 +633,7 @@ impl ResearchPanel {
             self.zotero.clone(),
             session.id.clone(),
         );
+        let added_in = sid.clone();
         cx.spawn(async move |this, cx| {
             let out = spawn_tokio(async move {
                 let loaded = tokio::task::spawn_blocking(move || services::load(paths.as_ref()))
@@ -680,7 +705,9 @@ impl ResearchPanel {
                         if cite && !keys.is_empty() {
                             cx.emit(ResearchEvent::Cite(keys));
                         }
-                        this.session = Some(session);
+                        if this.shows(Some(&added_in)) {
+                            this.session = Some(session);
+                        }
                     }
                     Err(e) => this.status = e,
                 }
