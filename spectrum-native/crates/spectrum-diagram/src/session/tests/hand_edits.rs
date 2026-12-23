@@ -544,6 +544,45 @@ fn a_commutative_diagrams_row_is_not_written_twice() {
     );
 }
 
+/// diagram-a-16
+#[test]
+fn two_objects_never_share_a_cell_of_a_commutative_diagram() {
+    let mut session = starter("commutative-square");
+    let arrows = session.code().matches("\\arrow").count();
+    let ids = |session: &Session, text: &str| {
+        let model = session.drawing().unwrap().model();
+        let mut cells = model["cells"].as_array().unwrap().iter();
+        let cell = cells.find(|c| c["text"] == text).unwrap();
+        (
+            cell["id"].as_str().unwrap().to_owned(),
+            cell["row"].as_i64().unwrap(),
+            cell["col"].as_i64().unwrap(),
+        )
+    };
+    let ((d, ..), b) = (ids(&session, "D"), ids(&session, "B"));
+    let mut number = |field: &str, n: i64| {
+        #[allow(clippy::cast_precision_loss, reason = "a small number")]
+        let value = FieldValue::Number(n as f64);
+        assert!(session.set_field(std::slice::from_ref(&d), field, &value));
+        (
+            ids(&session, "D"),
+            ids(&session, "B"),
+            session.code().to_owned(),
+        )
+    };
+    // D and B are in one column: D up to B's row, and B takes the place it had
+    let (moved, other, code) = number("row", b.1);
+    assert_eq!((moved.1, moved.2), (b.1, b.2));
+    assert_eq!((other.1, other.2), (b.1 + 1, b.2));
+    assert_eq!(code.matches("\\arrow").count(), arrows, "{code}");
+    assert!(code.contains("& D"), "{code}");
+    // and a number far too large stays near the others
+    for (field, n) in [("row", 1_000_000_000), ("col", -1_000_000_000)] {
+        let (_, _, code) = number(field, n);
+        assert!(code.lines().count() < 100 && code.len() < 10_000);
+    }
+}
+
 // ─── plots ───
 
 fn plot(series: &Value) -> Session {

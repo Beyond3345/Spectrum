@@ -225,6 +225,9 @@ impl Arrow {
     }
 }
 
+/// How many rows or columns past the other objects one can be put.
+const FAR: i64 = 50;
+
 /// The drawing: its objects and its arrows.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
 pub struct Model {
@@ -256,6 +259,28 @@ impl Model {
         self.cells
             .iter()
             .find(|cell| cell.row == row && cell.col == col)
+    }
+
+    /// Puts an object in a cell, at most [`FAR`] from the others: the code has a line for every
+    /// row between two objects. One already there changes places with it, as a cell holds one.
+    pub fn place(&mut self, id: &str, row: i64, col: i64) {
+        let Some(was) = self.cell(id).map(|cell| (cell.row, cell.col)) else {
+            return;
+        };
+        let others = || self.cells.iter().filter(|cell| cell.id != id);
+        let near = |to: i64, at: fn(&Cell) -> i64| {
+            let low = others().map(at).min().unwrap_or(0);
+            let high = others().map(at).max().unwrap_or(0);
+            to.clamp(low.saturating_sub(FAR), high.saturating_add(FAR))
+        };
+        let to = (near(row, |cell| cell.row), near(col, |cell| cell.col));
+        for cell in &mut self.cells {
+            if cell.id == id {
+                (cell.row, cell.col) = to;
+            } else if (cell.row, cell.col) == to {
+                (cell.row, cell.col) = was;
+            }
+        }
     }
 
     pub fn next_cell_id(&self) -> String {
