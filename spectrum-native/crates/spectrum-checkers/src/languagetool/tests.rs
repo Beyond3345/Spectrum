@@ -5,6 +5,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
 use super::*;
+use crate::mask;
 
 /// What LanguageTool reads (text, and markup as read) and what is sent (text, and markup as is).
 fn reads(items: &[Item]) -> String {
