@@ -141,16 +141,33 @@ pub fn find_all(letters: &[char], query: &str) -> Vec<std::ops::Range<usize>> {
                     continue 'scan;
                 }
             }
-            if !lower[at..].starts_with(word) {
+            let Some(len) = word_length(&lower[at..], word) else {
                 start += 1;
                 continue 'scan;
-            }
-            at += word.len();
+            };
+            at += len;
         }
         out.push(start..at);
         start = at;
     }
     out
+}
+
+/// How many letters `word` takes at the start of `letters`: the hyphen of a line's end (PDFium's U+0002) inside it
+/// is passed over, or stands for the word's own `-`.
+fn word_length(letters: &[char], word: &[char]) -> Option<usize> {
+    let mut at = 0;
+    for (n, c) in word.iter().enumerate() {
+        if n > 0 && *c != '-' && letters.get(at) == Some(&'\u{2}') {
+            at += 1;
+        }
+        let here = *letters.get(at)?;
+        if here != *c && !(*c == '-' && here == '\u{2}') {
+            return None;
+        }
+        at += 1;
+    }
+    Some(at)
 }
 
 /// The boxes a match's letters cover: one per line, joining the letters' own boxes.
@@ -193,6 +210,17 @@ mod tests {
         assert_eq!(find_all(&page, "the zebra"), vec![0..9, 14..24]);
         assert_eq!(find_all(&page, "  ").len(), 0);
         assert_eq!(find_all(&page, "zebras").len(), 0);
+    }
+
+    /// compile-12: PDFium gives a hyphen at a line's end as one U+0002.
+    #[test]
+    fn finds_words_broken_at_a_lines_end() {
+        let page: Vec<char> = "a rep\u{2}resentation, well\u{2}known".chars().collect();
+        assert_eq!(find_all(&page, "representation"), vec![2..17]);
+        assert_eq!(find_all(&page, "a represent"), vec![0..12]);
+        assert_eq!(find_all(&page, "well-known"), vec![19..29]);
+        assert_eq!(find_all(&page, "resentation"), vec![6..17]);
+        assert_eq!(find_all(&page, "well known").len(), 0);
     }
 
     #[test]
