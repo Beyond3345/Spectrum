@@ -18,6 +18,8 @@ use crate::store::{StoreError, exists, read_json, refused, rename_dir, write_jso
 use crate::workspace::{agent_hidden_name, file_hash, safe_join, unique_id};
 use parking_lot::Mutex;
 use serde_json::{Value, json};
+use spectrum_core::notices::ai::Key as N;
+use spectrum_core::{notice_fill, notice_text};
 use std::fmt::Write as _;
 use std::fs;
 use std::io::Read as _;
@@ -268,18 +270,16 @@ fn copy_skill_folder(from: &Path, to: &Path) -> Result<(), StoreError> {
             }
             let shown = item.to_string_lossy().replace('\\', "/");
             if !meta.is_file() {
-                return refused(format!(
-                    "“{shown}” is a link or not an ordinary file, so the folder wasn’t added."
-                ));
+                return refused(notice_fill(N::SkillLink, &[("file", &shown)]));
             }
             *count += 1;
             *total += meta.len();
             if *count > MAX_FILES || *total > MAX_BYTES {
-                return refused("This folder is too large for a skill (over 500 files or 20 MB).");
+                return refused(notice_text(N::SkillFolderTooLarge));
             }
             let mut file = open_no_follow(&from.join(&item))?;
             if !file.metadata()?.is_file() {
-                return refused(format!("“{shown}” is not an ordinary file."));
+                return refused(notice_fill(N::SkillLink, &[("file", &shown)]));
             }
             let mut bytes = Vec::new();
             file.read_to_end(&mut bytes)?;
@@ -451,13 +451,13 @@ impl SkillStore {
 
     fn find(&self, id: &str, own: bool) -> Result<Found, StoreError> {
         if !is_skill_id(id) {
-            return refused("Invalid skill id.");
+            return refused(notice_text(N::SkillId));
         }
         let Some(skill) = self.all()?.into_iter().find(|s| s.id == id) else {
-            return refused("Skill not found.");
+            return refused(notice_text(N::SkillGone));
         };
         if own && skill.source != SkillSource::Own {
-            return refused("Built-in skills can’t be changed. Duplicate one to edit it.");
+            return refused(notice_text(N::SkillBuiltIn));
         }
         Ok(skill)
     }
@@ -572,16 +572,14 @@ impl SkillStore {
     pub fn create(&self, new: &NewSkill) -> Result<Skill, StoreError> {
         let _held = LOCK.lock();
         if !is_skill_id(&new.id) {
-            return refused(
-                "A skill’s id is up to 64 lowercase letters, digits and single hyphens, and not a name Windows keeps for itself.",
-            );
+            return refused(notice_text(N::SkillId));
         }
         let description = new.description.trim();
         if description.is_empty() || description.chars().count() > 1024 {
-            return refused("A skill needs a description of up to 1,024 characters.");
+            return refused(notice_text(N::SkillDescription));
         }
         if new.name.chars().count() > 200 || new.body.len() > MAX_TEXT {
-            return refused("Invalid skill.");
+            return refused(notice_text(N::SkillTooLong));
         }
         self.free_id(&new.id)?;
         let title = if new.name.trim().is_empty() {
@@ -610,7 +608,7 @@ impl SkillStore {
     /// (no SKILL.md, or not UTF-8) isn't listed, and is the user's all the same.
     fn free_id(&self, id: &str) -> Result<(), StoreError> {
         if self.all()?.iter().any(|s| s.id == id) || exists(&self.own_dir().join(id)) {
-            return refused(format!("A skill called “{id}” already exists."));
+            return refused(notice_fill(N::SkillExists, &[("id", &id)]));
         }
         Ok(())
     }
@@ -618,7 +616,7 @@ impl SkillStore {
     fn listed(&self, id: &str) -> Result<Skill, StoreError> {
         match self.list_locked(None)?.into_iter().find(|s| s.id == id) {
             Some(skill) => Ok(skill),
-            None => refused("Skill not found."),
+            None => refused(notice_text(N::SkillGone)),
         }
     }
 
@@ -626,13 +624,13 @@ impl SkillStore {
     pub fn import(&self, folder: &Path) -> Result<Skill, StoreError> {
         let _held = LOCK.lock();
         if !folder.is_absolute() {
-            return refused("Choose a skill’s folder.");
+            return refused(notice_text(N::SkillPickFolder));
         }
         if !fs::symlink_metadata(folder).is_ok_and(|m| m.is_dir()) {
-            return refused("That isn’t a folder.");
+            return refused(notice_text(N::SkillNotAFolder));
         }
         let Ok(text) = fs::read_to_string(folder.join("SKILL.md")) else {
-            return refused("A skill’s folder has a SKILL.md in it, and this one doesn’t.");
+            return refused(notice_text(N::SkillNoFile));
         };
         let named = read_front_matter(&text).text("name").to_owned();
         let id = if is_skill_id(&named) {
@@ -644,9 +642,7 @@ impl SkillStore {
                 .unwrap_or_default()
         };
         if !is_skill_id(&id) {
-            return refused(
-                "A skill’s name is up to 64 lowercase letters, digits and single hyphens, and this one’s isn’t.",
-            );
+            return refused(notice_text(N::SkillName));
         }
         self.free_id(&id)?;
         let staged = self.own_dir().join(format!(".import-{}", unique_id()));
@@ -720,19 +716,22 @@ impl SkillStore {
         let _held = LOCK.lock();
         let skill = self.find(id, false)?;
         let Ok(file) = safe_join(&skill.dir, rel) else {
-            return refused("That file isn’t in the skill.");
+            return refused(notice_text(N::SkillFileGone));
         };
         match fs::symlink_metadata(&file) {
             Ok(m) if m.is_file() && m.len() > MAX_TEXT as u64 => {
-                return refused(format!("That file is over {} KB.", MAX_TEXT / 1024));
+                return refused(notice_fill(
+                    N::SkillFileTooLarge,
+                    &[("size", &(MAX_TEXT / 1024))],
+                ));
             }
             Ok(m) if m.is_file() => {}
-            _ => return refused("That file isn’t in the skill."),
+            _ => return refused(notice_text(N::SkillFileGone)),
         }
         // never with replacement marks: Settings saves what it showed, and the marks would go into the file
         match String::from_utf8(fs::read(&file)?) {
             Ok(text) if !text.contains('\0') => Ok(text),
-            _ => refused("That file isn’t text."),
+            _ => refused(notice_text(N::SkillFileNotText)),
         }
     }
 
@@ -741,20 +740,20 @@ impl SkillStore {
         let _held = LOCK.lock();
         let skill = self.find(id, true)?;
         if text.len() > MAX_TEXT {
-            return refused("A skill’s file is text of up to 1 MB.");
+            return refused(notice_text(N::SkillFileText));
         }
         let names_ok = !rel.is_empty()
             && rel
                 .split(['/', '\\'])
                 .all(|n| spectrum_core::names::sync_safe(n).is_ok());
         let Some(file) = safe_join(&skill.dir, rel).ok().filter(|_| names_ok) else {
-            return refused("Invalid path.");
+            return refused(notice_text(N::SkillPath));
         };
         if file == skill.dir || file.is_dir() {
-            return refused("Invalid path.");
+            return refused(notice_text(N::SkillPath));
         }
         if !exists(&file) && walk(&skill.dir).len() >= MAX_FILES {
-            return refused("A skill has at most 500 files.");
+            return refused(notice_text(N::SkillTooManyFiles));
         }
         spectrum_core::write_atomic(&file, text.as_bytes())?;
         Ok(())
@@ -778,7 +777,7 @@ impl SkillStore {
         let loaded = self.load(id)?;
         let on = self.active(project)?.iter().any(|s| s.id == id);
         if !on {
-            return refused("That skill is off for this project.");
+            return refused(notice_text(N::SkillOff));
         }
         Ok((loaded.id, loaded.body))
     }

@@ -203,5 +203,32 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::ModelNote36 => "Meta’s open-weight Muse Spark",
         Key::ModelNote37 => "Google’s open model; thinks only when asked",
         Key::ModelNote38 => "OpenAI’s open-weight model, text only",
+        Key::SkillGone => "Skill not found.",
+        Key::SkillBuiltIn => "Built-in skills can’t be changed. Duplicate one to edit it.",
+        Key::SkillId => {
+            "A skill’s id is up to 64 lowercase letters, digits and single hyphens, and not a name Windows keeps for itself."
+        }
+        Key::SkillDescription => "A skill needs a description of up to 1,024 characters.",
+        Key::SkillTooLong => {
+            "A skill’s name is up to 200 characters, and its instructions up to 1 MB."
+        }
+        Key::SkillExists => "A skill called “{id}” already exists.",
+        Key::SkillPickFolder => "Choose a skill’s folder.",
+        Key::SkillNotAFolder => "That isn’t a folder.",
+        Key::SkillNoFile => "A skill’s folder has a SKILL.md in it, and this one doesn’t.",
+        Key::SkillName => {
+            "A skill’s name is up to 64 lowercase letters, digits and single hyphens, and this one’s isn’t."
+        }
+        Key::SkillLink => "“{file}” is a link or not an ordinary file, so the folder wasn’t added.",
+        Key::SkillFolderTooLarge => {
+            "This folder is too large for a skill (over 500 files or 20 MB)."
+        }
+        Key::SkillFileGone => "That file isn’t in the skill.",
+        Key::SkillFileTooLarge => "That file is over {size} KB.",
+        Key::SkillFileNotText => "That file isn’t text.",
+        Key::SkillFileText => "A skill’s file is text of up to 1 MB.",
+        Key::SkillPath => "That path can’t be used in a skill.",
+        Key::SkillTooManyFiles => "A skill has at most 500 files.",
+        Key::SkillOff => "That skill is off for this project.",
     }
 }

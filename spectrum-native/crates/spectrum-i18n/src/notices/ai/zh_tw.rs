@@ -174,5 +174,28 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::ModelNote36 => "Meta 的開放權重 Muse Spark",
         Key::ModelNote37 => "Google 的開放模型；只在要求時思考",
         Key::ModelNote38 => "OpenAI 的開放權重模型，僅限文字",
+        Key::SkillGone => "找不到這個技能。",
+        Key::SkillBuiltIn => "內建技能不能更改。請先複製一份再編輯。",
+        Key::SkillId => {
+            "技能的 ID 最多 64 個字元，只能用小寫字母、數字和單個連字號，且不能是 Windows 保留的名稱。"
+        }
+        Key::SkillDescription => "技能需要一段不超過 1,024 個字元的說明。",
+        Key::SkillTooLong => "技能的名稱最多 200 個字元，指示最多 1 MB。",
+        Key::SkillExists => "已經有名為「{id}」的技能。",
+        Key::SkillPickFolder => "請選擇技能的資料夾。",
+        Key::SkillNotAFolder => "所選的不是資料夾。",
+        Key::SkillNoFile => "技能的資料夾裡要有 SKILL.md，而這個資料夾沒有。",
+        Key::SkillName => {
+            "技能的名稱最多 64 個字元，只能用小寫字母、數字和單個連字號，而這個技能的名稱不符合。"
+        }
+        Key::SkillLink => "「{file}」是連結或不是一般檔案，因此沒有加入這個資料夾。",
+        Key::SkillFolderTooLarge => "這個資料夾太大，不能作為技能（超過 500 個檔案或 20 MB）。",
+        Key::SkillFileGone => "技能裡沒有這個檔案。",
+        Key::SkillFileTooLarge => "這個檔案超過 {size} KB。",
+        Key::SkillFileNotText => "這個檔案不是文字檔。",
+        Key::SkillFileText => "技能的檔案是不超過 1 MB 的文字檔。",
+        Key::SkillPath => "技能裡不能使用這個路徑。",
+        Key::SkillTooManyFiles => "一個技能最多有 500 個檔案。",
+        Key::SkillOff => "這個技能在此專案中已關閉。",
     })
 }

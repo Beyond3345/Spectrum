@@ -234,5 +234,43 @@ crate::area! {
         ModelNote37,
         /// A model's note in Settings › Models.
         ModelNote38,
+        /// A skill that is no longer there.
+        SkillGone,
+        /// A change to one of the skills that come with Spectrum.
+        SkillBuiltIn,
+        /// What a skill’s id may be.
+        SkillId,
+        /// A missing or too long description.
+        SkillDescription,
+        /// A name over 200 characters or instructions over 1 MB.
+        SkillTooLong,
+        /// `{id}` is taken.
+        SkillExists,
+        /// Add a skill, with no folder’s full path.
+        SkillPickFolder,
+        /// Add a skill, with something else.
+        SkillNotAFolder,
+        /// Add a skill, with a folder without a SKILL.md.
+        SkillNoFile,
+        /// Add a skill, with a name that can’t be its id.
+        SkillName,
+        /// Add a skill: `{file}` is a link.
+        SkillLink,
+        /// Add a skill, with a folder over the limits.
+        SkillFolderTooLarge,
+        /// A skill’s file that isn’t there.
+        SkillFileGone,
+        /// A skill’s file over `{size}` KB.
+        SkillFileTooLarge,
+        /// A skill’s file that isn’t text.
+        SkillFileNotText,
+        /// Saving over the limit.
+        SkillFileText,
+        /// A file’s path that can’t be used in a skill.
+        SkillPath,
+        /// Saving a file over the limit.
+        SkillTooManyFiles,
+        /// A skill picked with / that is off here.
+        SkillOff,
     }
 }
