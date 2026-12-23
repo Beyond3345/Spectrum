@@ -814,6 +814,9 @@ crate::area! {
         /// Closes the panel.
         Close,
         Latest,
+        EndSessionTitle,
+        EndSessionBody,
+        EndSession,
         CompareStale,
         CompileAgain,
         FieldRequired,

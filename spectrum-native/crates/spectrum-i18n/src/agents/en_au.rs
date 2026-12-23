@@ -492,6 +492,11 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::ReferencesHelper => "References Helper",
         Key::Close => "Close",
         Key::Latest => "Latest",
+        Key::EndSessionTitle => "End this session?",
+        Key::EndSessionBody => {
+            "What the agent changed and you haven’t applied is dropped. Your project stays as it is."
+        }
+        Key::EndSession => "End session",
         Key::CompareStale => "The changes or the files are different now.",
         Key::CompileAgain => "Compile again",
         Key::FieldRequired => "Required",

@@ -215,9 +215,14 @@ impl AgentPanel {
                     h.title,
                     crate::home::time_ago(&h.created_at, std::time::SystemTime::now())
                 ))
-                .on_click(move |_, cx| {
+                .on_click(move |window, cx| {
                     let picked = picked.clone();
-                    let _ = weak.update(cx, |this, cx| this.local_reopen(picked, cx));
+                    let _ = weak.update(cx, |this, cx| {
+                        let reopen = move |this: &mut Self, cx: &mut Context<Self>| {
+                            this.local_reopen(picked.clone(), cx);
+                        };
+                        this.local_leaving(reopen, window, cx);
+                    });
                 }),
             );
         }

@@ -413,11 +413,14 @@ impl AgentPanel {
 
     /// The Agent button's dot: running, a question or plan waiting, or changes to review.
     pub fn dot(&self) -> Option<Dot> {
-        if self.running.is_some() {
+        if !self.local.waiting.is_empty() {
+            // a local agent's question or permission holds its turn up
+            Some(Dot::Waiting)
+        } else if self.running.is_some() || self.local.busy.is_some() {
             Some(Dot::Running)
         } else if thread::waiting_ask(&self.thread.messages).is_some() {
             Some(Dot::Waiting)
-        } else if !self.tray.is_empty() {
+        } else if !(self.tray.is_empty() && self.local.changes.is_empty()) {
             Some(Dot::Review)
         } else {
             None

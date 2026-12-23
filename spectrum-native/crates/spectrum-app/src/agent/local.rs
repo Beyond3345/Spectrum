@@ -501,6 +501,28 @@ impl AgentPanel {
         }
     }
 
+    /// Runs `leave`, which ends the session, at once when nothing goes with it; else after a yes: a turn that
+    /// runs, or changes in the agent's own copy nobody has settled (Direct's are in the project already).
+    pub(super) fn local_leaving(
+        &mut self,
+        leave: impl Fn(&mut Self, &mut Context<Self>) + 'static,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let local = &self.local;
+        let unsettled = !local.changes.is_empty() && !local.direct;
+        if local.session_agent.is_none() || !(unsettled || local.busy.is_some()) {
+            leave(self, cx);
+            return;
+        }
+        let this = cx.entity().downgrade();
+        let [title, body, end] =
+            [T::EndSessionTitle, T::EndSessionBody, T::EndSession].map(|k| tr(cx, k).into());
+        spectrum_ui::confirm(window, cx, title, body, end, move |_, cx| {
+            let _ = this.update(cx, &leave);
+        });
+    }
+
     fn local_pick(&mut self, id: &'static str, cx: &mut Context<Self>) {
         if (self.local.session.is_some() || self.local.turn.is_some())
             && self.local.picked != Some(id)
@@ -543,6 +565,15 @@ impl AgentPanel {
         if let Some(control) = &self.local.control {
             control.stop();
             self.local.busy = Some(tr(cx, T::Stopping));
+            cx.notify();
+        } else if self.local.busy.take().is_some() {
+            // still starting: nobody waits for it any more, and an agent nobody holds ends once it has started
+            self.local.turn = None;
+            self.local.items.push(Item::Notice {
+                text: tr(cx, T::Stopped).into(),
+                error: false,
+            });
+            cx.emit(AgentPanelEvent::Changed);
             cx.notify();
         }
     }
@@ -623,7 +654,8 @@ impl AgentPanel {
             let paths = cx.try_global::<crate::shell::Paths>().map(|p| p.0.clone());
             (link, root, paths)
         });
-        let preset = std::mem::take(&mut self.local.preset);
+        // kept until the session has them, for a start that is stopped or fails
+        let preset = self.local.preset.clone();
         let direct = self.local.direct;
         self.local.busy = Some(tr(
             cx,
@@ -633,6 +665,7 @@ impl AgentPanel {
                 T::Starting
             },
         ));
+        cx.emit(AgentPanelEvent::Changed);
         cx.notify();
         let turn = cx.spawn_in(window, async move |this, cx| {
             let session = match (existing, start) {
@@ -664,6 +697,7 @@ impl AgentPanel {
                                 this.local.session_agent = Some(id);
                                 this.local.control = Some(control);
                                 this.local.menus = menus;
+                                this.local.preset.clear();
                                 this.local.busy = Some(tr(cx, T::Working));
                                 cx.notify();
                             });
@@ -735,7 +769,12 @@ impl AgentPanel {
             while let Some(event) = events.recv().await {
                 if this
                     .update(cx, |this, cx| {
+                        let waiting = this.local.waiting.len();
                         this.local.fold(event, spectrum_ui::locale(cx));
+                        // the Agent button's dot
+                        if this.local.waiting.len() != waiting {
+                            cx.emit(AgentPanelEvent::Changed);
+                        }
                         cx.notify();
                     })
                     .is_err()
@@ -764,14 +803,26 @@ impl AgentPanel {
                 .as_str()
                 .unwrap_or_default()
                 .to_owned();
-            cx.background_spawn(async move {
-                let _ = agents.allow_host(agent, &host);
+            cx.spawn(async move |this, cx| {
+                let saved = cx
+                    .background_spawn(async move { agents.allow_host(agent, &host) })
+                    .await;
+                let _ = this.update(cx, |this, cx| {
+                    let (text, error) = match saved {
+                        Ok(_) => (tr(cx, T::HostAllowed).to_owned(), false),
+                        Err(why) => (
+                            spectrum_ai::agents::words::shown(
+                                &why.to_string(),
+                                spectrum_ui::locale(cx),
+                            ),
+                            true,
+                        ),
+                    };
+                    this.local.items.push(Item::Notice { text, error });
+                    cx.notify();
+                });
             })
             .detach();
-            self.local.items.push(Item::Notice {
-                text: tr(cx, T::HostAllowed).into(),
-                error: false,
-            });
         } else if let Some(control) = &self.local.control
             && let Err(why) = control.answer(&id, answer)
         {
@@ -780,6 +831,7 @@ impl AgentPanel {
                 error: true,
             });
         }
+        cx.emit(AgentPanelEvent::Changed);
         cx.notify();
     }
 
@@ -997,13 +1049,20 @@ impl AgentPanel {
                     )))
                     .child(icon(agent_mark(id), 12., theme.toolbar(agent_slot(id)).fg))
                     .child(a.name())
-                    .on_click(cx.listener(move |this, _, _, cx| this.local_pick(id, cx))),
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        if this.local.picked != Some(id) {
+                            this.local_leaving(move |this, cx| this.local_pick(id, cx), window, cx);
+                        }
+                    })),
             );
         }
         if self.local.session.is_some() || !self.local.earlier.is_empty() {
             row = row.child(
-                button("agent-local-new", tr(cx, T::NewSession), Tone::Plain, theme)
-                    .on_click(cx.listener(|this, _, _, cx| this.local_new_session(cx))),
+                button("agent-local-new", tr(cx, T::NewSession), Tone::Plain, theme).on_click(
+                    cx.listener(|this, _, window, cx| {
+                        this.local_leaving(Self::local_new_session, window, cx);
+                    }),
+                ),
             );
         }
         if let Some(menu) = self.local_sessions_menu(theme, cx) {
@@ -1177,6 +1236,7 @@ impl AgentPanel {
                 )
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.local.changes.clear();
+                    cx.emit(AgentPanelEvent::Changed);
                     cx.notify();
                 })),
             )
@@ -1410,5 +1470,68 @@ mod tests {
         );
         s.preset.insert("model".into(), "b".into());
         assert_eq!(s.shown_menus()["configOptions"][0]["currentValue"], "b");
+    }
+
+    /// panels-26: Stop while the agent starts, the button's dot, and leaving a session with changes to review.
+    #[gpui_kit::test]
+    #[allow(clippy::unwrap_used, reason = "a test")]
+    fn starting_can_be_stopped_and_leaving_asks_first(cx: &mut gpui_kit::TestAppContext) {
+        use super::super::panel::Dot;
+        let mut t = crate::workspace::tests::open(&[("main.tex", "One.\n")], cx);
+        let panel = t.update(|w, window, cx| {
+            w.set_agent_open(true, window, cx);
+            w.agent().unwrap()
+        });
+        t.cx.update(|_, cx| {
+            panel.update(cx, |p, cx| {
+                p.local.busy = Some("Starting…");
+                p.local.turn = Some(Task::ready(()));
+                p.local.preset.insert("model".into(), "b".into());
+                assert!(matches!(p.dot(), Some(Dot::Running)));
+                p.local_stop(cx);
+                assert!(
+                    p.local.busy.is_none() && p.local.turn.is_none(),
+                    "it still starts"
+                );
+                assert_eq!(p.local.preset["model"], "b", "the choice for the next try");
+                p.local.waiting.push(Waiting {
+                    id: "r".into(),
+                    kind: "permission",
+                    params: json!({}),
+                });
+                assert!(matches!(p.dot(), Some(Dot::Waiting)));
+                p.local.waiting.clear();
+                // a session with a change nobody has settled
+                p.local.session_agent = Some("codex");
+                p.local.changes.push(Change {
+                    path: "main.tex".into(),
+                    kind: spectrum_ai::workspace::ChangeKind::Modified,
+                    binary: false,
+                    before_hash: None,
+                    after_hash: None,
+                    size: 5,
+                    original: Some("One.\n".into()),
+                    proposed: Some("Two.\n".into()),
+                });
+                assert!(matches!(p.dot(), Some(Dot::Review)));
+            });
+        });
+        for (key, left) in [("escape", 1), ("enter", 0)] {
+            t.cx.update(|window, cx| {
+                panel.update(cx, |p, cx| {
+                    p.local_leaving(AgentPanel::local_new_session, window, cx);
+                });
+            });
+            t.cx.run_until_parked();
+            assert_eq!(
+                panel.read_with(t.cx, |p, _| p.local.changes.len()),
+                1,
+                "asked first"
+            );
+            t.cx.simulate_keystrokes(key);
+            t.cx.run_until_parked();
+            let changes = panel.read_with(t.cx, |p, _| p.local.changes.len());
+            assert_eq!(changes, left, "after {key}");
+        }
     }
 }
