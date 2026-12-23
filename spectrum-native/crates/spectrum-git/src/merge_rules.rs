@@ -390,9 +390,8 @@ pub(crate) fn respell_keys(
 }
 
 /// An entry starts its line: `@word{key,` further along is a field's text (a quoted snippet, a comment).
-static BIB_HEAD: LazyLock<Option<Regex>> = LazyLock::new(|| {
-    Regex::new(r#"(?m)^[ \t]*@([A-Za-z]+)\s*[{(]\s*([^,\s{}()"=]+)\s*,"#).ok()
-});
+static BIB_HEAD: LazyLock<Option<Regex>> =
+    LazyLock::new(|| Regex::new(r#"(?m)^[ \t]*@([A-Za-z]+)\s*[{(]\s*([^,\s{}()"=]+)\s*,"#).ok());
 
 /// Whether every brace in `text` closes and none closes too early, as BibTeX wants of an entry.
 fn braces_pair(text: &str) -> bool {

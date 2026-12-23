@@ -560,7 +560,10 @@ fn a_folder_with_its_own_repository_is_left_out_and_named() {
     assert!(done.left.iter().any(|l| l.contains("empty")));
     let repo = Repository::open(&p.a).unwrap();
     let tree = repo.head().unwrap().peel_to_tree().unwrap();
-    assert!(tree.get_name("uqthesis").is_none(), "a pointer was recorded");
+    assert!(
+        tree.get_name("uqthesis").is_none(),
+        "a pointer was recorded"
+    );
     // and the next backup has nothing new to say or commit
     assert!(!commit(&p.a).committed);
 }

@@ -395,18 +395,18 @@ pub fn open_folder(
         || "Untitled".to_owned(),
         |n| n.to_string_lossy().into_owned(),
     );
-    let mut meta = found.clone().unwrap_or_else(|| match listed {
+    let mut meta = found.clone().unwrap_or_else(|| {
         // listed here, its project.json gone or set aside: as the list has it
-        Some(entry) => ProjectMeta {
-            id: id.clone(),
-            ..meta_from_entry(entry)
-        },
-        None => {
-            let mut fresh = ProjectMeta::default();
-            // a folder that was never a project is in its author's layout, as a new project is
-            fresh.extra.insert("layout".into(), Value::from(2));
-            fresh
+        if let Some(entry) = listed {
+            return ProjectMeta {
+                id: id.clone(),
+                ..meta_from_entry(entry)
+            };
         }
+        let mut fresh = ProjectMeta::default();
+        // a folder that was never a project is in its author's layout, as a new project is
+        fresh.extra.insert("layout".into(), Value::from(2));
+        fresh
     });
     if meta.id != id || meta.name.is_empty() {
         meta.name = folder_name;
@@ -574,7 +574,11 @@ mod tests {
         assert_eq!(migrate_21::migrate(&root, || Ok(())).unwrap(), 0);
         let (_, again) = open_folder(&registry, &root).unwrap();
         assert_eq!(
-            (again.id.as_str(), again.name.as_str(), again.tags.as_slice()),
+            (
+                again.id.as_str(),
+                again.name.as_str(),
+                again.tags.as_slice()
+            ),
             (meta.id.as_str(), "PhD thesis", &["phd".to_owned()][..])
         );
         // nothing of the project is moved about as an old project's would be
