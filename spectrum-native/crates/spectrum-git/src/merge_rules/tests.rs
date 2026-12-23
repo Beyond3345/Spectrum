@@ -248,3 +248,24 @@ fn a_file_is_written_only_while_it_holds_what_was_checked() {
     );
     assert!(place_if_unchanged(&root.join("gone"), "x/y.tex", b"z", None).is_err());
 }
+
+/// core-b-03: `@word{key,` inside a field (a quoted snippet, a commented-out entry) is no entry, so the
+/// entry around it is never cut in two.
+#[test]
+fn a_bib_snippet_inside_a_field_is_not_taken_for_an_entry() {
+    let a = |note: &str| format!("@article{{a,\n  title = {{A}},\n  note = {{{note}}}\n}}\n");
+    let b = "\n@book{b,\n  title = {B}\n}\n";
+    let base = format!("{}{b}", a("old"));
+    let ours = format!("{}{b}\n@misc{{mine,\n  title = {{M}}\n}}\n", a("old"));
+    for quoted in [
+        "cite as @x{y, year = 2020} please",
+        "cite as\n@x{y,\n  year = 2020} please",
+        "old}\n}\n% @article{dropped, title = {D}",
+    ] {
+        let theirs = format!("{}{b}", a(quoted));
+        if let Some(merged) = merge_bib_files(base.as_bytes(), ours.as_bytes(), theirs.as_bytes()) {
+            let merged = String::from_utf8(merged).unwrap();
+            assert!(merged.contains(&a(quoted)), "{quoted:?} was cut:\n{merged}");
+        }
+    }
+}

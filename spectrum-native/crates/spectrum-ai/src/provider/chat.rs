@@ -136,6 +136,7 @@ fn merge_delta(target: &mut Map<String, Value>, delta: &Value) {
                         id.and_then(|id| list.iter().position(|x| x["id"].as_str() == Some(id)));
                     #[allow(clippy::cast_possible_truncation)]
                     let at = match (item["index"].as_u64(), known) {
+                        (Some(i), _) if i as usize >= super::MAX_PARTS => continue,
                         (Some(i), _) => i as usize,
                         (None, Some(k)) => k,
                         (None, None) if id.is_some() => list.len(),
@@ -255,6 +256,8 @@ struct ChatParser {
     think: Think,
     visible: String,
     finish_reason: Option<String>,
+    /// `[DONE]` was read, or the reply came whole.
+    done: bool,
     usage: Option<Value>,
     error: Option<String>,
     no_answer: bool,
@@ -299,7 +302,12 @@ impl StreamParser for ChatParser {
         merge_delta(&mut self.message, delta);
     }
 
+    fn done(&mut self) {
+        self.done = true;
+    }
+
     fn whole(&mut self, data: &Value, out: &mut Vec<StreamEvent>) {
+        self.done = true;
         let choice = &data["choices"][0];
         if !choice["message"].is_object() {
             // OpenRouter reports a failure after the provider accepted the request as a 200 with an error body
@@ -357,7 +365,9 @@ impl StreamParser for ChatParser {
                 .usage
                 .as_ref()
                 .and_then(|u| usage_of(u, self.reports_cost)),
-            truncated: self.finish_reason.as_deref() == Some("length"),
+            // neither a finish reason nor [DONE]: the stream was closed before the reply was over
+            truncated: self.finish_reason.as_deref() == Some("length")
+                || (self.finish_reason.is_none() && !self.done),
             refusal: None,
             replay: Some(Value::Object(replay)),
             error: self.error,

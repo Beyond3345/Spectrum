@@ -90,7 +90,7 @@ static URL_CLIENT: spectrum_core::net::SharedClient = spectrum_core::net::Shared
 
 /// rmcp's default: only a same-origin 307 or 308 is followed (each keeps the method and body, and no
 /// session id or header goes to another host), at most 10.
-fn same_origin_redirects() -> reqwest::redirect::Policy {
+pub(crate) fn same_origin_redirects() -> reqwest::redirect::Policy {
     reqwest::redirect::Policy::custom(|attempt| {
         let keeps_body = matches!(
             attempt.status(),
@@ -159,8 +159,6 @@ pub struct McpServers {
     variables: Arc<dyn VariableStore>,
     /// Windows: `spectrum-win-sandbox.exe`.
     pub windows_worker: Option<PathBuf>,
-    /// Ports of Spectrum's own, which no server may be given.
-    pub spectrum_ports: Vec<u16>,
     running: tokio::sync::Mutex<HashMap<String, Arc<Running>>>,
     /// name → the hosts it asked for and was refused, since Spectrum started.
     refused: Arc<Mutex<HashMap<String, Vec<String>>>>,
@@ -173,7 +171,6 @@ impl McpServers {
             data_dir,
             variables,
             windows_worker: None,
-            spectrum_ports: Vec::new(),
             running: tokio::sync::Mutex::new(HashMap::new()),
             refused: Arc::new(Mutex::new(HashMap::new())),
         })
@@ -186,7 +183,7 @@ impl McpServers {
     /// The servers, as they are used: hosts cleaned, variables and ports checked as they are read, so one saved
     /// by hand, or Spectrum's own since, is never used.
     pub fn list(&self) -> Vec<McpServer> {
-        config::read(&self.file(), &self.spectrum_ports)
+        config::read(&self.file(), &spectrum_core::net::own_ports())
     }
 
     fn find(&self, name: &str) -> Result<(Vec<McpServer>, usize), McpError> {
@@ -252,8 +249,8 @@ impl McpServers {
         let (mut servers, at) = self.find(name)?;
         let was = (servers[at].any_host, servers[at].ports.clone());
         if let Some(ports) = ports {
-            servers[at].ports =
-                config::checked_ports(ports, &self.spectrum_ports).map_err(McpError::Invalid)?;
+            servers[at].ports = config::checked_ports(ports, &spectrum_core::net::own_ports())
+                .map_err(McpError::Invalid)?;
         }
         if let Some(hosts) = hosts {
             servers[at].hosts = config::host_list(hosts).map_err(McpError::Invalid)?;
@@ -375,7 +372,6 @@ impl McpServers {
             env: env.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
             gate,
             local_ports: server.ports.clone(),
-            spectrum_ports: self.spectrum_ports.clone(),
             windows_worker: self.windows_worker.clone(),
             windows_tier: WindowsTier::Restricted,
             ..SpawnOptions::default()

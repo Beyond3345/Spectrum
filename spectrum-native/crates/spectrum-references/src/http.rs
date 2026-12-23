@@ -163,6 +163,8 @@ impl Reply {
 
 const TIMEOUT: Duration = Duration::from_secs(20);
 const SEARCH_TIMEOUT: Duration = Duration::from_secs(30);
+/// The most a lookup service's answer may be: a page of search results is well under 1 MB.
+const MAX_LOOKUP: usize = 8 << 20;
 const SEARCH_GAP: Duration = Duration::from_secs(1);
 pub(crate) const USER_AGENT: &str = "Spectrum/1.0";
 
@@ -170,8 +172,7 @@ pub(crate) const USER_AGENT: &str = "Spectrum/1.0";
 #[derive(Clone)]
 pub struct Http {
     pub(crate) endpoints: Arc<Endpoints>,
-    // built again when the proxy changes (`spectrum_core::net`)
-    follow: Arc<SharedClient>,
+    // built again when the proxy changes (`spectrum_core::net`); follows no redirect by itself
     manual: Arc<SharedClient>,
     // Crossref's public pool takes one request at a time and about one search a second (doi.org hands Crossref
     // DOIs on to it): requests to either wait here, holding the time of the last search
@@ -188,9 +189,6 @@ impl Http {
     pub fn new(endpoints: Endpoints) -> Self {
         Self {
             endpoints: Arc::new(endpoints),
-            follow: Arc::new(SharedClient::new(|b| {
-                b.redirect(reqwest::redirect::Policy::limited(10))
-            })),
             manual: Arc::new(SharedClient::new(|b| {
                 b.redirect(reqwest::redirect::Policy::none())
             })),
@@ -255,6 +253,7 @@ impl Http {
     }
 
     /// A lookup: Crossref and doi.org one at a time (searches a second apart), 429 and 503 tried twice more.
+    /// Redirects (a DOI's go where its registrant chose) are checked like a pasted link's.
     pub(crate) async fn get(&self, url: &str, accept: &str) -> Result<Reply, RefError> {
         let queued =
             url.starts_with(&self.endpoints.crossref) || url.starts_with(&self.endpoints.doi);
@@ -268,11 +267,13 @@ impl Http {
                     }
                     *last = Some(Instant::now());
                 }
-                self.once(&self.follow.get(), url, accept, TIMEOUT, usize::MAX)
+                self.hops(url, accept, TIMEOUT, MAX_LOOKUP, 10, false)
                     .await?
+                    .0
             } else {
-                self.once(&self.follow.get(), url, accept, TIMEOUT, usize::MAX)
+                self.hops(url, accept, TIMEOUT, MAX_LOOKUP, 10, false)
                     .await?
+                    .0
             };
             if (res.status != 429 && res.status != 503) || attempt >= 2 {
                 return Ok(res);
@@ -296,17 +297,28 @@ impl Http {
         timeout: Option<Duration>,
         max: usize,
     ) -> Result<(Reply, String), RefError> {
+        self.hops(url, accept, timeout.unwrap_or(TIMEOUT), max, 5, true)
+            .await
+    }
+
+    /// `url` and up to `redirects` redirects from it, each checked like a pasted link (`url` itself only
+    /// when `check_first`: a service's own address is ours). Returns the answer and where it came from.
+    async fn hops(
+        &self,
+        url: &str,
+        accept: &str,
+        timeout: Duration,
+        max: usize,
+        redirects: usize,
+        check_first: bool,
+    ) -> Result<(Reply, String), RefError> {
         let mut current = url.to_owned();
-        for _ in 0..=5 {
-            self.assert_public_url(&current).await?;
+        for hop in 0..=redirects {
+            if check_first || hop > 0 {
+                self.assert_public_url(&current).await?;
+            }
             let res = self
-                .once(
-                    &self.manual.get(),
-                    &current,
-                    accept,
-                    timeout.unwrap_or(TIMEOUT),
-                    max,
-                )
+                .once(&self.manual.get(), &current, accept, timeout, max)
                 .await?;
             let location = res.header("location").to_owned();
             if !(300..400).contains(&res.status) || location.is_empty() {

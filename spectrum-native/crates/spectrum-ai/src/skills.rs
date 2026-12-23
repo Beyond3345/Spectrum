@@ -606,8 +606,10 @@ impl SkillStore {
         self.listed(&new.id)
     }
 
+    /// Refuses a name a skill has, or a folder of the user's skills has: one Spectrum can't read as a skill
+    /// (no SKILL.md, or not UTF-8) isn't listed, and is the user's all the same.
     fn free_id(&self, id: &str) -> Result<(), StoreError> {
-        if self.all()?.iter().any(|s| s.id == id) {
+        if self.all()?.iter().any(|s| s.id == id) || exists(&self.own_dir().join(id)) {
             return refused(format!("A skill called “{id}” already exists."));
         }
         Ok(())
@@ -670,7 +672,7 @@ impl SkillStore {
         };
         let mut copy = format!("{}-copy", cut(59));
         let mut n = 2;
-        while taken.contains(&copy) || !is_skill_id(&copy) {
+        while taken.contains(&copy) || !is_skill_id(&copy) || exists(&self.own_dir().join(&copy)) {
             let tail = format!("-copy-{n}");
             copy = format!("{}{tail}", cut(64 - tail.len()));
             n += 1;
@@ -727,11 +729,11 @@ impl SkillStore {
             Ok(m) if m.is_file() => {}
             _ => return refused("That file isn’t in the skill."),
         }
-        let bytes = fs::read(&file)?;
-        if bytes.contains(&0) {
-            return refused("That file isn’t text.");
+        // never with replacement marks: Settings saves what it showed, and the marks would go into the file
+        match String::from_utf8(fs::read(&file)?) {
+            Ok(text) if !text.contains('\0') => Ok(text),
+            _ => refused("That file isn’t text."),
         }
-        Ok(String::from_utf8_lossy(&bytes).into_owned())
     }
 
     /// Writes a text file of one of the user's own skills; every name in `rel` must be sync-safe.

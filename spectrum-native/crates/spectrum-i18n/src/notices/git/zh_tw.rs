@@ -96,11 +96,15 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         }
         Key::RefusalSubmodules => "這個專案的存放庫使用了子模組，Spectrum 無法同步。",
         Key::RefusalLfs => "這個專案的存放庫使用了 Git LFS（或其他過濾器），Spectrum 無法同步。",
+        Key::PullHalfDone => {
+            "從 GitHub 拉取時中途停止（{error}），而且無法將這些檔案還原成原本的內容：{files}。檢查點「Before pull from GitHub」保留了它們原本的內容。"
+        }
         Key::LeftCase => {
             "「{path}」與另一個檔案只有大小寫不同，macOS 和 Windows 無法區分。請重新命名其中一個"
         }
         Key::LeftSecret => "「{path}」看起來像是密碼或金鑰檔案",
         Key::LeftLarge => "「{path}」超過 GitHub 的 100 MB 上限",
+        Key::LeftRepository => "資料夾「{path}」有自己的 Git 存放庫",
         Key::SettingsPublic => {
             "你在 GitHub 上的 spectrum-settings 存放庫是公開的，因此 Spectrum 不會將你的設定、角色和技能放進去。請在 GitHub 上將它設為私人，然後再同步一次。"
         }

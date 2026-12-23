@@ -495,16 +495,29 @@ fn write_decisions(
                 write_atomic(&root.join(&o.rel), &blob)
             }
         };
+        // what couldn't be put back (a file held open on Windows, a full disk) is named: the project is
+        // then half merged, and trying again would not mend it
+        let mut stuck = Vec::new();
         for (o, r) in done.iter().rev() {
-            if o.as_ref().is_none_or(|o| o.rel != r.rel) {
-                let _ = fs::remove_file(root.join(&r.rel));
+            if o.as_ref().is_none_or(|o| o.rel != r.rel)
+                && fs::remove_file(root.join(&r.rel))
+                    .is_err_and(|e| e.kind() != std::io::ErrorKind::NotFound)
+            {
+                stuck.push(r.rel.clone());
             }
-            if let Some(o) = o {
-                let _ = restore(o);
+            if let Some(o) = o.as_ref().filter(|o| restore(o).is_err()) {
+                stuck.push(o.rel.clone());
             }
         }
-        for o in &deleted {
-            let _ = restore(o);
+        for o in deleted.iter().filter(|o| restore(o).is_err()) {
+            stuck.push(o.rel.clone());
+        }
+        if !stuck.is_empty() {
+            tracing::warn!(?stuck, %err, "a pull couldn't be undone");
+            return Err(GitError::HalfDone {
+                why: err.words().trim_end_matches(['.', '。']).to_owned(),
+                files: stuck.join(", "),
+            });
         }
         return Err(err);
     }

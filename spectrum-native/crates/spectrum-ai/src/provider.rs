@@ -50,6 +50,8 @@ pub trait LlmProvider: Send + Sync {
 pub trait StreamParser: Send {
     /// One server-sent event's data, parsed.
     fn event(&mut self, data: &Value, out: &mut Vec<StreamEvent>);
+    /// The stream's own last line (`[DONE]`), for the formats that have one.
+    fn done(&mut self) {}
     /// A reply that came whole: a server that answered a stream request without a stream.
     fn whole(&mut self, data: &Value, out: &mut Vec<StreamEvent>);
     /// The stream ended: the tool calls, usage and stop, or the error.
@@ -65,12 +67,18 @@ pub fn provider(api: Api) -> &'static dyn LlmProvider {
     }
 }
 
+/// The most tool calls or content blocks one reply holds: a place in the list comes from the stream, and is
+/// never taken as a size to make room for.
+const MAX_PARTS: usize = 256;
+
 /// What every format's parser gathers, and how a reply ends.
 #[derive(Debug, Default)]
 struct Turn {
     text: String,
     tool_calls: Vec<ToolCall>,
     usage: Option<Usage>,
+    /// Stopped by the output limit, or the stream ended without saying the reply was over (a gateway's time
+    /// limit, a proxy that closed it).
     truncated: bool,
     refusal: Option<String>,
     replay: Option<Value>,

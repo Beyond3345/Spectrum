@@ -94,11 +94,15 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         }
         Key::RefusalSubmodules => "这个项目的仓库使用了子模块，Spectrum 无法同步。",
         Key::RefusalLfs => "这个项目的仓库使用了 Git LFS（或其他过滤器），Spectrum 无法同步。",
+        Key::PullHalfDone => {
+            "从 GitHub 拉取时中途停止（{error}），并且无法将这些文件恢复成原来的内容：{files}。检查点“Before pull from GitHub”保留了它们原来的内容。"
+        }
         Key::LeftCase => {
             "“{path}”与另一个文件只有大小写不同，macOS 和 Windows 无法区分。请重命名其中一个"
         }
         Key::LeftSecret => "“{path}”看起来像是密码或密钥文件",
         Key::LeftLarge => "“{path}”超过 GitHub 的 100 MB 上限",
+        Key::LeftRepository => "文件夹“{path}”有自己的 Git 仓库",
         Key::SettingsPublic => {
             "你在 GitHub 上的 spectrum-settings 仓库是公开的，因此 Spectrum 不会将你的设置、角色和技能放进去。请在 GitHub 上将它设为私人，然后再同步一次。"
         }

@@ -50,6 +50,8 @@ struct Running {
     child: tokio::process::Child,
     url: String,
     lines: Arc<Mutex<VecDeque<String>>>,
+    /// No isolated program (an agent, an MCP server) may reach the server.
+    _own: spectrum_core::net::OwnPort,
 }
 
 #[derive(Default)]
@@ -201,6 +203,7 @@ impl LocalServer {
 
 async fn start(java: &Path, folder: &Path) -> Result<Running, ServerError> {
     let port = free_port().map_err(|e| ServerError::Spawn(e.to_string()))?;
+    let own = spectrum_core::net::own_port(port);
     let mut classpath = PathBuf::from(folder).join("jars").into_os_string();
     classpath.push(if cfg!(windows) { "\\*" } else { "/*" });
     let mut command = tokio::process::Command::new(java);
@@ -251,7 +254,12 @@ async fn start(java: &Path, folder: &Path) -> Result<Running, ServerError> {
             .await
             .is_ok_and(|r| r.status().is_success());
         if answered {
-            return Ok(Running { child, url, lines });
+            return Ok(Running {
+                child,
+                url,
+                lines,
+                _own: own,
+            });
         }
         tokio::time::sleep(Duration::from_millis(250)).await;
     }

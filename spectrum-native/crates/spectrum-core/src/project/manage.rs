@@ -185,7 +185,7 @@ pub fn relocate_project(
         .iter()
         .find(|p| p.id == id)
         .ok_or_else(|| refuse(notice_text(K::ProjectNotFound).into()))?;
-    let found = read_meta(&root)?;
+    let found = super::read_meta_or_set_aside(&root)?;
     let folder_id = found.as_ref().map(|m| m.id.as_str());
     for other in registry.projects.iter().filter(|p| p.id != id) {
         let path = real(&other.path);
@@ -206,10 +206,7 @@ pub fn relocate_project(
         }
     }
     let own = found.filter(|m| m.id == id);
-    let mut meta = own.clone().unwrap_or_else(|| ProjectMeta {
-        created_at: entry.added_at.clone(),
-        ..ProjectMeta::default()
-    });
+    let mut meta = own.clone().unwrap_or_else(|| super::meta_from_entry(entry));
     id.clone_into(&mut meta.id);
     if meta.name.is_empty() {
         meta.name.clone_from(&entry.name);
@@ -339,6 +336,21 @@ mod tests {
         let err = relocate_project(&reg, "other", &inner, &refused).unwrap_err();
         assert!(err.to_string().contains("Project not found"));
         assert!(thumbnail_file(&paths, &moved, &meta.id).is_none());
+    }
+
+    /// settings-07: Locate… on a folder whose `project.json` can't be read.
+    #[test]
+    fn locate_gets_back_a_project_whose_details_cant_be_read() {
+        let (_dir, paths, root, meta) = setup();
+        let reg = paths.registry_file();
+        fs::write(meta_file(&root), "not json").unwrap();
+        let (_, again) = relocate_project(&reg, &meta.id, &root, &[]).unwrap();
+        assert_eq!(
+            (again.id.as_str(), again.name.as_str()),
+            (meta.id.as_str(), meta.name.as_str())
+        );
+        assert_eq!(again.extra.get("layout"), Some(&serde_json::Value::from(2)));
+        assert!(meta_file(&root).with_extension("json.damaged").is_file());
     }
 }
 

@@ -534,3 +534,56 @@ fn a_tree_that_names_the_repository_or_the_folder_above_is_not_pulled() {
         assert!(!p.b.join("ch").exists(), "{bad:?}");
     }
 }
+
+/// core-08: a cloned class or template with its own `.git` inside the project. Git would record only a
+/// pointer to it (or fail, where it has no commit yet), so its files never reach GitHub: it is left out,
+/// and the backup says so.
+#[test]
+fn a_folder_with_its_own_repository_is_left_out_and_named() {
+    let p = pair(&[("main.tex", b"one\n")]);
+    write(&p.a, "uqthesis/uqthesis.cls", b"class\n");
+    let inner = Repository::init(p.a.join("uqthesis")).unwrap();
+    write(&p.a, "empty/notes.txt", b"n\n");
+    Repository::init(p.a.join("empty")).unwrap();
+    let mut index = inner.index().unwrap();
+    index.add_path(Path::new("uqthesis.cls")).unwrap();
+    let tree = inner.find_tree(index.write_tree().unwrap()).unwrap();
+    let who = git2::Signature::now("Octo Cat", "7+octo@users.noreply.github.com").unwrap();
+    inner
+        .commit(Some("HEAD"), &who, &who, "class", &tree, &[])
+        .unwrap();
+    write(&p.a, "main.tex", b"two\n");
+    let done = commit(&p.a);
+    assert!(done.committed);
+    assert_eq!(done.left.len(), 2, "{:?}", done.left);
+    assert!(done.left.iter().any(|l| l.contains("uqthesis")));
+    assert!(done.left.iter().any(|l| l.contains("empty")));
+    let repo = Repository::open(&p.a).unwrap();
+    let tree = repo.head().unwrap().peel_to_tree().unwrap();
+    assert!(
+        tree.get_name("uqthesis").is_none(),
+        "a pointer was recorded"
+    );
+    // and the next backup has nothing new to say or commit
+    assert!(!commit(&p.a).committed);
+}
+
+/// patterns-08: the pull stops and a file it had deleted can't be written again (here its name leaves no
+/// room for the temp file's). Saying only "tries again shortly" would leave the project half merged in silence.
+#[cfg(unix)]
+#[test]
+fn a_pull_that_cant_put_a_file_back_names_it() {
+    let long = format!("{}.tex", "n".repeat(246));
+    let p = pair(&[("b.tex", b"b\n"), (&long, b"long\n")]);
+    fs::remove_file(p.a.join(&long)).unwrap();
+    write(&p.a, "b.tex", b"A's b\n");
+    sync(&p.a);
+    commit(&p.b);
+    fetch_origin(&p.b, None).unwrap();
+    write(&p.b, "b.tex", b"typed meanwhile\n");
+    let err = merge(&p.b, false).unwrap_err();
+    assert!(!p.b.join(&long).exists(), "the test's premise");
+    assert!(!err.is_waiting(), "{err}");
+    assert!(err.to_string().contains(&long), "{err}");
+    assert!(err.words().contains(&long), "{}", err.words());
+}

@@ -87,7 +87,6 @@ pub struct SpawnOptions {
     pub local_ports: Vec<u16>,
     /// macOS: see [`ProfileOptions::loopback`].
     pub loopback: bool,
-    pub spectrum_ports: Vec<u16>,
     /// Windows: `spectrum-win-sandbox.exe`, and the tier to run in.
     pub windows_worker: Option<PathBuf>,
     pub windows_tier: WindowsTier,

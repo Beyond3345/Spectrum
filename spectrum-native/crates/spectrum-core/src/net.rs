@@ -408,6 +408,33 @@ impl std::fmt::Debug for SharedClient {
     }
 }
 
+static OWN_PORTS: Mutex<Vec<u16>> = Mutex::new(Vec::new());
+
+/// A port of this computer Spectrum itself listens on (a gate, LanguageTool, the tools it offers other
+/// agents), named in [`own_ports`] until this is dropped.
+#[derive(Debug)]
+pub struct OwnPort(u16);
+
+/// Notes that Spectrum listens on `port`, so no isolated program is let reach it.
+pub fn own_port(port: u16) -> OwnPort {
+    OWN_PORTS.lock().push(port);
+    OwnPort(port)
+}
+
+/// The ports Spectrum listens on now.
+pub fn own_ports() -> Vec<u16> {
+    OWN_PORTS.lock().clone()
+}
+
+impl Drop for OwnPort {
+    fn drop(&mut self) {
+        let mut ports = OWN_PORTS.lock();
+        if let Some(at) = ports.iter().position(|p| *p == self.0) {
+            ports.swap_remove(at);
+        }
+    }
+}
+
 /// A client builder going through `proxy`, or connecting as the system does with `None`.
 pub fn client_builder(proxy: Option<&Proxy>) -> reqwest::ClientBuilder {
     let builder = reqwest::Client::builder();

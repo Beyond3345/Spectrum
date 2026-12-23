@@ -33,6 +33,11 @@ pub enum GitError {
     /// A file changed while a pull wrote; nothing was left half done and it can be tried again.
     #[error("A file changed while it was being pulled. Spectrum tries again shortly.")]
     Changed,
+    /// A pull stopped part-way and couldn't put `files` back as they were (`why`: what stopped it).
+    #[error(
+        "The pull from GitHub stopped part-way ({why}), and these files couldn’t be put back as they were: {files}. The checkpoint “Before pull from GitHub” has them as they were."
+    )]
+    HalfDone { why: String, files: String },
     /// A compile or an agent is changing the project's files; the pull waits for it.
     #[error("Waiting for a compile or an agent to finish before pulling from GitHub.")]
     Busy,
@@ -93,6 +98,9 @@ impl GitError {
             Self::Busy => K::Busy,
             Self::LinkFirst { owner, repo } => {
                 return notice_fill(K::LinkFirst, &[("owner", owner), ("repo", repo)]);
+            }
+            Self::HalfDone { why, files } => {
+                return notice_fill(K::PullHalfDone, &[("error", why), ("files", files)]);
             }
             Self::WouldDelete(1) => K::WouldDeleteOne,
             Self::WouldDelete(count) => return notice_fill(K::WouldDelete, &[("count", count)]),

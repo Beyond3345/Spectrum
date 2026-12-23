@@ -114,12 +114,16 @@ crate::area! {
         RefusalSubmodules,
         /// Git LFS or another filter.
         RefusalLfs,
+        /// A pull stopped part-way for `{error}` and `{files}` couldn't be put back.
+        PullHalfDone,
         /// Backup note: a file left out for its case.
         LeftCase,
         /// Backup note: a file left out as a secret.
         LeftSecret,
         /// Backup note: a file over GitHub's limit.
         LeftLarge,
+        /// Backup note: a folder left out because it holds a Git repository of its own.
+        LeftRepository,
         /// The settings repository is public.
         SettingsPublic,
         /// The settings repository changed meanwhile.

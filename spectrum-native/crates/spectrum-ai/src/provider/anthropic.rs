@@ -164,6 +164,8 @@ struct AnthropicParser {
     usage: Map<String, Value>,
     stop_reason: Option<String>,
     stop_details: Value,
+    /// `message_stop` was read, or the reply came whole.
+    done: bool,
     error: Option<String>,
 }
 
@@ -188,7 +190,7 @@ impl StreamParser for AnthropicParser {
                 }
             }
             "content_block_start" => {
-                if let Some(i) = index {
+                if let Some(i) = index.filter(|&i| i < super::MAX_PARTS) {
                     while self.blocks.len() <= i {
                         self.blocks.push(Value::Null);
                         self.json.push(None);
@@ -237,6 +239,7 @@ impl StreamParser for AnthropicParser {
                     self.blocks[i]["input"] = parse_args(&json);
                 }
             }
+            "message_stop" => self.done = true,
             "message_delta" => {
                 if let Some(reason) = event["delta"]["stop_reason"].as_str() {
                     self.stop_reason = Some(reason.to_owned());
@@ -272,6 +275,7 @@ impl StreamParser for AnthropicParser {
                 _ => {}
             }
         }
+        self.done = true;
         self.stop_reason = data["stop_reason"].as_str().map(str::to_owned);
         self.stop_details = data["stop_details"].clone();
         if let Some(u) = data["usage"].as_object() {
@@ -285,6 +289,7 @@ impl StreamParser for AnthropicParser {
             usage,
             stop_reason,
             stop_details,
+            done,
             error,
             ..
         } = *self;
@@ -307,7 +312,9 @@ impl StreamParser for AnthropicParser {
             usage: (!usage.is_empty())
                 .then(|| usage_of(&Value::Object(usage), false))
                 .flatten(),
-            truncated: matches!(stop, Some("max_tokens" | "model_context_window_exceeded")),
+            // neither a stop reason nor message_stop: the stream was closed before the reply was over
+            truncated: matches!(stop, Some("max_tokens" | "model_context_window_exceeded"))
+                || (stop.is_none() && !done),
             // anything cut short by a refusal is to be discarded
             refusal: (stop == Some("refusal")).then(|| {
                 stop_details["explanation"]

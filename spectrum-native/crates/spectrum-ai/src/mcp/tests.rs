@@ -209,8 +209,8 @@ async fn the_server_answers_a_client_with_every_tool_each_answer_marked_and_a_fa
 async fn a_server_is_added_off_with_a_checked_name_command_hosts_ports_and_variables() {
     let dir = tempfile::tempdir().unwrap();
     let store = Arc::new(Store::default());
-    let mut servers = McpServers::new(dir.path().to_path_buf(), store.clone());
-    Arc::get_mut(&mut servers).unwrap().spectrum_ports = vec![38787];
+    let servers = McpServers::new(dir.path().to_path_buf(), store.clone());
+    let _own = spectrum_core::net::own_port(38787);
     let new = |name: &str, command: &str| NewServer {
         name: name.into(),
         command: command.into(),
