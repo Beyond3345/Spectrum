@@ -744,7 +744,7 @@ fn a_block_has_no_pin_inside_its_symbol_and_goes_with_its_last_instance() {
     // cut, then pasted: the block is gone meanwhile
     let clip = studio.copy(&drawing, &block).unwrap_or_default();
     assert!(studio.remove(&mut drawing, &block));
-    assert!(read(&drawing).unwrap_or_default().subcircuits.is_empty());
+    assert_eq!(read(&drawing).unwrap_or_default().subcircuits, []);
     // the name is another block's by the paste
     let r = draw(
         &studio,

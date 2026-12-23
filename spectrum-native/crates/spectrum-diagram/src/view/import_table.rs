@@ -72,7 +72,7 @@ const MOST_BYTES: u64 = 4 * 1024 * 1024;
 /// A data file's whole text, or why the canvas can't draw it. Only a plain file in the project is
 /// read, whatever the drawing names.
 fn data_text(root: &Path, file: &str) -> Result<String, String> {
-    let gone = |_| tf(Key::DataFileGone, &[("file", &file)]);
+    let gone = |()| tf(Key::DataFileGone, &[("file", &file)]);
     let inside = Path::new(file)
         .components()
         .all(|part| matches!(part, Component::Normal(_) | Component::CurDir));

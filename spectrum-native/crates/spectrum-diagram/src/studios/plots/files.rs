@@ -81,7 +81,8 @@ impl Files {
                 s.inline.push('\n');
             }
             Separator::Space.key().clone_into(&mut s.sep);
-            ("0".clone_into(&mut s.x), "1".clone_into(&mut s.y));
+            "0".clone_into(&mut s.x);
+            "1".clone_into(&mut s.y);
             s.yerr = if errors { "2".into() } else { String::new() };
         }
         model.panels = model.panels.iter().map(|p| self.drawn(p)).collect();
@@ -168,7 +169,7 @@ mod tests {
         assert_eq!(files.note(&files.drawn(&csv).series[0]), None);
 
         let gone = series("data/load.csv", "time", "stress");
-        assert!(drawn(&files, &gone).is_empty());
+        assert_eq!(drawn(&files, &gone), []);
         assert!(files.note(&files.drawn(&gone).series[0]).is_some());
         files.read("data/load.csv", Err("why".into()));
         assert_eq!(files.note(&csv.series[0]).as_deref(), Some("why"));

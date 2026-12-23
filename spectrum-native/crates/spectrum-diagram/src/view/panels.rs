@@ -1207,9 +1207,10 @@ impl ComposerView {
                     div()
                         .text_size(px(11.5))
                         .text_color(theme.text_tertiary)
-                        .child(t(match editor.has_parts() {
-                            true => Key::ClickAPart,
-                            false => Key::ClickAPartHere,
+                        .child(t(if editor.has_parts() {
+                            Key::ClickAPart
+                        } else {
+                            Key::ClickAPartHere
                         })),
                 );
             }

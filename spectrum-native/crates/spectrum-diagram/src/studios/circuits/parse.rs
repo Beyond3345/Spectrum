@@ -935,9 +935,12 @@ pub fn parse(
     // a sign typed as a character, as 2.8 wrote it, reads as the command the writer has for it
     let signed: Vec<String> = all[first..end]
         .iter()
-        .map(|line| match line.trim_start().starts_with('%') {
-            true => (*line).to_owned(),
-            false => with_signs(line),
+        .map(|line| {
+            if line.trim_start().starts_with('%') {
+                (*line).to_owned()
+            } else {
+                with_signs(line)
+            }
         })
         .collect();
     let (definitions, body, in_blocks) = read_blocks(&all[first..end], &signed, &style);

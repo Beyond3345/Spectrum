@@ -732,7 +732,7 @@ fn annotation_item(
                 if ann.kind == AnnotationKind::Point {
                     // as TeX drops them: to the axes through 0, else to the frame's own corner
                     let through =
-                        !matches!(model.axes.as_str(), "" | "box") && !(bounds.xlog || bounds.ylog);
+                        !(matches!(model.axes.as_str(), "" | "box") || bounds.xlog || bounds.ylog);
                     let foot = if through {
                         let (x, y) = (
                             0_f64.clamp(bounds.x0, bounds.x1),

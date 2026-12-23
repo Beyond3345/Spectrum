@@ -714,7 +714,7 @@ fn a_long_flowchart_reads_back_with_every_arrow_its_own() {
     let model = json!({ "boxes": boxes, "links": links });
     let read = super::model::FlowModel::read(&model).unwrap();
     let body: Vec<String> = (read.boxes.iter())
-        .flat_map(|b| super::tikz::box_lines(b))
+        .flat_map(super::tikz::box_lines)
         .chain(
             read.links
                 .iter()
