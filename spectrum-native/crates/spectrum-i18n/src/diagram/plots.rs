@@ -235,6 +235,10 @@ crate::area! {
         FitNeedsPoints,
         /// A data series' file.
         DataFileLabel,
+        /// On the canvas, for a series of a data file with none chosen.
+        NoFileChosen,
+        /// On the canvas, for a series whose file has no numbers in its columns.
+        NoNumbersInFile,
         /// A data file's column.
         XColumn,
         /// A data file's column.

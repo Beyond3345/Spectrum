@@ -8,7 +8,7 @@
 
 use std::collections::HashSet;
 use std::io::Read as _;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use gpui_kit::{
     AnyElement, App, Context, Div, FontWeight, Hsla, IntoElement, ParentElement, SharedString,
@@ -64,6 +64,31 @@ pub(super) fn data_files(root: &Path) -> Vec<DataFile> {
     };
     let files = documents_in(root, DATA_FILES).into_iter();
     files.filter_map(read).collect()
+}
+
+/// The biggest data file the canvas reads.
+const MOST_BYTES: u64 = 4 * 1024 * 1024;
+
+/// A data file's whole text, or why the canvas can't draw it. Only a plain file in the project is
+/// read, whatever the drawing names.
+fn data_text(root: &Path, file: &str) -> Result<String, String> {
+    let gone = |_| tf(Key::DataFileGone, &[("file", &file)]);
+    let inside = Path::new(file)
+        .components()
+        .all(|part| matches!(part, Component::Normal(_) | Component::CurDir));
+    if !inside {
+        return Err(gone(()));
+    }
+    let path = root.join(file);
+    let about = std::fs::metadata(&path).map_err(|_| gone(()))?;
+    if !about.is_file() {
+        return Err(gone(()));
+    }
+    if about.len() > MOST_BYTES {
+        return Err(tf(Key::DataFileTooBig, &[("file", &file)]));
+    }
+    let bytes = std::fs::read(&path).map_err(|_| gone(()))?;
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
 /// Folders that hold build output or a tool's cache, never a document to import from.
@@ -387,6 +412,41 @@ impl ImportSheet {
 }
 
 impl ComposerView {
+    /// Reads the data files the canvas draws from, off the UI thread, then draws it again: those
+    /// not read yet, or `again` all of them, for what another app has written.
+    pub(super) fn ask_data(&mut self, again: bool, cx: &mut Context<Self>) {
+        let root = self.options.root.clone();
+        let Some(editor) = self.editor_mut() else {
+            return;
+        };
+        let (Some(studio), Some(drawing)) = (editor.session.studio(), editor.session.drawing())
+        else {
+            return;
+        };
+        let studio = studio.clone();
+        let mut wanted = studio.data_files(drawing);
+        wanted.retain(|file| editor.data_read.insert(file.clone()) || again);
+        if wanted.is_empty() {
+            return;
+        }
+        let reading = cx.background_spawn(async move {
+            let read = |file: String| (data_text(&root, &file), file);
+            wanted.into_iter().map(read).collect::<Vec<_>>()
+        });
+        cx.spawn(async move |this, cx| {
+            for (text, file) in reading.await {
+                studio.data_file_read(&file, text);
+            }
+            let _ = this.update(cx, |this, cx| {
+                if let Some(editor) = this.editor_mut() {
+                    editor.scene = editor.session.scene();
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     /// Opens Import table… for a Plots & Data drawing and looks for the project's tables off the
     /// UI thread.
     pub(super) fn open_import_table(&mut self, cx: &mut Context<Self>) {

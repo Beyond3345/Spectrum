@@ -119,6 +119,8 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::PointsRange => "Points’ range",
         Key::FitEquation => "y = {equation}, the legend when it has none of its own.",
         Key::FitNeedsPoints => "Needs two points with different x.",
+        Key::NoFileChosen => "No data file chosen",
+        Key::NoNumbersInFile => "No numbers found for this series in {file}",
         Key::DataFileLabel => "File",
         Key::XColumn => "x column",
         Key::YColumn => "y column",

@@ -136,6 +136,8 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::NotAColour => "这不是颜色。请输入 #1f4e9c、red 之类的名称，或 blue!15 之类的混色。",
         Key::AnyColour => "任意颜色",
         Key::NoColumn => "无",
+        Key::DataFileGone => "项目中没有 {file}，因此没有画在这里",
+        Key::DataFileTooBig => "{file} 太大，无法画在这里。请看预览。",
         Key::NoDataFiles => "项目中没有 .csv、.tsv、.dat 或 .txt 文件。",
         Key::NoColumns => {
             "找不到列。.csv 按逗号或分号分隔读取，.tsv 按制表符分隔，其他文件按空格分隔。"

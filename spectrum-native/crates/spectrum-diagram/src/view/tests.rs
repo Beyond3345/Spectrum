@@ -1078,3 +1078,104 @@ fn a_long_choice_keeps_its_chevron_and_a_long_command_stays_in_the_panel(cx: &mu
     let button = cx.debug_bounds("command-mirror:x").unwrap();
     assert!(button.right() < panel.right(), "{button:?} in {panel:?}");
 }
+
+/// Every text on the canvas.
+fn drawn_texts(view: &Entity<ComposerView>, cx: &mut VisualTestContext) -> Vec<String> {
+    use crate::scene::Shape;
+    cx.update(|_, cx| {
+        let items = &view.read(cx).editor().unwrap().scene.items;
+        let shapes = items.iter().flat_map(|item| &item.shapes);
+        let texts = shapes.filter_map(|shape| match shape {
+            Shape::Text { text, .. } => Some(text.clone()),
+            _ => None,
+        });
+        texts.collect()
+    })
+}
+
+#[gpui_kit::test]
+fn a_series_from_a_file_is_drawn_or_the_canvas_says_why_not(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("load.csv"), "time,load\n0,5\n1,6\n7,2\n").unwrap();
+    let (view, cx) = starter(cx, dir.path(), "plot");
+    let id = cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.run_command("add-series", window, cx);
+            view.set_field("kind", &FieldValue::Text("data".into()), window, cx);
+            view.editor().unwrap().selection[0].clone()
+        })
+    });
+    cx.run_until_parked();
+    let none = "No data file chosen".to_owned();
+    assert!(drawn_texts(&view, cx).contains(&none));
+    let set = |field: &'static str, value: &'static str, cx: &mut VisualTestContext| {
+        cx.update(|window, cx| {
+            view.update(cx, |view, cx| {
+                view.set_field(field, &FieldValue::Text(value.into()), window, cx);
+            });
+        });
+        cx.run_until_parked();
+    };
+    set("file", "load.csv", cx);
+    set("x", "time", cx);
+    set("y", "load", cx);
+    let texts = drawn_texts(&view, cx);
+    // the axis reaches the file's last x
+    assert!(texts.contains(&"7".to_owned()), "{texts:?}");
+    assert!(!texts.contains(&none), "{texts:?}");
+    let drawn = |cx: &mut VisualTestContext| {
+        cx.update(|_, cx| {
+            let items = &view.read(cx).editor().unwrap().scene.items;
+            items.iter().any(|item| item.id == id && item.line)
+        })
+    };
+    assert!(drawn(cx));
+    // the code still reads the file
+    assert!(code_of(&view, cx).contains("load.csv"));
+    // gone from the project, it says so at the next compile
+    std::fs::remove_file(dir.path().join("load.csv")).unwrap();
+    cx.update(|window, cx| view.update(cx, |view, cx| view.compile(window, cx)));
+    cx.run_until_parked();
+    let texts = drawn_texts(&view, cx);
+    let gone = "load.csv isn’t in the project, so it isn’t drawn here";
+    assert!(texts.iter().any(|t| t == gone), "{texts:?}");
+    assert!(!drawn(cx));
+}
+
+#[gpui_kit::test]
+fn a_click_on_a_curve_of_a_group_shows_its_fields_and_its_axes_change_the_code(
+    cx: &mut TestAppContext,
+) {
+    let dir = tempfile::tempdir().unwrap();
+    let group = serde_json::json!({
+        "language": "tikz", "pkg": "pgfplots", "version": 5, "style": {},
+        "model": { "series": [], "panels": [
+            { "series": [{ "id": "s1", "expr": "x" }] },
+            { "series": [{ "id": "s1", "expr": "x^3" }] },
+        ] },
+    });
+    let group = Drawing::from_json(&group.to_string()).unwrap();
+    let text = crate::format::diagram_file_text(&group, "", None);
+    std::fs::write(dir.path().join("g.tex"), text).unwrap();
+    let (view, _, cx) = composer(cx, dir.path(), Some("g.tex"));
+    let curve = cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            let editor = view.editor().unwrap();
+            let curve = editor.scene.items.iter().find(|item| item.line).unwrap();
+            let id = curve.id.clone();
+            view.select(std::slice::from_ref(&id), cx);
+            id
+        })
+    });
+    let fields = cx.update(|_, cx| view.read(cx).editor().unwrap().inspected().unwrap().fields);
+    assert!(fields.iter().any(|f| f.id == "expr"), "{curve}");
+    for (id, field, value) in [("p0-axis", "title", "Mine"), ("p0-axis", "xmin", "-7")] {
+        cx.update(|window, cx| {
+            view.update(cx, |view, cx| {
+                view.select(&[id.into()], cx);
+                view.set_field(field, &FieldValue::Text(value.into()), window, cx);
+            });
+        });
+        assert!(code_of(&view, cx).contains(value), "{field}");
+    }
+}

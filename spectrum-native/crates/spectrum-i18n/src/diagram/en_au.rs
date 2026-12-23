@@ -143,6 +143,8 @@ pub(super) fn text(key: Key) -> &'static str {
         }
         Key::AnyColour => "Any colour",
         Key::NoColumn => "None",
+        Key::DataFileGone => "{file} isn’t in the project, so it isn’t drawn here",
+        Key::DataFileTooBig => "{file} is too big to draw here. The preview shows it.",
         Key::NoDataFiles => "No .csv, .tsv, .dat or .txt files in the project.",
         Key::NoColumns => {
             "No columns found. A .csv is read split by commas or semicolons, a .tsv by tabs and other files by spaces."

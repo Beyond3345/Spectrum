@@ -122,6 +122,8 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::PointsRange => "點的範圍",
         Key::FitEquation => "y = {equation}，沒有自訂圖例時會用作圖例。",
         Key::FitNeedsPoints => "需要兩個 x 不同的點。",
+        Key::NoFileChosen => "尚未選擇資料檔",
+        Key::NoNumbersInFile => "在 {file} 中找不到這個系列的數字",
         Key::DataFileLabel => "檔案",
         Key::XColumn => "x 欄",
         Key::YColumn => "y 欄",

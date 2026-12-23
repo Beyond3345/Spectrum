@@ -459,6 +459,15 @@ pub trait Studio: Send + Sync {
     /// for the scene again.
     fn sheet_drawn(&self, _key: &str, _sheet: Result<&DrawnSheet, &str>) {}
 
+    /// The data files this drawing's canvas draws from, as paths from the project's root. The
+    /// frame reads each, and again whenever it compiles.
+    fn data_files(&self, _drawing: &Drawing) -> Vec<String> {
+        Vec::new()
+    }
+
+    /// A data file was read, or why it wasn't (user copy). The frame then asks for the scene again.
+    fn data_file_read(&self, _file: &str, _text: Result<String, String>) {}
+
     /// The canvas's grid for this drawing.
     fn grid(&self, _drawing: &Drawing) -> GridSpec {
         GridSpec::default()

@@ -169,6 +169,7 @@ impl ComposerView {
             wells: Vec::new(),
             data: None,
             data_task: None,
+            data_read: std::collections::HashSet::new(),
             fields_for: String::new(),
             fields_of: Vec::new(),
             field_subscriptions: Vec::new(),
@@ -223,6 +224,7 @@ impl ComposerView {
         set_text(&document, &code, cx);
         self.schedule_refresh(window, cx);
         self.ask_sheets(cx);
+        self.ask_data(false, cx);
         cx.notify();
     }
 
@@ -273,6 +275,7 @@ impl ComposerView {
                     editor.scene = editor.session.scene();
                     editor.fields_for.clear();
                     this.ask_sheets(cx);
+                    this.ask_data(false, cx);
                 }
                 cx.notify();
             });

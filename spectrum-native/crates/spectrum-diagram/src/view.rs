@@ -250,6 +250,8 @@ pub(crate) struct Editor {
     /// The project's data files, once a field asked for one.
     pub data: Option<Vec<DataFile>>,
     pub data_task: Option<Task<()>>,
+    /// The data files the canvas has asked for.
+    data_read: std::collections::HashSet<String>,
     pub fields_for: String,
     /// The selection the boxes were made for: a value still in one of them is its.
     pub fields_of: Vec<String>,

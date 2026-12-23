@@ -114,6 +114,7 @@ impl ComposerView {
 
     /// Saves, then compiles the saved file. A newer request replaces the previous preview task.
     pub(crate) fn compile(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.ask_data(true, cx);
         let compiler = self.options.compiler.clone();
         let typst_version = self.options.typst_version.clone();
         let root = self.options.root.clone();

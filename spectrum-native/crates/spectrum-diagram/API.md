@@ -87,7 +87,8 @@ the crate; the ledger links here.
   `run` (Turn, Flip: buttons in the inspector, each with its plain key over the canvas; the frame also runs
   `"settle"` when a drag of the selection or of a handle ends, for a studio whose items take hold of what they are
   dropped on), `sheets` / `sheet_drawn` (TeX a canvas wants drawn: `Sheet { key, tex }` → `DrawnSheet { pages, log }`
-  of vector shapes, compiled by `PreviewCompiler::draw_sheet`), `use_settings(&AppSettings)` (called when the composer
+  of vector shapes, compiled by `PreviewCompiler::draw_sheet`), `data_files(drawing)` / `data_file_read(file, text or
+  why not)` (a plot's data files: the frame reads each, and again at every compile), `use_settings(&AppSettings)` (called when the composer
   opens and when Settings change). `Field.fold`: rows with the same fold sit under one heading, open when something
   in them is set, or as `opens_fold(drawing, selection)` says. `hint(drawing, selection, field) -> FieldHint { note,
   placeholder }`: the line under a field and what its empty box says. `items(drawing) -> Vec<(id, name)>`: a menu of

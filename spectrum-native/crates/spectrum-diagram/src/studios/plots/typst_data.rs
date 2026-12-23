@@ -183,7 +183,7 @@ pub(crate) fn data_separator(s: &Series) -> Separator {
         })
 }
 
-fn inline_points(s: &Series) -> Vec<Sample> {
+pub(super) fn inline_points(s: &Series) -> Vec<Sample> {
     let separator = data_separator(s);
     let rows = delimited(&s.inline, separator);
     let Some(head) = rows.first() else {

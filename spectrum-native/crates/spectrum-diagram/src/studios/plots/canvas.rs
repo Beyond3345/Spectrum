@@ -10,6 +10,7 @@
 use super::annotations::slope_step;
 use super::code::fallback;
 use super::eval::{Expression, Variables, number};
+use super::files::Files;
 use super::model::{Annotation, AnnotationKind, PlotModel, Series, Source};
 use super::series::{fit_points, least_squares, line_samples, near, waveform_points};
 use super::typst_data::{abscissae, sample_series};
@@ -728,6 +729,31 @@ fn annotation_item(
                 let y = eval_series_at(model, &ann.series, at_val).unwrap_or(0.);
                 let p = bounds.to_scene(rect, at_val, y)?;
                 seen.push(p);
+                if ann.kind == AnnotationKind::Point {
+                    // as TeX drops them: to the axes through 0, else to the frame's own corner
+                    let through =
+                        !matches!(model.axes.as_str(), "" | "box") && !(bounds.xlog || bounds.ylog);
+                    let foot = if through {
+                        let (x, y) = (
+                            0_f64.clamp(bounds.x0, bounds.x1),
+                            0_f64.clamp(bounds.y0, bounds.y1),
+                        );
+                        bounds.to_scene(rect, x, y)?
+                    } else {
+                        Pt::new(rect.x, rect.y + rect.h)
+                    };
+                    let line = vec![Pt::new(foot.x, p.y), p, Pt::new(p.x, foot.y)];
+                    seen.extend(&line);
+                    shapes.push(Shape::Line {
+                        points: line,
+                        stroke: Stroke {
+                            paint,
+                            width: 1.,
+                            dash: Dash::Dashed,
+                        },
+                        heads: (false, false),
+                    });
+                }
                 shapes.push(Shape::Ellipse {
                     rect: Rect::new(p.x - 0.09, p.y - 0.09, 0.18, 0.18),
                     fill: Some(paint),
@@ -771,7 +797,27 @@ fn annotation_item(
     })
 }
 
-fn render_panel(prefix: &str, model: &PlotModel, rect: Rect, items: &mut Vec<Item>) {
+/// What stands in the frame for a series its file has no points for.
+fn note_item(id: &str, text: String, row: usize, rect: Rect) -> Item {
+    let at = Pt::new(rect.x + rect.w / 2., rect.y + 0.5 + 0.4 * row as f32);
+    let half = Pt::new((text.chars().count() as f32 * 0.075).min(rect.w / 2.), 0.18);
+    Item {
+        id: id.to_owned(),
+        bounds: Rect::new(at.x - half.x, at.y - half.y, 2. * half.x, 2. * half.y),
+        shapes: vec![Shape::Text {
+            at,
+            text,
+            size: 10.5,
+            paint: Paint::Muted,
+            backed: true,
+        }],
+        ports: Vec::new(),
+        handles: Vec::new(),
+        line: false,
+    }
+}
+
+fn render_panel(prefix: &str, model: &PlotModel, files: &Files, rect: Rect, items: &mut Vec<Item>) {
     let bounds = compute_bounds(model);
     items.push(axis_item(&format!("{prefix}axis"), model, rect, bounds));
     let start = items.len();
@@ -779,6 +825,12 @@ fn render_panel(prefix: &str, model: &PlotModel, rect: Rect, items: &mut Vec<Ite
     items.extend(series.filter_map(|(ix, s)| series_item(s, ix, model, rect, bounds)));
     let annotations = model.annotations.iter();
     items.extend(annotations.filter_map(|a| annotation_item(a, model, rect, bounds)));
+    let notes = model
+        .series
+        .iter()
+        .filter_map(|s| Some((s, files.note(s)?)));
+    let notes = notes.enumerate();
+    items.extend(notes.map(|(row, (s, note))| note_item(&s.id, note, row, rect)));
     // two panels can each have an s1
     for item in &mut items[start..] {
         item.id.insert_str(0, prefix);
@@ -800,14 +852,15 @@ pub(crate) fn panel_rects(model: &PlotModel) -> Vec<Rect> {
         .collect()
 }
 
-pub(crate) fn scene(model: &PlotModel) -> Scene {
+/// `model`: with its files' points in it ([`Files::drawn`]).
+pub(super) fn scene(model: &PlotModel, files: &Files) -> Scene {
     let mut items = Vec::new();
     let rects = panel_rects(model);
     if model.panels.is_empty() {
-        render_panel("", model, rects[0], &mut items);
+        render_panel("", model, files, rects[0], &mut items);
     }
     for (ix, (panel, rect)) in model.panels.iter().zip(rects).enumerate() {
-        render_panel(&format!("p{ix}-"), panel, rect, &mut items);
+        render_panel(&format!("p{ix}-"), panel, files, rect, &mut items);
     }
     Scene { items }
 }

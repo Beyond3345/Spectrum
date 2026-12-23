@@ -138,6 +138,8 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::NotAColour => "這不是顏色。請輸入 #1f4e9c、red 之類的名稱，或 blue!15 之類的混色。",
         Key::AnyColour => "任何顏色",
         Key::NoColumn => "無",
+        Key::DataFileGone => "專案中沒有 {file}，因此沒有畫在這裡",
+        Key::DataFileTooBig => "{file} 太大，無法畫在這裡。請看預覽。",
         Key::NoDataFiles => "專案中沒有 .csv、.tsv、.dat 或 .txt 檔案。",
         Key::NoColumns => {
             "找不到欄位。.csv 以逗號或分號分隔讀取，.tsv 以定位字元分隔，其他檔案以空格分隔。"

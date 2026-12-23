@@ -276,6 +276,10 @@ crate::area! {
         NoColumn,
         /// Under a data file.
         NoDataFiles,
+        /// On a plot's canvas, for a data file that can't be read.
+        DataFileGone,
+        /// On a plot's canvas, for a data file of many megabytes.
+        DataFileTooBig,
         /// Under a data file.
         NoColumns,
         /// Import refused.
