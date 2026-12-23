@@ -7,7 +7,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use super::embedded::drawn;
-use super::emit::{PieceOf, is_aligned, line_end, piece};
+use super::emit::{PieceOf, is_aligned, line_end, line_piece, piece};
 use super::figures::{figure_record, grid_record, listing};
 use super::jsre::re;
 use super::state::{Align, Ctx, Kind, State, TitleItem};
@@ -88,7 +88,7 @@ fn title_item(line: &[Node], st: &mut State, ctx: &mut Ctx) -> TitleItem {
             Some(c) => c.bodies.first().copied().or(c.positional(0)).into(),
             None => PieceOf::Nodes(line),
         };
-        Some(piece(st, ctx, of))
+        Some(line_piece(st, ctx, of))
     };
     TitleItem::Line {
         title,
@@ -172,24 +172,22 @@ fn title_block(call: &Call<'_>, st: &mut State, ctx: &mut Ctx) -> Option<Kind> {
     let lines = lines
         .into_iter()
         .filter(|l| !titled(l) && space_of(l).is_none())
-        .map(|l| piece(st, ctx, PieceOf::Nodes(l)))
+        .map(|l| line_piece(st, ctx, PieceOf::Nodes(l)))
         .collect();
     Some(Kind::Maketitle { lines })
 }
 
-/// A picture set in the middle or on the right, which pandoc would write on the left.
+/// Text or a picture set in the middle or on the right, which pandoc would write on the left.
 fn aligned(call: &Call<'_>, st: &mut State, ctx: &mut Ctx) -> Option<Kind> {
     let env = match align_of(call.positional(0)).h.as_deref() {
         Some("center") => "center",
         Some("right") => "flushright",
         _ => return None,
     };
-    let body = body_of(call, 1)?;
-    let is_picture =
-        |n: &Node| call_of(Some(n)).is_some_and(|c| c.name.as_deref() == Some("image"));
-    if find_all(body, &mut |n, _| is_picture(n)).is_empty() {
+    if st.in_line {
         return None;
     }
+    let body = body_of(call, 1)?;
     let body = piece(st, ctx, PieceOf::Node(body));
     Some(Kind::Aligned { env, body })
 }
@@ -232,7 +230,7 @@ fn theorem(
     st: &mut State,
     ctx: &mut Ctx,
 ) -> Kind {
-    let title = title.map(|t| piece(st, ctx, PieceOf::Node(t)));
+    let title = title.map(|t| line_piece(st, ctx, PieceOf::Node(t)));
     Kind::Theorem {
         name: name.to_owned(),
         title,
@@ -281,7 +279,7 @@ pub(crate) fn construct(call: &Call<'_>, st: &mut State, ctx: &mut Ctx) -> Optio
                 .cloned();
             Some(Kind::Equation {
                 numbered,
-                tag: tag.map(|words| piece(st, ctx, PieceOf::Text(words.text()))),
+                tag: tag.map(|words| line_piece(st, ctx, PieceOf::Text(words.text()))),
                 maths: piece(st, ctx, PieceOf::Node(maths)),
                 aligned: is_aligned(maths.text()),
             })
@@ -293,7 +291,7 @@ pub(crate) fn construct(call: &Call<'_>, st: &mut State, ctx: &mut Ctx) -> Optio
             numbered: !call
                 .named("numbering")
                 .is_some_and(|n| n.is(SyntaxKind::None)),
-            title: piece(st, ctx, body_of(call, 0).into()),
+            title: line_piece(st, ctx, body_of(call, 0).into()),
         }),
         "align" => title_block(call, st, ctx).or_else(|| aligned(call, st, ctx)),
         "page" => page(call, st, ctx),

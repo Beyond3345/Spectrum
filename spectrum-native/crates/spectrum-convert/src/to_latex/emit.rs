@@ -91,7 +91,7 @@ pub(crate) fn prepare_typst(source: &str, ctx: &mut Ctx, file: &str) -> Prepared
     if let Some(title) = ctx.facts.title.clone()
         && st.file == ctx.main
     {
-        st.title_piece = Some(piece(&mut st, ctx, PieceOf::Text(&title)));
+        st.title_piece = Some(line_piece(&mut st, ctx, PieceOf::Text(&title)));
     }
     if st.file == ctx.main {
         st.header_piece = page_edge(ctx.facts.header.clone().as_ref(), &mut st, ctx);
@@ -129,7 +129,7 @@ fn page_edge(edge: Option<&Node>, st: &mut State, ctx: &mut Ctx) -> Option<(char
     let (side, text) = aligned.unwrap_or(('L', text));
     let number = st.inline("\\thepage");
     let text = PAGE_NUMBER.replace_all(trim(&text), number.as_str());
-    Some((side, piece(st, ctx, PieceOf::Text(&text))))
+    Some((side, line_piece(st, ctx, PieceOf::Text(&text))))
 }
 
 /// A piece of markup pandoc writes on its own, which its construct puts in its place: its number.
@@ -152,6 +152,14 @@ pub(crate) fn piece(st: &mut State, ctx: &mut Ctx, of: PieceOf<'_>) -> usize {
     };
     st.pieces.push(trim(&markup).to_owned());
     st.pieces.len() - 1
+}
+
+/// A [`piece`] that goes into a line of LaTeX: a cell, a caption or a title.
+pub(crate) fn line_piece(st: &mut State, ctx: &mut Ctx, of: PieceOf<'_>) -> usize {
+    let outer = std::mem::replace(&mut st.in_line, true);
+    let n = piece(st, ctx, of);
+    st.in_line = outer;
+    n
 }
 
 /// Markup's text as pandoc's input, read with Typst's parser.
@@ -280,6 +288,43 @@ fn code_in_line(raw: &Node, st: &mut State) -> String {
     }
 }
 
+/// A node with its own marks, `*…*` or `- …`, and the markup in it read.
+fn within(node: &Node, st: &mut State, ctx: &mut Ctx) -> String {
+    let mut out = String::new();
+    for c in &node.children {
+        if c.is(SyntaxKind::Markup) {
+            out.push_str(&emit(&c.children, st, ctx, false));
+        } else {
+            out.push_str(c.text());
+        }
+    }
+    out
+}
+
+/// How many characters are before a node on its line.
+fn column(node: &Node) -> usize {
+    let before = &node.source()[..node.start];
+    before[before.rfind('\n').map_or(0, |at| at + 1)..]
+        .chars()
+        .count()
+}
+
+/// A list item's text, the lines after its first at least `by` in: a construct held as a paragraph of its own starts
+/// its line, where it would end the item and the list.
+fn indented(item: &str, by: usize) -> String {
+    let mut lines = item.split('\n');
+    let mut out = lines.next().unwrap_or("").to_owned();
+    for line in lines {
+        let has = line.chars().take_while(|c| *c == ' ' || *c == '\t').count();
+        out.push('\n');
+        if has < by && has < line.chars().count() {
+            out.push_str(&" ".repeat(by - has));
+        }
+        out.push_str(line);
+    }
+    out
+}
+
 /// Markup nodes as pandoc's input: each house construct held as a block or a token, the
 /// document's own functions expanded, rules and comments taken out, everything else as written.
 /// top: a file's own markup, where the statements before its first text are the preamble's facts.
@@ -306,7 +351,7 @@ pub(crate) fn emit(markup: &[Node], st: &mut State, ctx: &mut Ctx, top: bool) ->
                 let node = &nodes[i];
                 let numbered = ctx.facts.heading_numbers;
                 let title = node.children.iter().find(|c| c.is(SyntaxKind::Markup));
-                let title = piece(st, ctx, title.into());
+                let title = line_piece(st, ctx, title.into());
                 let level = node.children.first().map(|m| m.text().len());
                 out.push_str(&st.block(Block {
                     kind: Kind::Heading {
@@ -370,18 +415,12 @@ pub(crate) fn emit(markup: &[Node], st: &mut State, ctx: &mut Ctx, top: bool) ->
                 prose.push((out.len(), out.len() + text.len()));
                 out.push_str(text);
             }
-            SyntaxKind::Strong
-            | SyntaxKind::Emph
-            | SyntaxKind::ListItem
-            | SyntaxKind::EnumItem
-            | SyntaxKind::TermItem => {
-                for c in &nodes[i].children {
-                    if c.is(SyntaxKind::Markup) {
-                        out.push_str(&emit(&c.children, st, ctx, false));
-                    } else {
-                        out.push_str(c.text());
-                    }
-                }
+            SyntaxKind::Strong | SyntaxKind::Emph => {
+                out.push_str(&within(&nodes[i], st, ctx));
+            }
+            SyntaxKind::ListItem | SyntaxKind::EnumItem | SyntaxKind::TermItem => {
+                let text = within(&nodes[i], st, ctx);
+                out.push_str(&indented(&text, column(&nodes[i]) + 1));
             }
             SyntaxKind::LineComment => {
                 // a comment on a line of its own in the body comes over as one; any other goes,

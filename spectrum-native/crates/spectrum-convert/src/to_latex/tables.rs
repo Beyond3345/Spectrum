@@ -8,7 +8,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use super::constructs::body_of;
-use super::emit::{PieceOf, piece};
+use super::emit::{PieceOf, line_piece};
 use super::facts::listed;
 use super::jsre::re;
 use super::state::{Ctx, Kind, State, Table};
@@ -330,10 +330,10 @@ pub(crate) fn table_record(
                 None => None,
                 Some(placed) if align[j] == "S" && r >= header => {
                     let markup = plain(placed).replace(',', "");
-                    (!markup.is_empty()).then(|| piece(st, ctx, PieceOf::Text(&markup)))
+                    (!markup.is_empty()).then(|| line_piece(st, ctx, PieceOf::Text(&markup)))
                 }
                 Some(placed) => {
-                    (!placed.markup.is_empty()).then(|| piece(st, ctx, placed.node.into()))
+                    (!placed.markup.is_empty()).then(|| line_piece(st, ctx, placed.node.into()))
                 }
             });
         }
