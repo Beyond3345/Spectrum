@@ -364,6 +364,10 @@ fn own_lines(ctx: &Ctx) -> Vec<String> {
                 own.push(format!("\\theoremstyle{{{}}}", theorem.style));
             }
             let display = &theorem.display;
+            if !theorem.numbered {
+                own.push(format!("\\newtheorem*{{{name}}}{{{display}}}"));
+                continue;
+            }
             own.push(match first {
                 Some(first) => format!("\\newtheorem{{{name}}}[{first}]{{{display}}}"),
                 None => format!("\\newtheorem{{{name}}}{{{display}}}[{unit}]"),

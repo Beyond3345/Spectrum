@@ -848,6 +848,32 @@ async fn files_brought_in_by_any_command_are_kept() {
     assert!(made.result.notes.is_empty(), "{}", made.notes);
 }
 
+// B-171
+#[tokio::test(flavor = "multi_thread")]
+async fn an_unnumbered_theorem_takes_no_number_and_its_star_no_harm() {
+    let made = converted!(to_typst(
+        "\\usepackage{amsthm}\\newtheorem{theorem}{Theorem}[section]\\newtheorem*{theorem*}{Theorem}\\theoremstyle{remark}\\newtheorem*{remark}{Remark}",
+        "\\begin{theorem}\\label{t}One.\\end{theorem}\n\\begin{theorem*}Starred.\\end{theorem*}\n\\begin{remark}[Named]Three.\\end{remark}\n\\begin{theorem}Two, by \\ref{t}.\\end{theorem}"
+    ));
+    assert!(made.result.checks.ok, "{}\n{}", made.notes, made.text);
+    for typst in [
+        "#let theorem = theorem-like([Theorem], body-style: emph)\n",
+        "#let theorem-star = theorem-like([Theorem], body-style: emph, number: none)\n",
+        "#let remark = theorem-like([Remark], head-style: emph, number: none)\n",
+        "#theorem-star[Starred.]",
+        "numbering: number, outlined: false",
+    ] {
+        assert!(made.text.contains(typst), "{typst}\n{}", made.text);
+    }
+    let back = converted!(to_latex(&made.text));
+    assert!(back.result.checks.ok, "{}\n{}", back.notes, back.text);
+    assert!(
+        back.text.contains("\\newtheorem*{remark}{Remark}"),
+        "{}",
+        back.text
+    );
+}
+
 // B-175
 #[tokio::test(flavor = "multi_thread")]
 async fn a_picture_shown_as_code_stays_code() {

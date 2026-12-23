@@ -143,6 +143,7 @@ const BUILT_IN: &[&str] = &[
 pub(crate) struct Theorem {
     pub display: String,
     pub style: &'static str,
+    pub numbered: bool,
 }
 
 /// A package the document imports: where from, the import as written, and the names it brings in.
@@ -698,6 +699,7 @@ fn read_let(node: &Node, file: &str, facts: &mut Facts) {
         let theorem = Theorem {
             display: display.to_owned(),
             style,
+            numbered: !like.named("number").is_some_and(is_none),
         };
         match facts.theorems.iter_mut().find(|(n, _)| n == bound.text()) {
             Some(slot) => slot.1 = theorem,
