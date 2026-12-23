@@ -19,6 +19,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::CouldntSave => "無法儲存",
         Key::AllowInZotero => "在 Zotero 中允許 Spectrum",
         Key::ZoteroNotOpen => "Zotero 尚未開啟。請啟動 Zotero 後再試一次。",
+        Key::AddedFromZotero => "已從 Zotero 將 {key} 加入 {bib}",
         Key::ZoteroApiOff => {
             "Zotero 的本機 API 已關閉。請在 Zotero 的「設定 › 進階」中勾選「Allow other applications on this computer to communicate with Zotero」。"
         }

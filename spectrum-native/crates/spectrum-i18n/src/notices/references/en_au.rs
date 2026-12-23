@@ -14,6 +14,7 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::CouldntSave => "Couldn’t save",
         Key::AllowInZotero => "Allow Spectrum in Zotero",
         Key::ZoteroNotOpen => "Zotero isn’t open. Start Zotero, then try again.",
+        Key::AddedFromZotero => "Added {key} to {bib} from Zotero",
         Key::ZoteroApiOff => {
             "Zotero’s local API is off. In Zotero’s Settings › Advanced, tick “Allow other applications on this computer to communicate with Zotero”."
         }

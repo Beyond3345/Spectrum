@@ -94,6 +94,8 @@ crate::area! {
         AddToUserDictionary,
         /// The spelling menu: the project's dictionary.
         AddToProjectDictionary,
+        /// Adding to a dictionary what isn’t a word.
+        NotOneWord,
         /// A grammar fix that removes words.
         RemoveText,
         /// A grammar fix that adds words.
@@ -320,6 +322,8 @@ crate::area! {
         MdNothingYet,
         /// The Markdown preview under a Mermaid diagram that failed: the reason.
         MdMermaidFailed,
+        /// The Markdown preview: a picture with no words of its own that can’t be shown.
+        MdPicture,
         /// The Markdown preview under a Mermaid diagram while it draws.
         MdMermaidDrawing,
     }

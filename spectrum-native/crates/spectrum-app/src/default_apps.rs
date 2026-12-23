@@ -73,6 +73,9 @@ pub fn on_start(data_dir: &Path) {
 #[cfg(target_os = "macos")]
 mod imp {
     use crate::launch_services::LaunchServices;
+    use spectrum_core::notices::checkers::Key as N;
+    use spectrum_core::{notice_fill, notice_text};
+    use spectrum_ui::i18n::settings::Key as S;
     use std::path::{Path, PathBuf};
 
     /// Marks that Spectrum has made itself the default once (2.8's file, so a Mac 2.8 claimed stays as
@@ -80,7 +83,6 @@ mod imp {
     const CLAIMED: &str = "default-handler-claimed";
     /// The app that opened each extension before Spectrum took it (2.8's file).
     const PREVIOUS: &str = "default-apps-before.json";
-    const DEBUG_BUILD: &str = "A debug build leaves this Mac’s defaults alone.";
 
     pub fn on_start(data_dir: &Path) {
         if data_dir.join(CLAIMED).exists() {
@@ -110,7 +112,7 @@ mod imp {
 
     pub fn claim(data_dir: &Path, exts: &[&str]) -> Result<(), String> {
         if cfg!(debug_assertions) {
-            return Err(DEBUG_BUILD.into());
+            return Err(notice_text(S::DefaultsDebugBuild).into());
         }
         let ls = LaunchServices::new()?;
         let mut previous = previous_apps(data_dir);
@@ -129,7 +131,7 @@ mod imp {
         // never take a type without knowing what to give it back to
         let json = serde_json::to_vec_pretty(&previous).map_err(|e| e.to_string())?;
         spectrum_core::write_atomic(&data_dir.join(PREVIOUS), &json)
-            .map_err(|e| format!("Couldn’t note the apps these files opened in: {e}"))?;
+            .map_err(|e| notice_fill(S::CouldntNoteApps, &[("why", &e)]))?;
         let failures = ls.set_defaults(&claims);
         // tried once, whatever came of it: a later start never takes back a type the user gave away
         let _ = std::fs::create_dir_all(data_dir)
@@ -143,7 +145,7 @@ mod imp {
 
     pub fn release(data_dir: &Path, exts: &[&str]) -> Result<(), String> {
         if cfg!(debug_assertions) {
-            return Err(DEBUG_BUILD.into());
+            return Err(notice_text(S::DefaultsDebugBuild).into());
         }
         let ls = LaunchServices::new()?;
         let previous = previous_apps(data_dir);
@@ -166,10 +168,8 @@ mod imp {
         }
         let mut failures = ls.set_defaults(&back);
         if !unknown.is_empty() {
-            failures.push(format!(
-                "Spectrum doesn’t know which app opened {} files before. In Finder, select one, choose File › Get Info, pick an app under “Open with” and click “Change All…”.",
-                unknown.join(", ")
-            ));
+            let exts = unknown.join(notice_text(N::NameSeparator));
+            failures.push(notice_fill(S::AppBeforeUnknown, &[("exts", &exts)]));
         }
         if failures.is_empty() {
             Ok(())

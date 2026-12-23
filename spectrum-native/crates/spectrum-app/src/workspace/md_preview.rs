@@ -136,7 +136,7 @@ pub(crate) fn draw_mermaid(
                     line: Some(line),
                     column: None,
                     severity: spectrum_compile::Severity::Warning,
-                    message: format!("Mermaid couldn’t draw this diagram: {why}"),
+                    message: spectrum_core::notice_fill(T::MdMermaidFailed, &[("why", &why)]),
                     kind: spectrum_compile::DiagnosticKind::General,
                     context: None,
                 });
@@ -630,7 +630,7 @@ impl Render for MarkdownPreview {
                     .border_color(theme.border)
                     .text_color(theme.text_tertiary)
                     .child(if alt.is_empty() {
-                        "Picture".to_owned()
+                        tr(cx, T::MdPicture).to_owned()
                     } else {
                         alt.clone()
                     })

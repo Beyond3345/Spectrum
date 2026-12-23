@@ -14,6 +14,8 @@ crate::area! {
         NameSeparator,
         /// Spelling: a word not in the dictionary ({dictionary} is its tag).
         NotInDictionary,
+        /// Spelling: a Simplified character in Traditional Chinese.
+        SimplifiedCharacter,
         /// Install: a language with no dictionary.
         NoDictionary,
         /// Install: a dictionary in an encoding Spectrum can't read.

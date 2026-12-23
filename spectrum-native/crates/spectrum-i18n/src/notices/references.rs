@@ -26,6 +26,8 @@ crate::area! {
         AllowInZotero,
         /// Zotero isn't running.
         ZoteroNotOpen,
+        /// Done: an entry picked in completion went into the .bib.
+        AddedFromZotero,
         /// Zotero's local API is off (its setting stays in English, as Zotero shows it).
         ZoteroApiOff,
         /// Zotero no longer takes Spectrum's key.

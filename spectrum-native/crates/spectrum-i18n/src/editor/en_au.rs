@@ -46,6 +46,7 @@ pub(super) fn text(key: Key) -> &'static str {
         }
         Key::AddToUserDictionary => "Add to your dictionary",
         Key::AddToProjectDictionary => "Add to this project’s dictionary",
+        Key::NotOneWord => "That isn’t a single word.",
         Key::RemoveText => "Remove “{text}”",
         Key::AddText => "Add “{text}”",
         Key::IgnoreRule => "Ignore this rule in the project",
@@ -164,6 +165,7 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::SyntaxNotEndedBefore => "{begin} isn’t ended before {end} on line {line}",
         Key::MdNothingYet => "Nothing to preview yet.",
         Key::MdMermaidFailed => "Mermaid couldn’t draw this diagram: {why}",
+        Key::MdPicture => "Picture",
         Key::MdMermaidDrawing => "Drawing this diagram with Mermaid…",
     }
 }

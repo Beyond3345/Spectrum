@@ -44,7 +44,7 @@ pub(crate) fn add_word(file: &Path, word: &str) -> io::Result<()> {
     if word.is_empty() || word.chars().count() > 100 || word.contains(char::is_whitespace) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            "That isn’t a single word.",
+            spectrum_core::notice_text(spectrum_ui::i18n::editor::Key::NotOneWord),
         ));
     }
     let mut words: Vec<String> = read_words(file);

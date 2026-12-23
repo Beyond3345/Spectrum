@@ -465,6 +465,13 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::NowOpens => "Spectrum 現在會開啟 {exts} 檔案",
         Key::CantTake => "無法將 Spectrum 設為預設 App",
         Key::CantGiveBack => "無法將檔案交還給原本的 App",
+        Key::DefaultsDebugBuild => "偵錯版本不會更改這部 Mac 的預設 App。",
+        Key::CouldntNoteApps => "無法記下這些檔案原本以哪個 App 打開：{why}",
+        Key::AppBeforeUnknown => {
+            "Spectrum 不知道 {exts} 檔案原本以哪個 App 打開。請在 Finder 中選取一個，選擇「檔案」›「取得資訊」，在「打開檔案的應用程式」下選擇 App，然後按一下「全部更改⋯」。"
+        }
+        Key::NoTypeForExt => "macOS 沒有 .{ext} 檔案的類型。",
+        Key::MacNoAnswer => "macOS 沒有回應。",
         Key::GroupEditing => "編輯",
         Key::GroupSelection => "選取",
         Key::GroupFolding => "摺疊",

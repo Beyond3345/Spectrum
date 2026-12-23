@@ -916,6 +916,16 @@ crate::area! {
         CantTake,
         /// Projects › Opening files: giving a kind back failed.
         CantGiveBack,
+        /// Projects › Opening files: a debug build changes no defaults.
+        DefaultsDebugBuild,
+        /// Projects › Opening files: the apps before couldn’t be kept (the system’s reason).
+        CouldntNoteApps,
+        /// Projects › Opening files: no app to give these kinds back to.
+        AppBeforeUnknown,
+        /// Projects › Opening files: macOS knows no type for the extension.
+        NoTypeForExt,
+        /// Projects › Opening files: macOS never answered.
+        MacNoAnswer,
         /// Shortcuts: a group's heading.
         GroupEditing,
         /// Shortcuts: a group's heading.

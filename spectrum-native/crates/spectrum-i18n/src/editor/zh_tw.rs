@@ -49,6 +49,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::NotInDictionaryHover => "「{word}」不在字典中。按右鍵即可查看建議。",
         Key::AddToUserDictionary => "加入你的字典",
         Key::AddToProjectDictionary => "加入此專案的字典",
+        Key::NotOneWord => "這不是單一字詞。",
         Key::RemoveText => "移除「{text}」",
         Key::AddText => "加入「{text}」",
         Key::IgnoreRule => "在此專案中忽略這條規則",
@@ -165,6 +166,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::SyntaxNotEndedBefore => "{begin} 在第 {line} 行的 {end} 之前沒有結束",
         Key::MdNothingYet => "目前沒有可預覽的內容。",
         Key::MdMermaidFailed => "Mermaid 無法繪製這張圖表：{why}",
+        Key::MdPicture => "圖片",
         Key::MdMermaidDrawing => "正在以 Mermaid 繪製這張圖表⋯",
     })
 }

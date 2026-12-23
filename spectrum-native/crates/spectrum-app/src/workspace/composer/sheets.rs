@@ -11,9 +11,11 @@ use spectrum_compile::{
     CancelToken, CompileRequest, CompileStatus, LatexEngine, Toolchain, Trust, compile,
     with_tex_folder,
 };
+use spectrum_core::{notice_fill, notice_text};
 use spectrum_diagram::format::hash_of;
 use spectrum_diagram::preview::SheetOutcome;
 use spectrum_diagram::studio::Sheet;
+use spectrum_ui::i18n::diagram::Key as D;
 use std::path::{Path, PathBuf};
 
 /// The engines with Settings' TeX folder first on their PATH.
@@ -87,9 +89,7 @@ async fn run(tools: &Toolchain, symbols: &Path, sheet: &Sheet) -> SheetOutcome {
     let Some((engine, identity)) = engine_of(tools).await else {
         let tex = if cfg!(windows) { "MiKTeX" } else { "MacTeX" };
         return failed(
-            format!(
-                "The symbols need pdfLaTeX, which isn’t installed. Install {tex} or TeX Live, or choose its folder in Settings › Engines › LaTeX."
-            ),
+            notice_fill(D::SymbolsNeedPdfLatex, &[("tex", &tex)]),
             String::new(),
         );
     };
@@ -113,7 +113,7 @@ async fn run(tools: &Toolchain, symbols: &Path, sheet: &Sheet) -> SheetOutcome {
         .and_then(|()| std::fs::write(dir.join("symbols.tex"), &sheet.tex));
     if let Err(error) = written {
         return failed(
-            format!("The symbols couldn’t be written: {error}"),
+            notice_fill(D::SymbolsNotWritten, &[("why", &error)]),
             String::new(),
         );
     }
@@ -130,11 +130,8 @@ async fn run(tools: &Toolchain, symbols: &Path, sheet: &Sheet) -> SheetOutcome {
         .and_then(|made| std::fs::read_to_string(made.with_extension("log")).ok())
         .unwrap_or(compiled.log);
     match (compiled.status, compiled.pdf) {
-        (CompileStatus::TimedOut, _) => failed(
-            "Drawing the symbols took too long, so it was stopped.",
-            pass_log,
-        ),
-        (CompileStatus::Stopped, _) => failed("Drawing the symbols was stopped.", pass_log),
+        (CompileStatus::TimedOut, _) => failed(notice_text(D::SymbolsTooLong), pass_log),
+        (CompileStatus::Stopped, _) => failed(notice_text(D::SymbolsStopped), pass_log),
         // TeX carries on past a part's error: its page says so in the log
         (_, Some(made)) => {
             let kept = std::fs::write(&log, &pass_log).and_then(|()| std::fs::rename(&made, &pdf));
@@ -151,7 +148,10 @@ async fn run(tools: &Toolchain, symbols: &Path, sheet: &Sheet) -> SheetOutcome {
             }
         }
         // the log says why
-        (_, None) => failed(format!("{name} made no PDF of the symbols."), pass_log),
+        (_, None) => failed(
+            notice_fill(D::EngineNoSymbolsPdf, &[("engine", &name)]),
+            pass_log,
+        ),
     }
 }
 
@@ -162,11 +162,16 @@ pub(super) fn draw(compiler: &Compiler, sheet: Sheet) -> BoxFuture<'static, Shee
     let tex_folder = compiler.tex_folder.clone();
     Box::pin(async move {
         let Some(tools) = tools.await else {
-            return failed("Spectrum couldn’t find its engines.", String::new());
+            return failed(notice_text(D::NoEnginesFound), String::new());
         };
         spawn_tokio(async move { run(&with_folder(&tools, &tex_folder), &symbols, &sheet).await })
             .await
-            .unwrap_or_else(|error| failed(format!("TeX couldn’t run: {error}"), String::new()))
+            .unwrap_or_else(|error| {
+                failed(
+                    notice_fill(D::TexCouldntRun, &[("why", &error)]),
+                    String::new(),
+                )
+            })
     })
 }
 

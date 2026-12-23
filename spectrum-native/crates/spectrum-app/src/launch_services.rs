@@ -12,6 +12,8 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject};
 use objc2::{class, msg_send};
 use objc2_foundation::NSString;
+use spectrum_core::{notice_fill, notice_text};
+use spectrum_ui::i18n::settings::Key as S;
 
 // UTType, for LaunchServices (AppKit loads it too, but nothing promises that)
 #[link(name = "UniformTypeIdentifiers", kind = "framework")]
@@ -53,7 +55,7 @@ impl LaunchServices {
         let content_type: Option<Retained<AnyObject>> = unsafe {
             msg_send![self.ut_type, typeWithFilenameExtension: &*NSString::from_str(ext)]
         };
-        content_type.ok_or_else(|| format!("macOS has no type for .{ext} files."))
+        content_type.ok_or_else(|| notice_fill(S::NoTypeForExt, &[("ext", &ext)]))
     }
 
     /// The URL of the app that opens `content_type` now, if any.
@@ -117,7 +119,7 @@ impl LaunchServices {
             .iter()
             .filter_map(|_| match rx.recv_timeout(Duration::from_secs(10)) {
                 Ok(failed) => failed,
-                Err(_) => Some("macOS didn’t answer.".into()),
+                Err(_) => Some(notice_text(S::MacNoAnswer).into()),
             })
             .collect()
     }

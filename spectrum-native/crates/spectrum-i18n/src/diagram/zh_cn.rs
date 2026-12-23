@@ -104,6 +104,16 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::PreviewNotDrawn => "无法绘制预览。",
         Key::PageNotDrawn => "无法绘制页面。",
         Key::NoSymbolsPdf => "TeX 没有产生符号的 PDF。",
+        Key::CouldntOpenComposer => "无法打开图表编辑器",
+        Key::SymbolsNeedPdfLatex => {
+            "符号需要 pdfLaTeX，但尚未安装。请安装 {tex} 或 TeX Live，或在“设置”›“引擎”›“LaTeX”中选择它的文件夹。"
+        }
+        Key::SymbolsNotWritten => "无法写入符号：{why}",
+        Key::SymbolsTooLong => "绘制符号的时间太长，因此已停止。",
+        Key::SymbolsStopped => "已停止绘制符号。",
+        Key::EngineNoSymbolsPdf => "{engine} 没有产生符号的 PDF。",
+        Key::NoEnginesFound => "Spectrum 找不到引擎。",
+        Key::TexCouldntRun => "TeX 无法运行：{why}",
         Key::SymbolsPdfUnreadable => "无法读取符号的 PDF。{error}",
         Key::NoLongerInProject => "它已经不在项目中了。",
         Key::NotUtf8 => "这不是 Spectrum 能读取的文字（不是 UTF-8）。",

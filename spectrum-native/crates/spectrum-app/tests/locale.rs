@@ -281,3 +281,26 @@ fn a_refused_conversion_says_why_in_the_uis_language() {
         ]
     );
 }
+
+/// content-11, workspace-35: a notice's reason is in the UI's language as its title is. Here the reason a debug
+/// build gives for leaving the Mac's default apps alone.
+#[cfg(target_os = "macos")]
+#[test]
+fn why_the_default_apps_didnt_change_is_told_in_the_uis_language() {
+    let _one = LANGUAGE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let dir = tempfile::tempdir().unwrap();
+    let said = [Locale::ZhTw, Locale::ZhCn, Locale::EnAu].map(|locale| {
+        spectrum_core::set_notice_locale(locale);
+        spectrum_app::default_apps::claim(dir.path(), &["tex"]).unwrap_err()
+    });
+    assert_eq!(
+        said,
+        [
+            "偵錯版本不會更改這部 Mac 的預設 App。",
+            "调试版本不会更改这台 Mac 的默认 App。",
+            "A debug build leaves this Mac’s defaults alone.",
+        ]
+    );
+}

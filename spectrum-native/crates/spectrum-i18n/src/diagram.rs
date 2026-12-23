@@ -210,6 +210,22 @@ crate::area! {
         PageNotDrawn,
         /// Drawing the symbols fails.
         NoSymbolsPdf,
+        /// The composer’s window couldn’t be opened.
+        CouldntOpenComposer,
+        /// Drawing the symbols fails: no pdfLaTeX ({tex} is MacTeX or MiKTeX).
+        SymbolsNeedPdfLatex,
+        /// Drawing the symbols fails: the system’s reason.
+        SymbolsNotWritten,
+        /// Drawing the symbols fails.
+        SymbolsTooLong,
+        /// Drawing the symbols was stopped.
+        SymbolsStopped,
+        /// Drawing the symbols fails: {engine} is pdfLaTeX or Tectonic.
+        EngineNoSymbolsPdf,
+        /// Drawing the symbols fails.
+        NoEnginesFound,
+        /// Drawing the symbols fails: the reason.
+        TexCouldntRun,
         /// Drawing the symbols fails.
         SymbolsPdfUnreadable,
         /// Opening a file that's gone.

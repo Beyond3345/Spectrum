@@ -103,6 +103,16 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::PreviewNotDrawn => "The preview couldn’t be drawn.",
         Key::PageNotDrawn => "The page couldn’t be drawn.",
         Key::NoSymbolsPdf => "TeX made no PDF of the symbols.",
+        Key::CouldntOpenComposer => "Couldn’t open the diagram composer",
+        Key::SymbolsNeedPdfLatex => {
+            "The symbols need pdfLaTeX, which isn’t installed. Install {tex} or TeX Live, or choose its folder in Settings › Engines › LaTeX."
+        }
+        Key::SymbolsNotWritten => "The symbols couldn’t be written: {why}",
+        Key::SymbolsTooLong => "Drawing the symbols took too long, so it was stopped.",
+        Key::SymbolsStopped => "Drawing the symbols was stopped.",
+        Key::EngineNoSymbolsPdf => "{engine} made no PDF of the symbols.",
+        Key::NoEnginesFound => "Spectrum couldn’t find its engines.",
+        Key::TexCouldntRun => "TeX couldn’t run: {why}",
         Key::SymbolsPdfUnreadable => "The symbols’ PDF couldn’t be read. {error}",
         Key::NoLongerInProject => "It’s no longer in the project.",
         Key::NotUtf8 => "It isn’t text Spectrum can read (not UTF-8).",

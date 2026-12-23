@@ -158,7 +158,10 @@ impl WorkspaceView {
                     {
                         if status == Status::Added {
                             let notice = UserNotice::new(
-                                format!("Added {new_key} to {bib} from Zotero"),
+                                spectrum_core::notice_fill(
+                                    spectrum_core::notices::references::Key::AddedFromZotero,
+                                    &[("key", &new_key), ("bib", &bib)],
+                                ),
                                 "",
                             );
                             show_notice(window, cx, &notice, Tone::Success);

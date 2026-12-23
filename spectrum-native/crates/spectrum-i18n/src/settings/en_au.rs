@@ -512,6 +512,13 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::NowOpens => "Spectrum now opens {exts} files",
         Key::CantTake => "Couldn’t make Spectrum the default",
         Key::CantGiveBack => "Couldn’t give the files back",
+        Key::DefaultsDebugBuild => "A debug build leaves this Mac’s defaults alone.",
+        Key::CouldntNoteApps => "Couldn’t note the apps these files opened in: {why}",
+        Key::AppBeforeUnknown => {
+            "Spectrum doesn’t know which app opened {exts} files before. In Finder, select one, choose File › Get Info, pick an app under “Open with” and click “Change All…”."
+        }
+        Key::NoTypeForExt => "macOS has no type for .{ext} files.",
+        Key::MacNoAnswer => "macOS didn’t answer.",
         Key::GroupEditing => "Editing",
         Key::GroupSelection => "Selection",
         Key::GroupFolding => "Folding",

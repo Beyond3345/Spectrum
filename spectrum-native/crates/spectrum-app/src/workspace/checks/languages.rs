@@ -164,7 +164,10 @@ pub(super) fn spell_by_language(
                 let forms = traditional_of(ch).into_iter().map(Fix::Replace).collect();
                 out.push(spelling_lint(
                     range.start + r.start..range.start + r.end,
-                    format!("“{ch}” is a Simplified character in Traditional Chinese text."),
+                    spectrum_core::notice_fill(
+                        spectrum_core::notices::checkers::Key::SimplifiedCharacter,
+                        &[("character", &ch)],
+                    ),
                     lang,
                     forms,
                 ));

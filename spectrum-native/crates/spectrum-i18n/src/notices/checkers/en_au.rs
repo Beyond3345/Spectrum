@@ -8,6 +8,9 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::NameListAnd => "{rest} and {last}",
         Key::NameSeparator => ", ",
         Key::NotInDictionary => "“{word}” isn’t in the {dictionary} dictionary.",
+        Key::SimplifiedCharacter => {
+            "“{character}” is a Simplified character in Traditional Chinese text."
+        }
         Key::NoDictionary => "There is no dictionary to download for {tag}.",
         Key::DictionaryEncoding => {
             "The {tag} dictionary is in {set}, which Spectrum can’t read, so it wasn’t installed."

@@ -28,7 +28,8 @@ use spectrum_diagram::{
     PreviewJob, PreviewOutcome, has_drawing,
 };
 use spectrum_editor::Language;
-use spectrum_ui::{Tone, show_notice};
+use spectrum_ui::i18n::diagram::Key as D;
+use spectrum_ui::{Tone, show_notice, tr};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -169,7 +170,7 @@ impl PreviewCompiler for Compiler {
         let tex_folder = self.tex_folder.clone();
         Box::pin(async move {
             let Some(tools) = tools.await else {
-                return failed("Spectrum couldn’t find its engines.");
+                return failed(spectrum_core::notice_text(D::NoEnginesFound));
             };
             let compiled = spawn_tokio(async move {
                 runner
@@ -305,7 +306,10 @@ impl WorkspaceView {
                 size(px(1180.), px(760.)),
                 cx,
             ))),
-            titlebar: Some(spectrum_ui::titlebar_options("Draw a diagram")),
+            titlebar: Some(spectrum_ui::titlebar_options(tr(
+                cx,
+                spectrum_ui::i18n::diagram::gallery::Key::DrawADiagram,
+            ))),
             app_owns_titlebar_drag: true,
             window_background: WindowBackgroundAppearance::Blurred,
             window_min_size: Some(size(px(860.), px(520.))),
@@ -340,7 +344,7 @@ impl WorkspaceView {
                 Ok((composer, view)) => this.composer_opened(composer, &view, main, loads, cx),
                 Err(error) => {
                     tracing::error!(%error, "can't open a composer window");
-                    let notice = UserNotice::new("Couldn’t open the diagram composer", "");
+                    let notice = UserNotice::new(tr(cx, D::CouldntOpenComposer), "");
                     show_notice(window, cx, &notice, Tone::Error);
                 }
             });

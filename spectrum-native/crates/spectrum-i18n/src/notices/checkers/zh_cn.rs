@@ -13,6 +13,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::NameListAnd => "{rest}、{last}",
         Key::NameSeparator => "、",
         Key::NotInDictionary => "“{word}”不在 {dictionary} 字典中。",
+        Key::SimplifiedCharacter => "“{character}”是繁体中文里的简体字。",
         Key::NoDictionary => "没有可供 {tag} 下载的字典。",
         Key::DictionaryEncoding => "{tag} 字典使用 Spectrum 无法读取的 {set} 编码，因此未安装。",
         Key::DictionarySelfTest => "{tag} 字典未通过自我测试，因此未安装。",
