@@ -198,3 +198,45 @@ fn smart_typing_waits_for_a_composition_to_end(cx: &mut TestAppContext) {
     cx.simulate_input("Then $");
     assert!(text(&view, cx).ends_with("Then $$"), "{}", text(&view, cx));
 }
+
+/// editor-08: the find field taking the focus, or Undo, leaves the letters composed so far as text.
+#[gpui::test]
+fn leaving_or_undoing_ends_a_composition(cx: &mut TestAppContext) {
+    let (view, cx) = editor("", cx);
+    // the focus moves only in the window in front
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
+    let compose = |cx: &mut VisualTestContext| {
+        platform(&view, cx, |h, w, cx| {
+            h.replace_and_mark_text_in_range(None, "ni", Some(2..2), w, cx);
+        });
+    };
+    compose(cx);
+    let other = cx.update(|_, cx| cx.focus_handle());
+    cx.update(|window, cx| window.focus(&other, cx));
+    cx.run_until_parked();
+    assert_eq!(marked(&view, cx), None);
+    cx.update(|window, cx| {
+        let editor = view.read(cx).focus_handle.clone();
+        window.focus(&editor, cx);
+    });
+    cx.simulate_input("x");
+    assert_eq!(text(&view, cx), "nix", "nothing composed is replaced");
+    cx.dispatch_action(Undo);
+    assert_eq!(text(&view, cx), "ni", "typing is a step of its own again");
+
+    compose(cx);
+    cx.dispatch_action(Undo);
+    assert_eq!((text(&view, cx), marked(&view, cx)), ("ni".into(), None));
+    cx.simulate_input("a");
+    cx.dispatch_action(Undo);
+    assert_eq!(text(&view, cx), "ni", "what is typed next is its own step");
+
+    // a paste in the middle of one is no part of it
+    compose(cx);
+    cx.update(|_, cx| cx.write_to_clipboard(gpui::ClipboardItem::new_string("!".into())));
+    cx.dispatch_action(Paste);
+    assert_eq!((text(&view, cx), marked(&view, cx)), ("nini!".into(), None));
+    cx.dispatch_action(Undo);
+    assert_eq!(text(&view, cx), "nini");
+}

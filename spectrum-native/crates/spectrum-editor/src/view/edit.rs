@@ -15,6 +15,7 @@ impl EditorView {
     /// AI edit, a rename, a format): the document then no longer counts as all the person's own
     /// ([`crate::SharedDocument::all_own`]).
     pub fn edit(&mut self, tx: Transaction, cx: &mut Context<Self>) -> Applied {
+        self.end_composition(cx);
         let origin = Some(cx.entity_id());
         let applied = self
             .document
@@ -25,6 +26,12 @@ impl EditorView {
 
     /// [`Self::edit`] for what the person does here themselves: typing, the clipboard, a pick from a menu.
     pub(crate) fn edit_own(&mut self, tx: Transaction, cx: &mut Context<Self>) -> Applied {
+        self.end_composition(cx);
+        self.edit_composing(tx, cx)
+    }
+
+    /// [`Self::edit_own`] for the composition itself, which stays open.
+    pub(super) fn edit_composing(&mut self, tx: Transaction, cx: &mut Context<Self>) -> Applied {
         let origin = Some(cx.entity_id());
         let applied = self
             .document
@@ -289,6 +296,7 @@ impl EditorView {
     }
 
     pub(crate) fn undo(&mut self, cx: &mut Context<Self>) {
+        self.end_composition(cx);
         self.snippet = None;
         let origin = Some(cx.entity_id());
         if let Some(applied) = self.document.update(cx, |d, cx| d.undo(origin, cx)) {
@@ -297,6 +305,7 @@ impl EditorView {
     }
 
     pub(crate) fn redo(&mut self, cx: &mut Context<Self>) {
+        self.end_composition(cx);
         self.snippet = None;
         let origin = Some(cx.entity_id());
         if let Some(applied) = self.document.update(cx, |d, cx| d.redo(origin, cx)) {

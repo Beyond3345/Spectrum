@@ -74,11 +74,12 @@ impl EditorView {
         let tx = Transaction::new(edits)
             .with_selections(SelectionSet::new(cursors, primary))
             .with_kind(EditKind::Insert);
-        self.edit_own(tx, cx);
+        self.edit_composing(tx, cx);
         starts
     }
 
-    fn end_composition(&mut self, cx: &mut Context<Self>) {
+    /// What is composed so far stays as typed text, and the next edit is an undo step of its own.
+    pub(super) fn end_composition(&mut self, cx: &mut Context<Self>) {
         if !self.marked.is_empty() {
             self.marked.clear();
             self.document.update(cx, |d, _| d.end_undo_group());

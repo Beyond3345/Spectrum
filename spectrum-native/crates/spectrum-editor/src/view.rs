@@ -293,6 +293,7 @@ impl EditorView {
             cx.subscribe(&document, Self::on_document_event),
             cx.on_focus(&focus_handle, window, |this, _, cx| this.restart_blink(cx)),
             cx.on_blur(&focus_handle, window, |this, _, cx| {
+                this.end_composition(cx);
                 this.document.update(cx, |d, _| d.break_undo_group());
                 this._blink = Task::ready(());
                 this.cursor_visible = false;
