@@ -10,6 +10,7 @@ mod typst;
 
 pub(crate) use files::new_dir;
 pub use latex::{page_colour_lines, stop_preamble_formats};
+pub use markdown::traditional_chinese;
 pub use typst::{ExportOutcome, TypstExport, export_typst, stop_typst_watch};
 
 use spectrum_core::notice_text;

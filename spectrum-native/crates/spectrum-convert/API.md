@@ -16,7 +16,7 @@ table writers. Depends on spectrum-core, spectrum-compile, spectrum-checkers (ma
   ConvertedProject { root, meta, conversion }`: 2.8's route. It makes a new project named
   "<name> (Typst)" or "<name> (LaTeX)", with `main_file` set; the source is untouched. A wrong
   extension or a missing document is `ConvertError::Refused`.
-- `ConvertOptions { toolchain: Toolchain, engine: LatexEngine, typst_version }`.
+- `ConvertOptions { toolchain: Toolchain, engine: LatexEngine, typst_version, font_dirs }` (`font_dirs`: the bundled CJK fonts, for the LaTeX a check compiles).
 - `Conversion { main_file, checks: Checks, notes: Vec<Note>, record: Value, regions: Vec<Region> }`.
   `.recheck(dir, &options).await -> Checks` runs the checks again on an edited copy (the AI
   tidying's safety net).

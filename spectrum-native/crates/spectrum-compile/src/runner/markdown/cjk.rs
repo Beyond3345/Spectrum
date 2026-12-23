@@ -56,6 +56,14 @@ fn chinese_forms(text: &str) -> (usize, usize) {
     })
 }
 
+/// Chinese in Traditional characters: some that are Traditional only, none that are Simplified only, and no kana.
+pub fn traditional_chinese(text: &str) -> bool {
+    let (simplified, traditional) = chinese_forms(text);
+    simplified == 0
+        && traditional > 0
+        && !crate::regex(r"[\p{Hiragana}\p{Katakana}]").is_match(text)
+}
+
 /// The bundled font for the .md's CJK text, or `None` when it has none, its front matter names a font
 /// (`CJKmainfont`, or `mainfont` for all of it) or the font isn't in `dirs`: Noto Serif TC for Traditional Chinese
 /// with no Simplified-only character or kana (or `lang: zh-Hant`, `zh-TW`, `zh-HK`), else Noto Serif SC, which has

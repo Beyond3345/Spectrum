@@ -29,6 +29,7 @@ pub use tidy::{TidyReview, settle_change};
 use crate::actions::OpenSettingsPane;
 use crate::runtime::spawn_tokio;
 use crate::settings::catalogue::Pane;
+use crate::workspace::jyutping_compile::bundled_cjk_fonts;
 
 /// What to convert.
 #[derive(Debug, Clone)]
@@ -450,6 +451,7 @@ impl ConvertView {
                         toolchain: (*toolchain).clone(),
                         engine: ask.engine,
                         typst_version: ask.typst_version.clone(),
+                        font_dirs: bundled_cjk_fonts().into_iter().collect(),
                     };
                     spawn_tokio(async move {
                         let on_step = move |step: &str| {

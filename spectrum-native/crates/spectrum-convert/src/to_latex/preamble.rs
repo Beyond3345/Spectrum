@@ -6,10 +6,14 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use super::jsre::re;
+mod languages;
 mod pictures;
 
+pub(crate) use languages::{Cjk, cjk_in};
+use languages::{babel, chinese_words, cjk_lines};
 use pictures::{loads, picture_lines};
 
+use super::facts::Facts;
 use super::state::{Ctx, TexSource, Used};
 use crate::js::{number, round, trim};
 use crate::latex_read::escape_tex_text;
@@ -24,25 +28,6 @@ pub(super) fn commented(code: &str, comment: &str) -> String {
     } else {
         format!("{code} % {comment}")
     }
-}
-
-/// babel's name for a language and region.
-fn babel(lang: &str) -> Option<&'static str> {
-    Some(match lang {
-        "en-AU" => "australian",
-        "en-GB" => "british",
-        "en-US" => "american",
-        "en-CA" => "canadian",
-        "en-NZ" => "newzealand",
-        "en" => "english",
-        "fr" => "french",
-        "de" => "ngerman",
-        "es" => "spanish",
-        "it" => "italian",
-        "pt" => "portuguese",
-        "nl" => "dutch",
-        _ => return None,
-    })
 }
 
 static STARTS_DIGIT: LazyLock<Regex> = LazyLock::new(|| re(r"^\d"));
@@ -188,6 +173,11 @@ fn page_group(ctx: &Ctx, lang: &str) -> Vec<String> {
             "small spacing tweaks so lines break more evenly",
         ),
     ];
+    if let Some(cjk) = ctx.cjk {
+        // before microtype, which looks at the fonts
+        let at = group.len() - 1;
+        group.splice(at..at, cjk_lines(cjk));
+    }
     if used.has("soul") {
         group.push(commented(
             "\\usepackage{soul}",
@@ -393,6 +383,11 @@ fn maths_group(ctx: &Ctx) -> Vec<String> {
     maths
 }
 
+/// babel's name for the document's language, or `None` when the house preamble has none for it.
+pub(crate) fn babel_of(facts: &Facts) -> Option<&'static str> {
+    babel(&facts.language()).or_else(|| babel(&facts.lang))
+}
+
 /// The LaTeX preamble of the house style for what the converted document uses.
 pub(crate) fn latex_preamble(ctx: &mut Ctx) -> String {
     let picture_keys: Vec<String> = ctx
@@ -412,15 +407,8 @@ pub(crate) fn latex_preamble(ctx: &mut Ctx) -> String {
     let ctx = &*ctx;
     let f = &ctx.facts;
     let used = &ctx.used;
-    let region = if f.region.is_empty() {
-        String::new()
-    } else {
-        format!("-{}", f.region)
-    };
-    let pdf_lang = format!("{}{region}", f.lang);
-    let lang = babel(&pdf_lang)
-        .or_else(|| babel(&f.lang))
-        .unwrap_or("english");
+    let pdf_lang = f.language();
+    let lang = babel_of(f).unwrap_or("english");
     let paper = match f.paper.as_str() {
         "us-letter" => "letterpaper",
         "a5" => "a5paper",
@@ -459,6 +447,9 @@ pub(crate) fn latex_preamble(ctx: &mut Ctx) -> String {
         "}".to_owned(),
         "\\usepackage[capitalise,noabbrev]{cleveref} % \\cref{fig:x} writes \"Figure 1.1\" for you; load after hyperref".to_owned(),
     ]);
+    if let Some(cjk) = ctx.cjk.filter(|_| f.lang == "zh") {
+        groups.push(chinese_words(cjk.traditional, ctx.has_bibliography));
+    }
     let mut head = Vec::new();
     if !title.is_empty() {
         head.push(format!("\\title{{{title}}}"));

@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
 use regex::{Captures, Regex};
+use spectrum_compile::LatexEngine;
 
 use crate::js::trim;
 use crate::service::checks::{
@@ -96,7 +97,14 @@ impl Recheck {
         latex: &[String],
         options: &ConvertOptions,
     ) -> Checks {
-        let compiled = compile_scratch(options, staging, &self.out, options.engine, &[]).await;
+        // pdfLaTeX can't write Chinese, whatever the settings ask for
+        let main = crate::tex::read_rel(staging, &self.out).unwrap_or_default();
+        let engine = if options.engine == LatexEngine::PdfLatex && main.contains("{ctex}") {
+            LatexEngine::Auto
+        } else {
+            options.engine
+        };
+        let compiled = compile_scratch(options, staging, &self.out, engine, &[]).await;
         let log = last_pass(&compiled.log);
         let diagnostics = compile_messages(&compiled, log);
         let latex = latex.join("\n");

@@ -41,7 +41,7 @@ pub use runner::{
     BibTool, CompileEvent, CompileOutcome, CompileRequest, CompileStatus, ExportOutcome,
     LatexEngine, MarkdownEngine, Runner, SourceCopy, Toolchain, Trust, TypstExport, compile,
     export_typst, external_documents, kept_aux_labels, page_colour_lines, stop_preamble_formats,
-    stop_typst_watch,
+    stop_typst_watch, traditional_chinese,
 };
 #[cfg(target_os = "macos")]
 pub use sandbox::{CompileSandbox, Confinement, TECTONIC_HOSTS, TectonicGate};

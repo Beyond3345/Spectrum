@@ -42,6 +42,7 @@ the crate; the ledger links here.
   in a kept folder of its own, each document's last good `.aux` in `aux-files/<doc>`, `\externaldocument`s
   compiled first when stale (outcome `linked`), `% !TEX recipe` / `% !TEX options` (untrusted: TeX's programs
   and safe options only, none where not confined). `external_documents(tex)`, `kept_aux_labels(cache, doc)`.
+  `traditional_chinese(text)`: Traditional characters and no Simplified-only ones or kana.
   A Tectonic compile of a biblatex document downloads Spectrum's Biber first (needs `Toolchain.manifest`),
   streaming `CompileEvent::Status`. `CompileOutcome::refused(engine, why)`.
 - Typst: compiles go through a kept `typst watch` per project when `cache_dir` is set (`stop_typst_watch(root)`

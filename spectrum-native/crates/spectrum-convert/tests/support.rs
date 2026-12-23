@@ -150,6 +150,7 @@ pub fn tools() -> Result<Tools, String> {
             toolchain,
             engine: LatexEngine::Auto,
             typst_version: String::new(),
+            font_dirs: Vec::new(),
         },
         data,
     })

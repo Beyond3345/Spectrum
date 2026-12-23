@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
 use super::facts::Facts;
+use super::preamble::Cjk;
 use crate::floats::{FigureAlign, FigureSize, TableModel};
 use crate::regions::RegionDraft;
 use crate::service::Note;
@@ -384,6 +385,8 @@ pub(crate) struct Ctx {
     pub author_latex: Option<String>,
     pub date_latex: Option<String>,
     pub pdf_title: String,
+    /// The LaTeX holds text only a CJK font can write.
+    pub cjk: Option<Cjk>,
     pub regions: Vec<RegionDraft>,
 }
 

@@ -190,6 +190,17 @@ pub(crate) struct Facts {
     pub packages: Vec<Package>,
 }
 
+impl Facts {
+    /// The language and region, as `zh-HK`.
+    pub(crate) fn language(&self) -> String {
+        if self.region.is_empty() {
+            self.lang.clone()
+        } else {
+            format!("{}-{}", self.lang, self.region.to_uppercase())
+        }
+    }
+}
+
 impl Default for Facts {
     fn default() -> Self {
         Self {
@@ -436,6 +447,10 @@ fn read_set(node: &Node, facts: &mut Facts) {
                 facts.size = size[1].parse().unwrap_or(facts.size);
             }
             if let Some(lang) = string_of(value("lang")) {
+                // the default region is English's
+                if lang != "en" {
+                    facts.region.clear();
+                }
                 facts.lang = lang;
             }
             if let Some(region) = value("region") {

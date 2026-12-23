@@ -32,8 +32,8 @@ use crate::js::trim;
 use crate::regions::{Region, RegionFile, finish_regions, region_note};
 use crate::tex::{project_files, read_rel, safe_join};
 use crate::to_latex::{
-    Ctx, State, assemble_latex, latex_preamble, mark_typst_input, out_path, prepare_typst, re,
-    typst_facts, typst_path,
+    Ctx, State, assemble_latex, babel_of, cjk_in, latex_preamble, mark_typst_input, out_path,
+    prepare_typst, re, typst_facts, typst_path,
 };
 use crate::typst_read::{Uses, typst_uses};
 
@@ -258,6 +258,38 @@ pub(super) fn read_project(
     })
 }
 
+/// What the document's language and letters need, and a note of what LaTeX has nothing for.
+fn language(files: &[Converted], bib_text: &str, ctx: &mut Ctx, doc: &str) {
+    let mut text: Vec<&str> = files.iter().map(|f| f.latex.as_str()).collect();
+    let author = ctx.facts.author.clone().unwrap_or_default();
+    text.extend([ctx.title_latex.as_deref().unwrap_or_default(), &author]);
+    // ponytail: a source no one cites counts too; pick the cited entries if that ever matters
+    if ctx.has_bibliography {
+        text.push(bib_text);
+    }
+    let language = ctx.facts.language();
+    let cjk = cjk_in(&text.join("\n"), &language);
+    ctx.cjk = cjk;
+    if let Some(cjk) = cjk {
+        let korean = if cjk.korean {
+            " Spectrum’s font has no Korean letters: name one that does in \\setCJKmainfont."
+        } else {
+            ""
+        };
+        ctx.notes.push(Note::new(
+            doc,
+            None,
+            format!("The document has Chinese, Japanese or Korean text, so the LaTeX loads ctex and compiles with XeLaTeX or LuaLaTeX, not pdfLaTeX.{korean}"),
+        ));
+    } else if babel_of(&ctx.facts).is_none() {
+        ctx.notes.push(Note::new(
+            doc,
+            None,
+            format!("Spectrum has no LaTeX set-up for the document’s language ({language}), so words like Figure and Contents come out in English, and letters LaTeX’s fonts lack may be missing."),
+        ));
+    }
+}
+
 /// pandoc's LaTeX for each file (in its `latex`) put together into the file's LaTeX, the regions
 /// numbered, and the main file's text with its preamble: the regions and that text.
 pub(super) fn finish_project(project: &mut Project, doc: &str) -> (Vec<Region>, String) {
@@ -313,6 +345,7 @@ pub(super) fn finish_project(project: &mut Project, doc: &str) -> (Vec<Region>, 
     let plain = COMMANDS.replace_all(title, "");
     let plain = GROUPING.replace_all(&plain, "");
     ctx.pdf_title = trim(&SPACES.replace_all(&plain, " ")).to_owned();
+    language(prepared, bib_text, ctx, doc);
     let preamble = latex_preamble(ctx);
     let main = format!(
         "{preamble}\n\n\\begin{{document}}\n\n{}\n\\end{{document}}\n",
