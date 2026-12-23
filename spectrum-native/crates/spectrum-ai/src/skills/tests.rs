@@ -250,6 +250,47 @@ fn imports_regular_files_only() {
     assert!(store.import(Path::new("relative")).is_err());
 }
 
+/// patterns-02: a folder Spectrum can't read as a skill (no SKILL.md) is not in the list, and is still there.
+#[test]
+fn a_folder_that_is_no_skill_is_never_written_over() {
+    let dir = tempfile::tempdir().expect("temp");
+    let store = store(dir.path());
+    let own = dir.path().join("data/skills/own");
+    let hidden = ["picked", "made", "lab-style-copy"];
+    for name in hidden {
+        std::fs::create_dir_all(own.join(name)).expect("dir");
+        std::fs::write(own.join(name).join("notes.md"), "mine").expect("w");
+    }
+    let new = |id: &str| NewSkill {
+        id: id.into(),
+        name: id.into(),
+        description: "d".into(),
+        body: "b".into(),
+    };
+    let folder = dir.path().join("picked");
+    std::fs::create_dir_all(&folder).expect("dir");
+    std::fs::write(
+        folder.join("SKILL.md"),
+        "---\nname: picked\ndescription: d\n---\nBody",
+    )
+    .expect("w");
+    assert!(store.import(&folder).is_err(), "import");
+    assert!(store.create(&new("made")).is_err(), "create");
+    store.create(&new("lab-style")).expect("create");
+    let copy = store.duplicate("lab-style").expect("duplicate");
+    assert_eq!(copy.id, "lab-style-copy-2");
+    for name in hidden {
+        assert_eq!(
+            std::fs::read_to_string(own.join(name).join("notes.md"))
+                .ok()
+                .as_deref(),
+            Some("mine"),
+            "{name}"
+        );
+        assert!(!own.join(name).join("SKILL.md").exists(), "{name}");
+    }
+}
+
 #[cfg(unix)]
 #[test]
 fn shares_only_where_the_agents_folder_exists() {

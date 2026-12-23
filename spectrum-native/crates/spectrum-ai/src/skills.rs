@@ -606,8 +606,10 @@ impl SkillStore {
         self.listed(&new.id)
     }
 
+    /// Refuses a name a skill has, or a folder of the user's skills has: one Spectrum can't read as a skill
+    /// (no SKILL.md, or not UTF-8) isn't listed, and is the user's all the same.
     fn free_id(&self, id: &str) -> Result<(), StoreError> {
-        if self.all()?.iter().any(|s| s.id == id) {
+        if self.all()?.iter().any(|s| s.id == id) || exists(&self.own_dir().join(id)) {
             return refused(format!("A skill called “{id}” already exists."));
         }
         Ok(())
@@ -670,7 +672,7 @@ impl SkillStore {
         };
         let mut copy = format!("{}-copy", cut(59));
         let mut n = 2;
-        while taken.contains(&copy) || !is_skill_id(&copy) {
+        while taken.contains(&copy) || !is_skill_id(&copy) || exists(&self.own_dir().join(&copy)) {
             let tail = format!("-copy-{n}");
             copy = format!("{}{tail}", cut(64 - tail.len()));
             n += 1;
