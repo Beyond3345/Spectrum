@@ -462,7 +462,7 @@ impl ConvertView {
                                         .flex_1()
                                         .min_w(px(90.))
                                         .font_weight(FontWeight::SEMIBOLD)
-                                        .child(hunks::place(h)),
+                                        .child(hunks::place_in(h, spectrum_ui::locale(cx))),
                                 )
                                 .child(button(id("accept"), accept_label, true).on_click(
                                     cx.listener(move |this, _, window, cx| {

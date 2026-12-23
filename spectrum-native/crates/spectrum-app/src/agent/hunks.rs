@@ -385,7 +385,8 @@ pub fn count(hunks: &[Hunk]) -> (usize, usize) {
 }
 
 /// "Lines 88 to 90", "Line 12", "After line 40", "At the top": where a hunk is in the file as it is.
-pub fn place(h: &Hunk) -> String {
+#[cfg(test)]
+pub(crate) fn place(h: &Hunk) -> String {
     place_in(h, spectrum_ui::i18n::Locale::EnAu)
 }
 
