@@ -32,7 +32,7 @@ mod values;
 
 pub(crate) use assemble::assemble_latex;
 pub(crate) use emit::prepare_typst;
-pub(crate) use facts::{Facts, typst_facts};
+pub(crate) use facts::{Facts, latex_paper, typst_facts};
 pub(crate) use jsre::re;
 pub(crate) use preamble::{babel_of, cjk_in, latex_preamble};
 pub(crate) use prose::{typst_algorithms, typst_prose};

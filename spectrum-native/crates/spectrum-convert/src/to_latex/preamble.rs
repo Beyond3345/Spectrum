@@ -13,7 +13,7 @@ pub(crate) use languages::{Cjk, cjk_in};
 use languages::{babel, chinese_words, cjk_lines};
 use pictures::{loads, picture_lines};
 
-use super::facts::Facts;
+use super::facts::{Facts, latex_paper};
 use super::state::{Ctx, TexSource, Used};
 use crate::js::{number, round, trim};
 use crate::latex_read::escape_tex_text;
@@ -31,28 +31,47 @@ pub(super) fn commented(code: &str, comment: &str) -> String {
 }
 
 static STARTS_DIGIT: LazyLock<Regex> = LazyLock::new(|| re(r"^\d"));
-static MARGIN_X: LazyLock<Regex> = LazyLock::new(|| re(r"x:\s*([\d.]+\w+)"));
-static MARGIN_Y: LazyLock<Regex> = LazyLock::new(|| re(r"y:\s*([\d.]+\w+)"));
+static MARGIN_SIDE: LazyLock<Regex> = LazyLock::new(|| re(r"(\w+):\s*([\d.]+\w+)"));
 static ONLY_25MM: LazyLock<Regex> = LazyLock::new(|| re(r"^margin=25mm$"));
+/// Each side a Typst margin names, and geometry's option for it, the wider ones first.
+const SIDES: [(&str, &str); 9] = [
+    ("rest", "margin"),
+    ("x", "hmargin"),
+    ("y", "vmargin"),
+    ("left", "left"),
+    ("right", "right"),
+    ("inside", "twoside,inner"),
+    ("outside", "twoside,outer"),
+    ("top", "top"),
+    ("bottom", "bottom"),
+];
+
 /// The page's margins as geometry's options.
 fn geometry(margin: Option<&str>) -> String {
     let margin = margin.filter(|m| !m.is_empty()).unwrap_or("25mm");
     if STARTS_DIGIT.is_match(margin) {
         return format!("margin={margin}");
     }
-    let side = |pattern: &Regex, option: &str| {
-        pattern
-            .captures(margin)
-            .map(|m| format!("{option}={}", &m[1]))
+    let given = |side: &str| {
+        MARGIN_SIDE
+            .captures_iter(margin)
+            .find(|m| &m[1] == side)
+            .map(|m| m[2].to_owned())
     };
-    let sides: Vec<String> = [side(&MARGIN_X, "hmargin"), side(&MARGIN_Y, "vmargin")]
-        .into_iter()
-        .flatten()
+    let sides: Vec<String> = SIDES
+        .iter()
+        .filter_map(|(side, option)| Some(format!("{option}={}", given(side)?)))
         .collect();
-    if sides.is_empty() {
-        "margin=25mm".to_owned()
-    } else {
+    let has = |names: &[&str]| names.iter().any(|n| given(n).is_some());
+    let across = has(&["x"]) || (has(&["left", "inside"]) && has(&["right", "outside"]));
+    let down = has(&["y"]) || (has(&["top"]) && has(&["bottom"]));
+    if has(&["rest"]) || (across && down) {
         sides.join(",")
+    } else {
+        // the sides it leaves out keep the house margin
+        let mut all = vec!["margin=25mm".to_owned()];
+        all.extend(sides);
+        all.join(",")
     }
 }
 
@@ -88,7 +107,12 @@ fn class_group(ctx: &Ctx, pictures: &[&TexSource], paper: &str) -> Vec<String> {
     let f = &ctx.facts;
     let size = number(round(f.size));
     let options = ctx.source_class.as_ref().map_or_else(
-        || vec![format!("{size}pt"), paper.to_owned()],
+        || {
+            let mut options = vec![format!("{size}pt"), paper.to_owned()];
+            options.extend(f.landscape.then(|| "landscape".to_owned()));
+            options.extend(f.two_columns.then(|| "twocolumn".to_owned()));
+            options
+        },
         |c| c.options.clone(),
     );
     let class = ctx
@@ -104,6 +128,11 @@ fn class_group(ctx: &Ctx, pictures: &[&TexSource], paper: &str) -> Vec<String> {
         .replacen("paper", "", 1)
         .to_uppercase()
         .replacen("LETTER", "US Letter", 1);
+    let sheet = if f.landscape {
+        format!("{sheet} landscape")
+    } else {
+        sheet
+    };
     let mut group = vec![commented(
         &format!("\\documentclass{options}{{{class}}}"),
         &format!(
@@ -127,11 +156,39 @@ fn class_group(ctx: &Ctx, pictures: &[&TexSource], paper: &str) -> Vec<String> {
     group
 }
 
+/// The head and the foot of every page, a chapter's first and the title's too, as Typst has them.
+fn page_edges(ctx: &Ctx) -> Vec<String> {
+    let mut lines = vec![
+        commented(
+            "\\usepackage{fancyhdr}",
+            "text at the head and the foot of every page",
+        ),
+        "\\pagestyle{fancy}".to_owned(),
+        "\\fancyhf{}".to_owned(),
+        "\\renewcommand{\\headrulewidth}{0pt}".to_owned(),
+    ];
+    if let Some((side, header)) = &ctx.header_latex {
+        lines.push(format!("\\fancyhead[{side}]{{{header}}}"));
+    }
+    match &ctx.footer_latex {
+        Some((side, footer)) => lines.push(format!("\\fancyfoot[{side}]{{{footer}}}")),
+        None if ctx.facts.numbering.is_some() => {
+            lines.push("\\fancyfoot[C]{\\thepage}".to_owned());
+        }
+        None => {}
+    }
+    lines.push("\\makeatletter\\let\\ps@plain\\ps@fancy\\makeatother".to_owned());
+    lines
+}
+
 /// The page group: geometry, the language and the fonts.
 fn page_group(ctx: &Ctx, lang: &str) -> Vec<String> {
     let f = &ctx.facts;
     let used = &ctx.used;
-    let geometry = geometry(f.margin.as_deref());
+    let mut geometry = geometry(f.margin.as_deref());
+    for option in &f.sheet {
+        geometry = format!("{geometry},{option}");
+    }
     let mut group = vec![
         "% Page".to_owned(),
         commented(
@@ -190,7 +247,9 @@ fn page_group(ctx: &Ctx, lang: &str) -> Vec<String> {
             ));
         }
     }
-    if f.numbering.is_none() && !f.report {
+    if ctx.header_latex.is_some() || ctx.footer_latex.is_some() {
+        group.extend(page_edges(ctx));
+    } else if f.numbering.is_none() && !f.report {
         group.push(commented(
             "\\pagestyle{empty}",
             "no page numbers, as the Typst had none",
@@ -410,12 +469,8 @@ pub(crate) fn latex_preamble(ctx: &mut Ctx) -> String {
     let used = &ctx.used;
     let pdf_lang = f.language();
     let lang = babel_of(f).unwrap_or("english");
-    let paper = match f.paper.as_str() {
-        "us-letter" => "letterpaper",
-        "a5" => "a5paper",
-        _ => "a4paper",
-    };
-    let mut groups = vec![class_group(ctx, &pictures, paper)];
+    let paper = latex_paper(&f.paper).unwrap_or_else(|| "a4paper".to_owned());
+    let mut groups = vec![class_group(ctx, &pictures, &paper)];
     if ctx.has_bibliography {
         groups.push(references_group(ctx, lang));
     }

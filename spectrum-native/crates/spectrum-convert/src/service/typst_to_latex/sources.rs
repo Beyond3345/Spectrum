@@ -12,7 +12,7 @@ use crate::js::{number, round, trim};
 use crate::latex_read::environments;
 use crate::service::common::preamble_commands;
 use crate::tex::read_rel;
-use crate::to_latex::{Facts, SourceClass, TexSource, re};
+use crate::to_latex::{Facts, SourceClass, TexSource, latex_paper, re};
 
 static STANDALONE: LazyLock<Regex> =
     LazyLock::new(|| re(r"^\s*\\documentclass\s*(?:\[[^\]]*\])?\s*\{standalone\}"));
@@ -93,15 +93,6 @@ pub(super) fn tex_sources(
     out
 }
 
-/// LaTeX's name for a Typst paper.
-pub(super) fn latex_paper(paper: &str) -> &'static str {
-    match paper {
-        "us-letter" => "letterpaper",
-        "a5" => "a5paper",
-        _ => "a4paper",
-    }
-}
-
 /// The LaTeX class and options the record has, with the size and paper the Typst sets now; None
 /// when the Typst no longer agrees on chapters (an article made a report, or the other way), so
 /// the Typst decides.
@@ -115,7 +106,7 @@ pub(super) fn source_class(source: Option<&Value>, facts: &Facts) -> Option<Sour
         return None;
     }
     let size = format!("{}pt", number(round(facts.size)));
-    let paper = latex_paper(&facts.paper);
+    let paper = latex_paper(&facts.paper).unwrap_or_else(|| "a4paper".to_owned());
     let mut options: Vec<String> = source
         .get("options")
         .and_then(Value::as_array)
@@ -127,7 +118,7 @@ pub(super) fn source_class(source: Option<&Value>, facts: &Facts) -> Option<Sour
                     if POINTS.is_match(o) {
                         size.clone()
                     } else if PAPER.is_match(o) {
-                        paper.to_owned()
+                        paper.clone()
                     } else {
                         o.to_owned()
                     }
@@ -137,6 +128,14 @@ pub(super) fn source_class(source: Option<&Value>, facts: &Facts) -> Option<Sour
         .unwrap_or_default();
     if size != "10pt" && !options.contains(&size) {
         options.insert(0, size);
+    }
+    for (option, on) in [
+        ("landscape", facts.landscape),
+        ("twocolumn", facts.two_columns),
+    ] {
+        if on && !options.iter().any(|o| o == option) {
+            options.push(option.to_owned());
+        }
     }
     Some(SourceClass {
         name: class.to_owned(),

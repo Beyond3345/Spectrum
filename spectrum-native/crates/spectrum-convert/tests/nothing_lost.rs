@@ -597,3 +597,43 @@ async fn a_cell_stands_where_the_table_says() {
         assert!(made.text.contains(row), "{row}\n{}", made.text);
     }
 }
+
+// B-163
+#[tokio::test(flavor = "multi_thread")]
+async fn the_pages_rules_are_written_or_noted() {
+    let made = converted!(to_latex(
+        "#set page(paper: \"a5\", margin: (left: 3cm, right: 2cm, top: 1cm), columns: 2, flipped: true, header: [Draft & notes #h(1fr)Ann], footer: align(center)[Page #context counter(page).display()])\n#set text(font: \"Georgia\", fill: red)\n#show \"foo\": [bar]\n#show heading: set text(fill: blue)\n#set heading(numbering: \"1.1\")\n= One\nWords here.\n#set text(fill: green)\nMore words.\n"
+    ));
+    assert!(made.result.checks.ok, "{}\n{}", made.notes, made.text);
+    for kept in [
+        "a5paper,landscape,twocolumn]",
+        "margin=25mm,left=3cm,right=2cm,top=1cm]",
+        r"\fancyhead[L]{Draft \& notes \hfill{}Ann}",
+        r"\fancyfoot[C]{Page \thepage}",
+    ] {
+        assert!(made.text.contains(kept), "{kept}\n{}", made.text);
+    }
+    for (line, rule) in [
+        (2, "#set text(font: \"Georgia\", fill: red)"),
+        (3, "#show \"foo\": [bar]"),
+        (4, "#show heading: set text(fill: blue)"),
+        (8, "#set text(fill: green)"),
+    ] {
+        let note = made.result.notes.iter().find(|n| n.text.contains(rule));
+        assert_eq!(note.expect(rule).line, Some(line), "{rule}");
+    }
+    assert!(!made.notes.contains("#set heading"), "{}", made.notes);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn margins_by_the_spine_compile() {
+    let made = converted!(to_latex(
+        "#set page(margin: (inside: 3cm, rest: 2cm))\n= One\nWords here.\n"
+    ));
+    assert!(made.result.checks.ok, "{}\n{}", made.notes, made.text);
+    assert!(
+        made.text.contains("[margin=2cm,twoside,inner=3cm]"),
+        "{}",
+        made.text
+    );
+}

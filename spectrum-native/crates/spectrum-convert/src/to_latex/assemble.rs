@@ -82,6 +82,7 @@ fn take_pieces(latex: &str) -> (Vec<Option<String>>, String) {
     (pieces, text)
 }
 
+static ENDS_WORD: LazyLock<Regex> = LazyLock::new(|| re(r"\\[A-Za-z]+$"));
 static TEXT_SPACES: LazyLock<Regex> =
     LazyLock::new(|| re(r"\\text\{\s+([^{}]*?)\s*\}|\\text\{([^{}]*?)\s+\}"));
 static LEFT_DOT: LazyLock<Regex> = LazyLock::new(|| re(r"\\left\.\s*\\left"));
@@ -211,9 +212,16 @@ impl Assembler<'_> {
             out = INLINE_TOKEN
                 .replace_all(&out, |m: &Captures<'_>| {
                     let n = m.get(1).or(m.get(2)).or(m.get(3));
-                    n.and_then(|n| n.as_str().parse::<usize>().ok())
+                    let mut latex = n
+                        .and_then(|n| n.as_str().parse::<usize>().ok())
                         .and_then(|n| self.st.inlines.get(n).cloned())
-                        .unwrap_or_else(|| "undefined".to_owned())
+                        .unwrap_or_else(|| "undefined".to_owned());
+                    // a letter after a command would be read as more of its name
+                    let next = m.get(0).and_then(|whole| out[whole.end()..].chars().next());
+                    if next.is_some_and(|c| c.is_ascii_alphabetic()) && ENDS_WORD.is_match(&latex) {
+                        latex.push_str("{}");
+                    }
+                    latex
                 })
                 .into_owned();
         }
@@ -230,6 +238,15 @@ pub(crate) fn assemble_latex(latex: &str, st: &State, ctx: &mut Ctx) -> String {
     if let Some(title) = st.title_piece {
         let title = a.piece_text(Some(title));
         a.ctx.title_latex = Some(title);
+    }
+    let edge = |edge: Option<(char, usize)>, a: &mut Assembler<'_>| {
+        let (side, piece) = edge?;
+        let text = a.piece_text(Some(piece));
+        Some((side, a.inlines(&text).replace('\n', " ")))
+    };
+    if st.header_piece.is_some() || st.footer_piece.is_some() {
+        a.ctx.header_latex = edge(st.header_piece, &mut a);
+        a.ctx.footer_latex = edge(st.footer_piece, &mut a);
     }
     let out = a.resolve(&text);
     let out = a.inlines(&out);

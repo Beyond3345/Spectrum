@@ -250,6 +250,8 @@ pub(crate) struct State {
     pub paragraphs: Vec<Paragraph>,
     pub body_node: Option<(usize, usize, SyntaxKind)>,
     pub title_piece: Option<usize>,
+    pub header_piece: Option<(char, usize)>,
+    pub footer_piece: Option<(char, usize)>,
 }
 
 impl State {
@@ -267,6 +269,8 @@ impl State {
             paragraphs: Vec::new(),
             body_node: None,
             title_piece: None,
+            header_piece: None,
+            footer_piece: None,
         }
     }
 
@@ -401,6 +405,11 @@ pub(crate) struct Ctx {
     /// The LaTeX holds text only a CJK font can write.
     pub cjk: Option<Cjk>,
     pub regions: Vec<RegionDraft>,
+    /// Reading a file the document imports, of which only the definitions count.
+    pub importing: bool,
+    /// The head and the foot of every page, at its left, centre or right: `L`, `C`, `R`.
+    pub header_latex: Option<(char, String)>,
+    pub footer_latex: Option<(char, String)>,
 }
 
 impl Ctx {

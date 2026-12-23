@@ -10,7 +10,9 @@ use super::emit::{
     alone, appendix_numbering, comment, comment_text, emit, emit_text, is_quiet, label_after,
     own_line,
 };
-use super::facts::{Definition, is_statement, package_of, read_statement, set_rule, sink_name};
+use super::facts::{
+    Definition, is_statement, note_rule, package_of, read_statement, set_rule, sink_name,
+};
 use super::figures::figure_record;
 use super::inline::inline_call;
 use super::jsre::re;
@@ -172,9 +174,24 @@ fn value_markup(def: &Definition, st: &mut State, ctx: &mut Ctx) -> String {
     out
 }
 
+fn is_appendix(rule: &Node) -> bool {
+    set_rule(rule).is_some_and(|r| {
+        r.name.as_deref() == Some("heading") && appendix_numbering(r.named("numbering"))
+    })
+}
+
 /// A statement in markup: the preamble's are read as facts; in the body a page numbering or the
 /// appendix's is a block.
 fn statement(node: &Node, st: &mut State, ctx: &mut Ctx) -> String {
+    // a rule of a file the document imports is not the document's
+    if ctx.importing && matches!(node.kind, SyntaxKind::SetRule | SyntaxKind::ShowRule) {
+        return String::new();
+    }
+    if st.body && !(node.is(SyntaxKind::SetRule) && is_appendix(node)) {
+        if matches!(node.kind, SyntaxKind::SetRule | SyntaxKind::ShowRule) {
+            note_rule(node, true, st, ctx);
+        }
+    }
     if st.body && node.is(SyntaxKind::SetRule) {
         let Some(rule) = set_rule(node) else {
             return String::new();

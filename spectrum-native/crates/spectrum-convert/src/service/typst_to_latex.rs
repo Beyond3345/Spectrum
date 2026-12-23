@@ -222,7 +222,9 @@ pub(super) fn read_project(
     for name in &uses[0].imports {
         let rel = typst_path(name, doc);
         if files.contains(&rel) {
+            ctx.importing = true;
             prepare_typst(&read(&rel)?, &mut ctx, &rel);
+            ctx.importing = false;
         }
     }
     let mut prepared: Vec<Converted> = Vec::new();

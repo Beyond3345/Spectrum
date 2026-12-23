@@ -9,7 +9,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use super::embedded::embedded;
-use super::facts::{is_statement, set_rule};
+use super::facts::{PAGE_NUMBER, edge_markup, is_statement, set_rule};
 use super::figures::{listing, raw_parts};
 use super::inline::maths;
 use super::jsre::re;
@@ -18,7 +18,7 @@ use super::units::units;
 use crate::js::trim;
 use crate::latex_read::escape_tex_text;
 use crate::typst_read::{
-    Node, SyntaxKind, find_all, label_name, markup_of, markup_text, parse_typst,
+    Node, SyntaxKind, call_of, find_all, label_name, markup_of, markup_text, parse_typst,
 };
 
 /// One Typst file made ready for pandoc.
@@ -93,6 +93,10 @@ pub(crate) fn prepare_typst(source: &str, ctx: &mut Ctx, file: &str) -> Prepared
     {
         st.title_piece = Some(piece(&mut st, ctx, PieceOf::Text(&title)));
     }
+    if st.file == ctx.main {
+        st.header_piece = page_edge(ctx.facts.header.clone().as_ref(), &mut st, ctx);
+        st.footer_piece = page_edge(ctx.facts.footer.clone().as_ref(), &mut st, ctx);
+    }
     let mut input = body;
     input.push('\n');
     for (n, markup) in st.pieces.iter().enumerate() {
@@ -102,6 +106,30 @@ pub(crate) fn prepare_typst(source: &str, ctx: &mut Ctx, file: &str) -> Prepared
         );
     }
     Prepared { input, state: st }
+}
+
+/// A page's header or footer as a piece, its page number LaTeX's, and where it stands.
+fn page_edge(edge: Option<&Node>, st: &mut State, ctx: &mut Ctx) -> Option<(char, usize)> {
+    let text = edge_markup(edge?)?;
+    let root = parse_typst(trim(&text));
+    let aligned = match &root.children[..] {
+        [hash, call] if hash.is(SyntaxKind::Hash) => call_of(Some(call))
+            .filter(|c| c.name.as_deref() == Some("align"))
+            .and_then(|c| {
+                let inside = c.bodies.first().copied().or(c.positional(1))?;
+                let side = match c.positional(0)?.text() {
+                    side if side.contains("right") || side.contains("end") => 'R',
+                    side if side.contains("center") => 'C',
+                    _ => 'L',
+                };
+                Some((side, edge_markup(inside)?))
+            }),
+        _ => None,
+    };
+    let (side, text) = aligned.unwrap_or(('L', text));
+    let number = st.inline("\\thepage");
+    let text = PAGE_NUMBER.replace_all(trim(&text), number.as_str());
+    Some((side, piece(st, ctx, PieceOf::Text(&text))))
 }
 
 /// A piece of markup pandoc writes on its own, which its construct puts in its place: its number.
@@ -495,6 +523,7 @@ fn references(run: &[&Node], and: bool, st: &mut State, ctx: &mut Ctx) -> String
         return citation("\\parencite", &[(cited[0].supplement, &keys)], st, ctx);
     }
     // a run of both goes one at a time
+    let first = st.inlines.len();
     let each: Vec<String> = parts
         .iter()
         .zip(&known)
@@ -509,7 +538,13 @@ fn references(run: &[&Node], and: bool, st: &mut State, ctx: &mut Ctx) -> String
             citation("\\parencite", &[(p.supplement, p.name)], st, ctx)
         })
         .collect();
-    each.join(if and { " and " } else { " " })
+    let between = if and { " and " } else { " " };
+    // one token, but where a page is pandoc's to write
+    if st.inlines.len() == first + parts.len() {
+        let run = st.inlines.split_off(first).join(between);
+        return st.inline(run);
+    }
+    each.join(between)
 }
 
 /// A citation as pandoc's input: the command and its keys as tokens, each source's page between
@@ -525,7 +560,10 @@ pub(crate) fn citation(
     for (page, key) in sources {
         let page = page.and_then(|p| markup_text(Some(p))).unwrap_or_default();
         let page = trim(&page);
-        if !page.is_empty() {
+        let plain = |c: char| c.is_alphanumeric() || " .,:;()~-–".contains(c);
+        if !page.is_empty() && page.chars().all(plain) {
+            let _ = write!(latex, "[{page}]");
+        } else if !page.is_empty() {
             // a bracket of its own would end the option
             let (open, close) = if page.contains(['[', ']']) {
                 ("[{", "}]")
