@@ -508,6 +508,10 @@ impl Render for AssistantPanel {
         // and Memory chips with the thread, so the message box and Send stay in view
         let short = self.short;
         let this = cx.entity().downgrade();
+        let latest = self
+            .is_running()
+            .then(|| crate::foot::latest(&self.scroll, tr(cx, T::Latest), &theme))
+            .flatten();
         panel(&theme)
             .id("assistant")
             .debug_selector(|| "assistant-panel".into())
@@ -532,23 +536,32 @@ impl Render for AssistantPanel {
             .when(!short, |d| d.child(Self::actions(&theme, cx)))
             .child(
                 div()
-                    .id("assistant-thread")
-                    .debug_selector(|| "assistant-thread".into())
+                    .relative()
                     .flex_1()
                     .min_h_0()
-                    .overflow_y_scroll()
-                    .track_scroll(&self.scroll)
-                    .px(px(12.))
-                    .pb(px(10.))
                     .flex()
                     .flex_col()
-                    .gap(px(12.))
-                    .when(short, |d| d.child(Self::actions(&theme, cx)))
-                    .children(empty)
-                    .children(entries)
-                    .children(self.continue_card(&theme, cx))
-                    .when(self.fix_offer, |d| d.child(Self::fix_card(&theme, cx)))
-                    .when(short, |d| d.child(self.told_chips(&theme, cx))),
+                    .child(
+                        div()
+                            .id("assistant-thread")
+                            .debug_selector(|| "assistant-thread".into())
+                            .flex_1()
+                            .min_h_0()
+                            .overflow_y_scroll()
+                            .track_scroll(&self.scroll)
+                            .px(px(12.))
+                            .pb(px(10.))
+                            .flex()
+                            .flex_col()
+                            .gap(px(12.))
+                            .when(short, |d| d.child(Self::actions(&theme, cx)))
+                            .children(empty)
+                            .children(entries)
+                            .children(self.continue_card(&theme, cx))
+                            .when(self.fix_offer, |d| d.child(Self::fix_card(&theme, cx)))
+                            .when(short, |d| d.child(self.told_chips(&theme, cx))),
+                    )
+                    .children(latest),
             )
             .children(self.review_bar(&theme, window, cx))
             .child(self.composer(short, &theme, cx))

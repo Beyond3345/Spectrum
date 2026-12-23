@@ -10,6 +10,7 @@ pub mod default_apps;
 pub mod editor_settings;
 pub mod file_ops;
 pub mod first_run;
+mod foot;
 pub mod github;
 pub mod grammar;
 pub mod home;

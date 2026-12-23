@@ -813,6 +813,7 @@ crate::area! {
         ReferencesHelper,
         /// Closes the panel.
         Close,
+        Latest,
         /// The Assistant's quick action menu.
         Translate,
         /// The Translate menu's heading.

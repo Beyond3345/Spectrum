@@ -491,6 +491,7 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::EffortMed => "Med",
         Key::ReferencesHelper => "References Helper",
         Key::Close => "Close",
+        Key::Latest => "Latest",
         Key::Translate => "Translate",
         Key::Scope => "Scope",
         Key::ScopeSelection => "Selection or current file",

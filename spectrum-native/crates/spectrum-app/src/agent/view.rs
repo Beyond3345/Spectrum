@@ -752,19 +752,33 @@ impl Render for AgentPanel {
             let start = (self.thread.messages.is_empty() && self.running.is_none())
                 .then(|| self.start_screen(&theme, cx));
             let items = self.transcript(&theme, cx);
+            let latest = self
+                .running
+                .as_ref()
+                .and_then(|_| crate::foot::latest(&self.scroll, tr(cx, T::Latest), &theme));
             div()
-                .id("agent-thread")
+                .relative()
                 .flex_1()
                 .min_h_0()
-                .overflow_y_scroll()
-                .track_scroll(&self.scroll)
-                .px(px(12.))
-                .py(px(10.))
                 .flex()
                 .flex_col()
-                .gap(px(10.))
-                .children(start)
-                .children(items)
+                .child(
+                    div()
+                        .id("agent-thread")
+                        .debug_selector(|| "agent-thread".into())
+                        .flex_1()
+                        .min_h_0()
+                        .overflow_y_scroll()
+                        .track_scroll(&self.scroll)
+                        .px(px(12.))
+                        .py(px(10.))
+                        .flex()
+                        .flex_col()
+                        .gap(px(10.))
+                        .children(start)
+                        .children(items),
+                )
+                .children(latest)
                 .into_any_element()
         };
         let usage = (!local)

@@ -454,3 +454,79 @@ fn the_assistants_send_button_shows_in_the_smallest_window(cx: &mut TestAppConte
     let thread = t.cx.debug_bounds("assistant-thread").unwrap();
     assert!(thread.size.height >= px(60.), "the thread has {thread:?}");
 }
+
+/// More words than the Assistant's thread is tall.
+fn long(from: u32) -> String {
+    (from..from + 60).fold(String::new(), |all, n| {
+        all + "Paragraph " + &n.to_string() + ".\n\n"
+    })
+}
+
+impl Loop<'_> {
+    fn stream(&mut self, calls: &Calls, text: &str) {
+        let tx = calls.borrow().last().unwrap().clone();
+        tx.unbounded_send(StreamEvent::TextDelta(text.into()))
+            .unwrap();
+        // the words, then what they do to the layout
+        for _ in 0..3 {
+            self.cx.run_until_parked();
+            self.cx.update(|window, cx| window.draw(cx).clear(cx));
+        }
+    }
+
+    /// Whether a file under the project's `.spectrum` holds `text`.
+    fn kept(&self, text: &str) -> bool {
+        fn holds(dir: &Path, text: &str) -> bool {
+            std::fs::read_dir(dir)
+                .into_iter()
+                .flatten()
+                .flatten()
+                .any(|e| {
+                    let path = e.path();
+                    if path.is_dir() {
+                        holds(&path, text)
+                    } else {
+                        std::fs::read_to_string(&path).is_ok_and(|t| t.contains(text))
+                    }
+                })
+        }
+        holds(&self.root.join(".spectrum"), text)
+    }
+
+    fn wait_kept(&mut self, text: &str) -> bool {
+        for _ in 0..100 {
+            self.cx.run_until_parked();
+            if self.kept(text) {
+                return true;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        false
+    }
+}
+
+/// panels-20
+#[gpui_kit::test]
+fn an_answer_read_from_its_start_isnt_pulled_to_its_end(cx: &mut TestAppContext) {
+    let mut t = open(&[("main.tex", TEXT)], cx);
+    let calls = t.assistant();
+    t.ask();
+    t.stream(&calls, &long(0));
+    assert!(t.cx.debug_bounds("thread-latest").is_none(), "it follows");
+    let thread = t.cx.debug_bounds("assistant-thread").unwrap();
+    t.cx.simulate_event(gpui_kit::ScrollEvent {
+        position: thread.center(),
+        delta: gpui_kit::ScrollDelta::Pixels(gpui_kit::point(px(0.), px(400.))),
+        ..gpui_kit::ScrollEvent::default()
+    });
+    t.stream(&calls, &long(60));
+    let latest = t.cx.debug_bounds("thread-latest");
+    assert!(latest.is_some(), "the answer pulled the reader to its end");
+    t.cx.simulate_click(latest.unwrap().center(), gpui_kit::Modifiers::default());
+    t.stream(&calls, "More.\n");
+    assert!(
+        t.cx.debug_bounds("thread-latest").is_none(),
+        "followed again"
+    );
+}
+

@@ -424,7 +424,7 @@ impl AssistantPanel {
             StreamEvent::TextDelta(text) => {
                 e.text.push_str(&text);
                 self.reparse(entry, cx);
-                self.scroll.scroll_to_bottom();
+                crate::foot::follow(&self.scroll);
             }
             StreamEvent::Stop { reason, message } => {
                 // a provider that sent its answer whole
@@ -479,7 +479,7 @@ impl AssistantPanel {
         let Some(e) = self.entries.get_mut(entry) else {
             return;
         };
-        self.scroll.scroll_to_bottom();
+        crate::foot::follow(&self.scroll);
         let answer = assistant::parse_answer(&e.text);
         if answer.blocks.is_empty() {
             if running.ask.wants_edits() {
@@ -535,7 +535,7 @@ impl AssistantPanel {
         };
         e.note = Some(note);
         e.review = placed > 0;
-        self.scroll.scroll_to_bottom();
+        crate::foot::follow(&self.scroll);
         cx.notify();
     }
 
@@ -565,7 +565,7 @@ impl AssistantPanel {
     /// fix): a card with Fix with AI, never sent by itself.
     pub fn offer_fix(&mut self, cx: &mut Context<Self>) {
         self.fix_offer = true;
-        self.scroll.scroll_to_bottom();
+        crate::foot::follow(&self.scroll);
         cx.notify();
     }
 
@@ -602,7 +602,7 @@ impl AssistantPanel {
             let _ = this.update(cx, |this, cx| {
                 this.maths.insert(key, state);
                 // a drawn formula is taller than its source
-                this.scroll.scroll_to_bottom();
+                crate::foot::follow(&this.scroll);
                 cx.notify();
             });
         })

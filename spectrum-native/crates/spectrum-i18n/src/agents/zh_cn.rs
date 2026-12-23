@@ -476,6 +476,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::EffortMed => "中",
         Key::ReferencesHelper => "参考文献助手",
         Key::Close => "关闭",
+        Key::Latest => "最新内容",
         Key::Translate => "翻译",
         Key::Scope => "范围",
         Key::ScopeSelection => "选区或当前文件",
