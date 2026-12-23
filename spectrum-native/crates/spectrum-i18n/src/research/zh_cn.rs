@@ -1047,9 +1047,9 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::GrammarOxfordOff => "不检查",
         Key::GrammarParagraphsOne => "1 个段落",
         Key::GrammarParagraphsMany => "{count} 个段落",
-        Key::GrammarNoChecker => "未检查：{language}的 {paragraphs}，这个语言没有语法检查工具。",
+        Key::GrammarNoChecker => "未检查：{language} 的 {paragraphs}，这个语言没有语法检查工具。",
         Key::GrammarNeedsLanguageTool => {
-            "{language}需要 LanguageTool。请在“设置 › 拼写与语法”中打开。"
+            "{language} 需要 LanguageTool。请在“设置 › 拼写与语法”中打开。"
         }
         Key::GrammarNotDownloaded => "尚未下载 LanguageTool。",
         Key::GrammarStoppedEarly => "LanguageTool 在完成前就停止了。",
