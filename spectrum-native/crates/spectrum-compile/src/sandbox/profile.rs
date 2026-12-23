@@ -26,7 +26,7 @@ const TEX_PROGRAMS: [&str; 12] = [
 /// repstopdf turns an .eps figure into a PDF with.
 const INTERPRETERS: [&str; 3] = ["perl", "python3", "gs"];
 /// Where a user's own TeX files and fonts are in the home folder, which an agent's draft still reads.
-pub(super) const HOME_TEX: [&str; 9] = [
+const HOME_TEX: [&str; 9] = [
     "Library/Fonts",
     "Library/texmf",
     "Library/texlive",
@@ -254,6 +254,16 @@ fn too_wide(path: &Path) -> bool {
 pub(super) struct Installation {
     pub(super) filters: Vec<String>,
     pub(super) texmf_var: Option<PathBuf>,
+}
+
+/// What an agent's draft reads besides the project: the user's TeX files and fonts, and its `sources`.
+pub(super) fn draft_reads(home: &Path, tex: &Installation, sources: &[PathBuf]) -> Vec<PathBuf> {
+    HOME_TEX
+        .iter()
+        .map(|dir| home.join(dir))
+        .chain(tex.texmf_var.clone())
+        .chain(sources.iter().map(|dir| real(dir)))
+        .collect()
 }
 
 /// Each TeX program and interpreter as the PATH finds it now.

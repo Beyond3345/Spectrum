@@ -220,14 +220,9 @@ impl CompileSandbox {
             Some(open) => (open.0)().await,
             None => None,
         };
-        let only = request.project_only.map(|sources| {
-            profile::HOME_TEX
-                .iter()
-                .map(|dir| home.join(dir))
-                .chain(installation.texmf_var.clone())
-                .chain(sources.iter().map(|dir| real(dir)))
-                .collect::<Vec<PathBuf>>()
-        });
+        let only = request
+            .project_only
+            .map(|sources| profile::draft_reads(&home, &installation, &sources));
         let text = profile::profile_of(&profile::ProfileParts {
             home: &home,
             data: &data,

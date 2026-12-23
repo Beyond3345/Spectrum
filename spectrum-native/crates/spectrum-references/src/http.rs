@@ -267,9 +267,13 @@ impl Http {
                     }
                     *last = Some(Instant::now());
                 }
-                self.hops(url, accept, TIMEOUT, MAX_LOOKUP, 10, false).await?.0
+                self.hops(url, accept, TIMEOUT, MAX_LOOKUP, 10, false)
+                    .await?
+                    .0
             } else {
-                self.hops(url, accept, TIMEOUT, MAX_LOOKUP, 10, false).await?.0
+                self.hops(url, accept, TIMEOUT, MAX_LOOKUP, 10, false)
+                    .await?
+                    .0
             };
             if (res.status != 429 && res.status != 503) || attempt >= 2 {
                 return Ok(res);

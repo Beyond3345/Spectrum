@@ -249,8 +249,8 @@ impl McpServers {
         let (mut servers, at) = self.find(name)?;
         let was = (servers[at].any_host, servers[at].ports.clone());
         if let Some(ports) = ports {
-            servers[at].ports =
-                config::checked_ports(ports, &spectrum_core::net::own_ports()).map_err(McpError::Invalid)?;
+            servers[at].ports = config::checked_ports(ports, &spectrum_core::net::own_ports())
+                .map_err(McpError::Invalid)?;
         }
         if let Some(hosts) = hosts {
             servers[at].hosts = config::host_list(hosts).map_err(McpError::Invalid)?;

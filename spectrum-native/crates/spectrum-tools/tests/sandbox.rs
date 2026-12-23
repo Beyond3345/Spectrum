@@ -434,7 +434,10 @@ async fn with_local_ports_on_a_program_never_reaches_another_gate_of_spectrums()
         ..sh(&p, &script)
     })
     .await;
-    assert!(out.contains("local=ok") && out.contains("gate=403"), "{out}");
+    assert!(
+        out.contains("local=ok") && out.contains("gate=403"),
+        "{out}"
+    );
     assert!(!out.contains("LEAK"), "{out}");
 }
 

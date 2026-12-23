@@ -358,12 +358,20 @@ async fn an_agents_draft_reads_the_project_and_nothing_else_of_the_users() {
         request.cache_dir = None;
         let (own, _) = setup.run(&request).await;
         let read = std::fs::read_to_string(&got).unwrap_or_default();
-        assert!(read.contains("GOT PRIVATE-NOTE"), "{engine:?}: {read} {}", own.log);
+        assert!(
+            read.contains("GOT PRIVATE-NOTE"),
+            "{engine:?}: {read} {}",
+            own.log
+        );
         request.trust = spectrum_compile::Trust::Untrusted;
         let (draft, _) = setup.run(&request).await;
         let read = std::fs::read_to_string(&got).unwrap_or_default();
         assert!(draft.pdf.is_some(), "{engine:?}: {}", draft.log);
-        assert!(read.contains("GOT OWN-NOTE"), "{engine:?}: {read} {}", draft.log);
+        assert!(
+            read.contains("GOT OWN-NOTE"),
+            "{engine:?}: {read} {}",
+            draft.log
+        );
         assert!(!read.contains("PRIVATE-NOTE"), "{engine:?}: {read}");
     }
     // the TeX a Markdown draft is turned into is written beside the build folder, and is read
