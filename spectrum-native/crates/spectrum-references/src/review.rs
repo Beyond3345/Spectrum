@@ -28,7 +28,7 @@ pub use verify::{BibChoice, check_counts, check_head, check_report, date_words, 
 
 use crate::dedupe::{BibFile, BibRecord, bib_records};
 use crate::error::RefError;
-use crate::project::{normalise, project_files, safe_join};
+use crate::project::{normalise, project_files, read_bib, safe_join};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -222,7 +222,13 @@ impl ReviewInput {
                     .then(|| safe_join(root, p))
                     .flatten()
                     .filter(|f| std::fs::metadata(f).is_ok_and(|m| m.len() <= MAX_READ))
-                    .and_then(|f| std::fs::read_to_string(f).ok());
+                    .and_then(|f| {
+                        if ends_any(p, &[".bib"]) {
+                            read_bib(&f)
+                        } else {
+                            std::fs::read_to_string(f).ok()
+                        }
+                    });
                 (p.clone(), text)
             })
             .collect();

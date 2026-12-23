@@ -7,7 +7,7 @@ use super::ai::document_files;
 use super::check::{CheckRow, CheckStatus};
 use crate::bibtex::{BibEntry, line_of, parse_bib_entries};
 use crate::dedupe::front_matter_bibliography;
-use crate::project::{folder_of, normalise, project_files, safe_join};
+use crate::project::{folder_of, normalise, project_files, read_bib, safe_join};
 use crate::style_switch::{DocLanguage, detect_setup};
 
 /// The entries to check, each with its file and line, and what was read, in words ("Read refs.bib.").
@@ -101,7 +101,7 @@ pub fn verify_entries(root: &Path, doc: &str) -> BibChoice {
     let mut entries = Vec::new();
     for file in &bibs {
         let text = safe_join(root, file)
-            .and_then(|p| std::fs::read_to_string(p).ok())
+            .and_then(|p| read_bib(&p))
             .unwrap_or_default();
         for e in parse_bib_entries(&text) {
             let line = line_of(&text, e.at);

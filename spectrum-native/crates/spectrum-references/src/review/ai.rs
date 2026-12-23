@@ -16,7 +16,7 @@ use spectrum_ai::{Message, Request};
 use super::Finding;
 use crate::ai::{DATA_RULE, extract_json, untrusted};
 use crate::bibtex::parse_bib_entries;
-use crate::project::{folder_of, inline_inputs, normalise, project_files, safe_join};
+use crate::project::{folder_of, inline_inputs, normalise, project_files, read_bib, safe_join};
 use crate::text::re;
 
 /// Characters of numbered source one call sends; a longer document goes in parts of this size. 2.8 measured
@@ -617,7 +617,7 @@ impl AiPlan {
             .filter(|p| ends_any(p, &[".bib"]))
         {
             let text = safe_join(root, bib)
-                .and_then(|p| std::fs::read_to_string(p).ok())
+                .and_then(|p| read_bib(&p))
                 .unwrap_or_default();
             for e in parse_bib_entries(&text) {
                 if !keys.contains(&e.key) {

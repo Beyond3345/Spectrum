@@ -157,13 +157,23 @@ pub(crate) fn inline_inputs(
     (text, seen)
 }
 
+/// A `.bib`'s text. An older one that isn't UTF-8 is read as Latin-1, so its keys, DOIs and years are seen all
+/// the same (by the duplicate and key checks, Review and Verify citations). `None` when it can't be read.
+pub(crate) fn read_bib(path: &Path) -> Option<String> {
+    let bytes = fs::read(path).ok()?;
+    Some(
+        String::from_utf8(bytes)
+            .unwrap_or_else(|e| e.as_bytes().iter().copied().map(char::from).collect()),
+    )
+}
+
 /// Every `.bib` in the project with its text; an unreadable one is left out.
 pub(crate) fn read_bibs(root: &Path, files: &[String]) -> Vec<BibFile> {
     files
         .iter()
         .filter(|f| f.to_lowercase().ends_with(".bib"))
         .filter_map(|f| {
-            let text = fs::read_to_string(safe_join(root, f)?).ok()?;
+            let text = read_bib(&safe_join(root, f)?)?;
             Some(BibFile {
                 file: f.clone(),
                 text,
@@ -173,8 +183,14 @@ pub(crate) fn read_bibs(root: &Path, files: &[String]) -> Vec<BibFile> {
 }
 
 /// One entry appended, every existing byte untouched; one blank line between entries, the file's line ending.
+/// A file that isn't UTF-8 is refused: the entry is UTF-8, and one file in two encodings reads right nowhere.
 pub(crate) fn append_entry(file: &Path, entry: &str) -> Result<(), RefError> {
-    let existing = fs::read_to_string(file).unwrap_or_default();
+    let existing = String::from_utf8(fs::read(file).unwrap_or_default()).map_err(|_| {
+        RefError::Invalid(format!(
+            "{} isn’t saved as UTF-8 (older files are often Latin-1), so nothing was added to it. Convert it to UTF-8 first.",
+            file.file_name().unwrap_or_default().to_string_lossy()
+        ))
+    })?;
     let eol = if existing.contains("\r\n") {
         "\r\n"
     } else {
@@ -232,5 +248,37 @@ mod tests {
         );
         assert!(safe_join(root, "../x.bib").is_none());
         assert_eq!(normalise("a/./b/../c"), "a/c");
+    }
+
+    #[test]
+    fn an_older_bib_that_is_not_utf8_is_read_all_the_same_and_never_added_to() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        // Latin-1: ü F6→ö DF→ß
+        let latin1: &[u8] = b"@article{Muller1999,\n  author = {M\xFCller, J\xF6rg},\n  title = {Gr\xF6\xDFe},\n  year = {1999}\n}";
+        fs::write(root.join("old.bib"), latin1).unwrap();
+        fs::write(root.join("main.tex"), "\\bibliography{old}\n").unwrap();
+        let bibs = read_bibs(root, &["old.bib".into()]);
+        assert_eq!(
+            bibs.len(),
+            1,
+            "duplicates and key clashes are looked for in it"
+        );
+        assert!(
+            bibs[0].text.contains("author = {Müller, Jörg}"),
+            "{}",
+            bibs[0].text
+        );
+        let verify = crate::review::verify_entries(root, "main.tex");
+        assert_eq!(verify.entries.len(), 1, "{}", verify.read);
+        let refused = append_entry(&root.join("old.bib"), "@misc{b,\n  title = {B},\n}")
+            .unwrap_err()
+            .to_string();
+        assert!(refused.contains("UTF-8"), "{refused}");
+        assert_eq!(
+            fs::read(root.join("old.bib")).unwrap(),
+            latin1,
+            "not a byte added"
+        );
     }
 }
