@@ -474,6 +474,7 @@ impl ComposerView {
             colours,
             overlay,
         };
+        let focus = theme.accent;
         let weak = cx.entity().downgrade();
         let surface = canvas(
             move |bounds, _, cx| {
@@ -508,6 +509,9 @@ impl ComposerView {
             .flex_1()
             .min_h(px(120.))
             .overflow_hidden()
+            .border_1()
+            .border_color(gpui_kit::transparent_black())
+            .focus_visible(move |s| s.border_color(focus))
             .on_action(cx.listener(Self::on_undo))
             .on_action(cx.listener(Self::on_redo))
             .on_action(cx.listener(Self::on_copy))
@@ -517,6 +521,8 @@ impl ComposerView {
             .on_action(cx.listener(Self::on_delete))
             .on_action(cx.listener(Self::on_select_all))
             .on_action(cx.listener(Self::on_cancel))
+            .on_action(cx.listener(Self::on_next_item))
+            .on_action(cx.listener(Self::on_previous_item))
             .on_key_down(cx.listener(Self::canvas_key))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::canvas_down))
             .on_mouse_down(MouseButton::Middle, cx.listener(Self::canvas_down))
@@ -525,11 +531,6 @@ impl ComposerView {
             .on_mouse_up(MouseButton::Middle, cx.listener(Self::canvas_up))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::canvas_up))
             .on_scroll(cx.listener(|this, event, _, cx| this.canvas_scroll(event, cx)))
-            .on_hover(cx.listener(|this, over: &bool, _, _| {
-                if let Some(editor) = this.editor_mut() {
-                    editor.hover = *over;
-                }
-            }))
             .child(surface)
             .child(self.canvas_controls(editor, theme, cx))
     }

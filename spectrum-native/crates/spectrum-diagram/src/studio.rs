@@ -282,7 +282,7 @@ pub struct PaletteGroup {
 pub struct Command {
     pub id: String,
     pub label: String,
-    /// A plain key that runs it while the pointer is over the drawing (`r`); upper case is with
+    /// A plain key that runs it while the drawing has the keyboard (`r`); upper case is with
     /// Shift (`R`).
     pub key: Option<&'static str>,
 }

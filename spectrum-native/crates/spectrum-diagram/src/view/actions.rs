@@ -4,7 +4,7 @@
 
 use super::{
     Cancel, ComposerEvent, ComposerView, Copy, Cut, DeleteSelection, Disk, Duplicate, Editor,
-    Paste, Redo, Screen, SelectAll, Undo,
+    NextItem, Paste, PreviousItem, Redo, Screen, SelectAll, Undo,
 };
 use crate::files::{self};
 use crate::format::DiagramLanguage;
@@ -159,8 +159,7 @@ impl ComposerView {
             drag: None,
             trace: Vec::new(),
             trace_to: crate::scene::Pt::default(),
-            hover: false,
-            canvas_focus: cx.focus_handle(),
+            canvas_focus: cx.focus_handle().tab_index(0).tab_stop(true),
             code,
             code_view,
             find,
@@ -192,6 +191,12 @@ impl ComposerView {
             session,
             rel,
         };
+        // the keys go to what the window shows, without a click first
+        if editor.session.drawable() {
+            editor.canvas_focus.focus(window, cx);
+        } else {
+            editor.code_view.focus_handle(cx).focus(window, cx);
+        }
         self.screen = Screen::Editor(Box::new(editor));
         self.ask_sheets(cx);
         // the first picture, of the file as it is
@@ -298,8 +303,10 @@ impl ComposerView {
         cx.notify();
     }
 
-    pub(crate) fn pick_tool(&mut self, tool: &str, cx: &mut Context<Self>) {
+    /// A tool or a part picked: the keys go to the drawing, where Return places it.
+    pub(crate) fn pick_tool(&mut self, tool: &str, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(editor) = self.editor_mut() {
+            editor.canvas_focus.focus(window, cx);
             tool.clone_into(&mut editor.tool);
             editor.drag = None;
             editor.trace.clear();
@@ -413,6 +420,47 @@ impl ComposerView {
             editor.selection = editor.scene.items.iter().map(|i| i.id.clone()).collect();
             editor.fields_for.clear();
         }
+        cx.notify();
+    }
+
+    pub(crate) fn on_next_item(&mut self, _: &NextItem, _: &mut Window, cx: &mut Context<Self>) {
+        self.select_beside(true, cx);
+    }
+
+    pub(crate) fn on_previous_item(
+        &mut self,
+        _: &PreviousItem,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.select_beside(false, cx);
+    }
+
+    /// The item after the selected one, or before it. Past the last the key goes on to the
+    /// window's next control, so the drawing doesn't hold the keyboard.
+    fn select_beside(&mut self, after: bool, cx: &mut Context<Self>) {
+        let Some(editor) = self.editor_mut() else {
+            return cx.propagate();
+        };
+        let items = &editor.scene.items;
+        let at = editor
+            .selection
+            .last()
+            .and_then(|id| items.iter().position(|i| i.id == *id));
+        let next = match (at, after) {
+            (Some(at), true) => at.checked_add(1),
+            (Some(at), false) => at.checked_sub(1),
+            (None, true) => Some(0),
+            (None, false) => items.len().checked_sub(1),
+        };
+        let Some(item) = next.and_then(|at| items.get(at)) else {
+            editor.selection.clear();
+            editor.fields_for.clear();
+            cx.notify();
+            return cx.propagate();
+        };
+        editor.selection = vec![item.id.clone()];
+        editor.fields_for.clear();
         cx.notify();
     }
 

@@ -20,7 +20,7 @@ use spectrum_theme::{SpectrumTheme, editor_font_family};
 use spectrum_ui::color_picker::{ColorPicker, ColorPickerEvent, ColorPickerState};
 use spectrum_ui::i18n::diagram::Key;
 use spectrum_ui::input::{Input, InputEvent, InputState, Sizable as _, Textarea, TextareaState};
-use spectrum_ui::{PillButton, SpectrumIcon, choice_menu, toggle};
+use spectrum_ui::{IconLabel as _, PillButton, SpectrumIcon, choice_menu, toggle};
 
 const PALETTE_WIDTH: f32 = 208.;
 const INSPECTOR_WIDTH: f32 = 196.;
@@ -437,6 +437,7 @@ impl ComposerView {
             .w(px(40.))
             .h(px(16.))
         });
+        let focus = theme.accent;
         div()
             .id(SharedString::from(format!("part-{}", part.tool)))
             .flex()
@@ -453,6 +454,9 @@ impl ComposerView {
             } else {
                 theme.bg_panel
             })
+            .tab_index(0)
+            .aria_button(part.label.clone())
+            .focus_visible(move |s| s.border_color(focus))
             .cursor_pointer()
             .hover(|s| s.border_color(hue))
             .text_size(px(10.5))
@@ -468,7 +472,7 @@ impl ComposerView {
                     .child(part.label.clone()),
             )
             .tooltip(spectrum_ui::tip(part.label.clone()))
-            .on_click(cx.listener(move |this, _, _, cx| this.pick_tool(&tool, cx)))
+            .on_click(cx.listener(move |this, _, window, cx| this.pick_tool(&tool, window, cx)))
             .into_any_element()
     }
 
@@ -480,6 +484,7 @@ impl ComposerView {
         theme: &SpectrumTheme,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
+        let focus = theme.accent;
         // more than three side by side have no room for their names
         let columns = u16::try_from(tools.len().clamp(1, 3)).unwrap_or(1);
         div()
@@ -505,7 +510,13 @@ impl ComposerView {
                 div()
                     .id(SharedString::from(format!("tool-{}", tool.id)))
                     .min_w_0()
-                    .py(px(3.))
+                    .py(px(2.))
+                    .border_1()
+                    .border_color(gpui_kit::transparent_black())
+                    .tab_index(0)
+                    .aria_button(label.clone())
+                    .aria_selected(on)
+                    .focus_visible(move |s| s.border_color(focus))
                     .rounded(px(5.))
                     .text_center()
                     .text_size(px(11.))
@@ -515,7 +526,9 @@ impl ComposerView {
                     .when(on, |d| d.bg(theme.bg_panel))
                     .text_color(if on { theme.text } else { theme.text_secondary })
                     .child(label)
-                    .on_click(cx.listener(move |this, _, _, cx| this.pick_tool(&id, cx)))
+                    .on_click(
+                        cx.listener(move |this, _, window, cx| this.pick_tool(&id, window, cx)),
+                    )
             }))
     }
 

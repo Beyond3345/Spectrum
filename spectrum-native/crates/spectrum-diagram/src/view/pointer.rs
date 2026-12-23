@@ -168,7 +168,6 @@ impl ComposerView {
         let Some(editor) = self.editor_mut() else {
             return;
         };
-        editor.hover = true;
         if !editor.trace.is_empty() {
             editor.trace_to = editor.grid().snapped(editor.grid_at(event.position));
             cx.notify();
@@ -488,7 +487,8 @@ impl ComposerView {
         cx.notify();
     }
 
-    /// A tool's key (W for a wire), answered only while the pointer is over the drawing.
+    /// A tool's key (W for a wire) and the drawing's own, answered while it has the keyboard (not
+    /// one of the controls over it).
     pub(crate) fn canvas_key(
         &mut self,
         event: &KeyDownEvent,
@@ -499,7 +499,7 @@ impl ComposerView {
         let Some(editor) = self.editor_mut() else {
             return;
         };
-        if !editor.hover || !editor.session.can_draw() {
+        if !editor.canvas_focus.is_focused(window) || !editor.session.can_draw() {
             return;
         }
         if self.canvas_plain_key(event, window, cx) {

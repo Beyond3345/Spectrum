@@ -461,7 +461,7 @@ fn a_circuit_opens_on_the_canvas_with_its_folds_commands_and_symbol_sets(cx: &mu
     // the wire tool stays for the next wire; the file is saved with what changed
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            view.pick_tool("wire", cx);
+            view.pick_tool("wire", window, cx);
             let editor = view.editor_mut().unwrap();
             editor.trace = vec![
                 crate::scene::Pt::new(60., 0.),
@@ -1231,4 +1231,50 @@ fn import_table_lists_the_document_as_it_is_when_the_sheet_opens(cx: &mut TestAp
     cx.update(|window, cx| view.update(cx, |view, cx| view.apply_import(window, cx)));
     cx.run_until_parked();
     assert!(code_of(&view, cx).contains("2021"));
+}
+
+#[gpui_kit::test]
+fn the_canvas_is_used_from_the_keyboard_alone(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("flow.tex"), flowchart()).unwrap();
+    let (view, _, cx) = composer(cx, dir.path(), Some("flow.tex"));
+    let state = |cx: &mut VisualTestContext| {
+        cx.update(|window, cx| {
+            let editor = view.read(cx).editor().unwrap();
+            let on = editor.canvas_focus.is_focused(window);
+            (editor.selection.clone(), editor.scene.items.clone(), on)
+        })
+    };
+    // the drawing has the keys as it opens, with the pointer nowhere near it
+    let (selection, items, on) = state(cx);
+    assert!(on && selection.is_empty());
+    cx.simulate_keystrokes("tab");
+    assert_eq!(state(cx).0, [items[0].id.clone()]);
+    cx.simulate_keystrokes("tab");
+    assert_eq!(state(cx).0, [items[1].id.clone()]);
+    cx.simulate_keystrokes("shift-tab right");
+    let moved = state(cx).1;
+    assert!(moved[0].bounds.x > items[0].bounds.x, "an arrow nudges it");
+    // past the last item the key leaves the drawing
+    for _ in 0..items.len() {
+        cx.simulate_keystrokes("tab");
+    }
+    let (selection, _, on) = state(cx);
+    assert!(!on && selection.is_empty());
+    // Return on a part of the palette, then on the drawing, places it
+    cx.update(|window, cx| {
+        let canvas = view.read(cx).editor().unwrap().canvas_focus.clone();
+        canvas.focus(window, cx);
+        window.focus_prev(cx);
+    });
+    cx.simulate_keystrokes("enter");
+    // a button answers as the key comes up
+    cx.simulate_event(gpui_kit::KeyUpEvent {
+        keystroke: gpui_kit::Keystroke::parse("enter").unwrap(),
+    });
+    let tool = cx.read(|cx| view.read(cx).editor().unwrap().tool.clone());
+    assert!(tool != "select" && state(cx).2, "{tool}");
+    assert_eq!(state(cx).1.len(), items.len());
+    cx.simulate_keystrokes("enter");
+    assert_eq!(state(cx).1.len(), items.len() + 1);
 }
