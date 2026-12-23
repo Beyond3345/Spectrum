@@ -215,8 +215,15 @@ impl ReferenceHelper {
     }
 
     /// The main document as it is: its setup, and what changing its standard would do (APA 7 → IEEE, or
-    /// IEEE → APA 7 for a document already on IEEE), shown before any change is made.
-    pub fn set_document(&mut self, text: &str, language: DocLanguage, cx: &mut Context<Self>) {
+    /// IEEE → APA 7 for a document already on IEEE), shown before any change is made. `outside`: the files the
+    /// document reads (`setup_files`).
+    pub fn set_document(
+        &mut self,
+        text: &str,
+        language: DocLanguage,
+        outside: &[(String, String)],
+        cx: &mut Context<Self>,
+    ) {
         let setup = detect_setup(text, language);
         let from = setup.standard.unwrap_or_default();
         let to = if from == CitationStandard::Ieee {
@@ -225,17 +232,19 @@ impl ReferenceHelper {
             CitationStandard::Ieee
         };
         let biblatex = setup.biblatex.unwrap_or(self.biblatex);
-        if self.change.as_ref().is_none_or(|c| c.preview)
-            && let Ok(done) = switch_standard(text, language, to, biblatex, &[])
-        {
-            let (removed, added) = changed_lines(text, &done.text);
-            self.change = Some(StandardChange {
-                preview: true,
-                from: Some(from),
-                to,
-                removed,
-                added,
-            });
+        if self.change.as_ref().is_none_or(|c| c.preview) {
+            self.change = switch_standard(text, language, to, biblatex, &[], outside)
+                .ok()
+                .map(|done| {
+                    let (removed, added) = changed_lines(text, &done.text);
+                    StandardChange {
+                        preview: true,
+                        from: Some(from),
+                        to,
+                        removed,
+                        added,
+                    }
+                });
         }
         self.set_setup(setup, cx);
     }

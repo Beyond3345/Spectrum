@@ -9,8 +9,11 @@ mod latex;
 mod typst;
 
 use std::ops::Range;
+use std::path::Path;
 
 use crate::error::RefError;
+use crate::project::{folder_of, normalise, safe_join};
+use crate::review::document_files;
 
 /// A bibliography standard the switcher writes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -208,13 +211,15 @@ pub struct Switched {
 
 /// Rewrites the document's bibliography setup for `to`, with biblatex (Biber) or natbib and BibTeX (`biblatex`,
 /// ignored for Typst), and takes out the previous standard's code. `bibs` names the project's `.bib` files for a
-/// document that names none. An unchanged text means it was already set up this way.
+/// document that names none, and `outside` is [`setup_files`]: a setup made in one of them is said, never made a
+/// second time. An unchanged text means it was already set up this way.
 pub fn switch_standard(
     text: &str,
     language: DocLanguage,
     to: CitationStandard,
     biblatex: bool,
     bibs: &[String],
+    outside: &[(String, String)],
 ) -> Result<Switched, RefError> {
     match language {
         DocLanguage::Typst => Ok(typst::switch(text, to, bibs)),
@@ -225,9 +230,40 @@ pub fn switch_standard(
                     to.label()
                 )));
             }
-            latex::switch(text, to, biblatex, bibs)
+            latex::switch(text, to, biblatex, bibs, outside)
         }
     }
+}
+
+/// The files that take part in a LaTeX document's setup, with their text: what it includes, and the classes and
+/// styles of the project's own that these load. Blocking.
+pub fn setup_files(root: &Path, doc: &str) -> Vec<(String, String)> {
+    let doc = normalise(doc);
+    let mut names = document_files(root, &doc);
+    let mut out: Vec<(String, String)> = Vec::new();
+    let mut at = 0;
+    while let Some(name) = names.get(at).cloned() {
+        at += 1;
+        let Some(text) = safe_join(root, &name).and_then(|p| std::fs::read_to_string(p).ok())
+        else {
+            continue;
+        };
+        for loaded in latex::loads(&text) {
+            for folder in [folder_of(&doc), ""] {
+                let file = normalise(&format!("{folder}{loaded}"));
+                if safe_join(root, &file).is_some_and(|p| p.is_file()) {
+                    if !names.contains(&file) {
+                        names.push(file);
+                    }
+                    break;
+                }
+            }
+        }
+        if name != doc {
+            out.push((name, text));
+        }
+    }
+    out
 }
 
 /// The one replacement that turns `old` into `new`: the range of `old` that differs and its new text (common

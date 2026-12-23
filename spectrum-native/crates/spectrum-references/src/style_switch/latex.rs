@@ -45,6 +45,83 @@ const NATBIB_SHAPES: &[&str] = &[
     "sort&compress",
 ];
 
+/// natbib's other options, which go with it when it leaves a line it shares.
+const NATBIB_OTHERS: &[&str] = &[
+    "colon",
+    "semicolon",
+    "comma",
+    "openbib",
+    "sectionbib",
+    "longnamesfirst",
+    "nonamebreak",
+    "merge",
+    "elide",
+    "mcite",
+];
+
+/// biblatex's usual options, the same way.
+const BIBLATEX_KEYS: &[&str] = &[
+    "backend",
+    "style",
+    "citestyle",
+    "bibstyle",
+    "natbib",
+    "sorting",
+    "sortcites",
+    "maxnames",
+    "minnames",
+    "maxbibnames",
+    "minbibnames",
+    "maxcitenames",
+    "mincitenames",
+    "giveninits",
+    "uniquename",
+    "uniquelist",
+    "autocite",
+    "autolang",
+    "backref",
+    "block",
+    "date",
+    "urldate",
+    "dashed",
+    "doi",
+    "eprint",
+    "isbn",
+    "url",
+    "refsection",
+    "refsegment",
+    "defernumbers",
+    "bibencoding",
+];
+
+/// The classes in TeX Live that load natbib themselves: loading it again with options stops LaTeX, and biblatex
+/// can't be loaded beside it.
+const NATBIB_CLASSES: &[&str] = &[
+    "aastex62",
+    "aastex63",
+    "aastex631",
+    "aastex7",
+    "aastex701",
+    "achemso",
+    "acmart",
+    "asmeconf",
+    "asmejour",
+    "beilstein",
+    "cascadilla",
+    "cjs-rcs-article",
+    "elsarticle",
+    "iagproc",
+    "jmlr",
+    "oup-authoring-template",
+    "revtex4",
+    "revtex4-1",
+    "revtex4-2",
+    "wsemclassic",
+];
+
+/// Those of them that write their own `\bibliographystyle`: BibTeX refuses a second.
+const STYLED_CLASSES: &[&str] = &["beilstein", "jmlr"];
+
 /// natbib's own citation commands, which biblatex knows only with `natbib=true`.
 const NATBIB_COMMANDS: &[&str] = &[
     "citet",
@@ -342,6 +419,89 @@ impl Found {
     }
 }
 
+/// The class a document or class loads, with its options.
+fn class_of(text: &str, m: &[u8]) -> Option<(String, String)> {
+    ["documentclass", "LoadClass"].iter().find_map(|n| {
+        let c = find(m, n, 1).into_iter().next()?;
+        Some((
+            text[c.args[0].clone()].trim().to_owned(),
+            c.opts.map_or(String::new(), |o| text[o].to_owned()),
+        ))
+    })
+}
+
+/// The class and style files a text loads, whether or not the project has them.
+pub(super) fn loads(text: &str) -> Vec<String> {
+    let m = mask(text);
+    let packages = Found::read(text, &m).packages;
+    let styles = packages.into_iter().flat_map(|p| p.names);
+    let class = class_of(text, &m).map(|c| format!("{}.cls", c.0));
+    class
+        .into_iter()
+        .chain(styles.map(|n| format!("{n}.sty")))
+        .collect()
+}
+
+/// What loads natbib besides the document's own packages.
+enum NatbibFrom {
+    /// A class known to.
+    Class(String),
+    /// A class or style of the project's own, which may do so only with some option.
+    File(String),
+}
+
+/// What outside the document's own text loads natbib. An error where a file it reads sets the bibliography up.
+fn natbib_from(
+    text: &str,
+    m: &[u8],
+    outside: &[(String, String)],
+) -> Result<Option<NatbibFrom>, RefError> {
+    let loads_it = |class: &str, options: &str| {
+        NATBIB_CLASSES.contains(&class)
+            && !split_list(options)
+                .iter()
+                .any(|o| o == "nonatbib" || o.replace(' ', "") == "natbib=false")
+    };
+    let own = class_of(text, m);
+    let options = own.as_ref().map_or("", |c| c.1.as_str());
+    let mut from = own
+        .as_ref()
+        .filter(|c| loads_it(&c.0, options))
+        .map(|c| NatbibFrom::Class(c.0.clone()));
+    for (name, part) in outside {
+        let masked = mask(part);
+        let found = Found::read(part, &masked);
+        let style_file = [".cls", ".sty"].iter().any(|e| name.ends_with(e));
+        let class = class_of(part, &masked);
+        // a chapter that is a document of its own sets itself up
+        if !style_file && class.is_some() {
+            continue;
+        }
+        let elsewhere = if style_file {
+            CITATION_PACKAGES
+                .iter()
+                .any(|p| *p != "natbib" && found.package(p).is_some())
+        } else {
+            CITATION_PACKAGES.iter().any(|p| found.package(p).is_some())
+                || !(found.styles.is_empty()
+                    && found.bibliographies.is_empty()
+                    && found.resources.is_empty()
+                    && found.prints.is_empty())
+        };
+        if elsewhere {
+            return Err(RefError::Invalid(format!(
+                "The bibliography is set up in {name}, which the main document reads. Change it there."
+            )));
+        }
+        if from.is_none()
+            && (found.package("natbib").is_some() || class.is_some_and(|c| loads_it(&c.0, &c.1)))
+        {
+            from = Some(NatbibFrom::File(name.clone()));
+        }
+    }
+    Ok(from)
+}
+
 pub(super) fn detect(text: &str) -> BibSetup {
     let m = mask(text);
     let f = Found::read(text, &m);
@@ -444,6 +604,26 @@ impl Plan<'_> {
                     .collect::<Vec<_>>()
                     .join(",");
                 self.edits.push((p.cmd.args[0].clone(), list));
+                // the options go to every package on the line
+                if let Some(range) = &p.cmd.opts {
+                    let natbib = gone.iter().any(|g| *g == "natbib");
+                    let biblatex = gone.iter().any(|g| g.starts_with("biblatex"));
+                    let all = split_list(&self.text[range.clone()]);
+                    let left: Vec<&str> = all
+                        .iter()
+                        .map(String::as_str)
+                        .filter(|o| {
+                            !(natbib && (NATBIB_SHAPES.contains(o) || NATBIB_OTHERS.contains(o))
+                                || biblatex && BIBLATEX_KEYS.contains(&key_of(o)))
+                        })
+                        .collect();
+                    if left.is_empty() {
+                        self.edits
+                            .push((range.start - 1..range.end + 1, String::new()));
+                    } else if left.len() < all.len() {
+                        self.edits.push((range.clone(), left.join(",")));
+                    }
+                }
             }
         }
     }
@@ -619,13 +799,24 @@ fn natbib_options(old: &str, numeric: bool) -> String {
     out.join(",")
 }
 
+/// `\setcitestyle`'s, where `numbers` doesn't bring its brackets.
+fn citestyle_options(old: &str, numeric: bool) -> String {
+    let options = natbib_options(old, numeric);
+    match options.strip_prefix("numbers,") {
+        Some(rest) => format!("numbers,square,{rest}"),
+        None => options,
+    }
+}
+
 pub(super) fn switch(
     text: &str,
     to: CitationStandard,
     biblatex: bool,
     bibs: &[String],
+    outside: &[(String, String)],
 ) -> Result<Switched, RefError> {
     let m = mask(text);
+    let natbib = natbib_from(text, &m, outside)?;
     let found = Found::read(text, &m);
     let files = names_or(&found.bib_files(text), bibs);
     let mut plan = Plan {
@@ -637,9 +828,21 @@ pub(super) fn switch(
         spot: None,
     };
     if biblatex {
+        if let Some(NatbibFrom::Class(name) | NatbibFrom::File(name)) = &natbib {
+            return Err(RefError::Invalid(format!(
+                "{name} loads natbib, and BibLaTeX doesn’t work beside it. Choose BibTeX (natbib) instead."
+            )));
+        }
         to_biblatex(&mut plan, &found, to, &files);
     } else {
-        to_bibtex(&mut plan, &found, to, &files)?;
+        if let Some(NatbibFrom::Class(name)) = &natbib
+            && STYLED_CLASSES.contains(&name.as_str())
+        {
+            return Err(RefError::Invalid(format!(
+                "{name} sets its own citation style, so it can’t be changed here."
+            )));
+        }
+        to_bibtex(&mut plan, &found, to, &files, natbib.as_ref())?;
     }
     let way = if biblatex {
         format!("BibLaTeX (Biber), style={}", to.biblatex_style())
@@ -752,15 +955,18 @@ fn to_bibtex(
     found: &Found,
     to: CitationStandard,
     files: &[String],
+    natbib: Option<&NatbibFrom>,
 ) -> Result<(), RefError> {
     let text = plan.text;
     let style = to
         .bibtex_style()
         .ok_or_else(|| RefError::Invalid(format!("{} has no BibTeX style.", to.label())))?;
-    let kept = found
-        .packages
-        .iter()
-        .find(|p| p.names.len() == 1 && p.names[0] == "natbib");
+    let kept = found.packages.iter().find(|p| {
+        p.names.len() == 1
+                && p.names[0] == "natbib"
+                // loaded again, it may have no options
+                && (natbib.is_none() || p.cmd.opts.is_none())
+    });
     let drop: Vec<&str> = CITATION_PACKAGES
         .iter()
         .copied()
@@ -779,7 +985,35 @@ fn to_bibtex(
         );
     }
     let opts_line = |old: &str| natbib_options(old, to.numeric());
+    let styles = find(plan.m, "setcitestyle", 1);
+    if let Some(from) = natbib {
+        plan.removed.retain(|r| r != "natbib");
+        if kept.is_none() && matches!(from, NatbibFrom::File(_)) {
+            plan.place_package(found, "\\usepackage{natbib}\n".into());
+        }
+        if styles.is_empty() {
+            let line = format!(
+                "\\setcitestyle{{{}}}\n",
+                citestyle_options("", to.numeric())
+            );
+            let at = found.begin.map_or(text.len(), |b| line_start(text, b));
+            plan.edits.push((at..at, line));
+        }
+    }
+    // these would overrule the package's options
+    for (i, c) in styles.iter().enumerate() {
+        if i == 0 {
+            let options = citestyle_options(&text[c.args[0].clone()], to.numeric());
+            plan.edits.push((c.args[0].clone(), options));
+        } else {
+            plan.remove(c, "\\setcitestyle");
+        }
+    }
+    for c in &find(plan.m, "bibpunct", 6) {
+        plan.remove(c, "\\bibpunct");
+    }
     match kept {
+        _ if natbib.is_some() => {}
         Some(p) => {
             let old = p.cmd.opts.clone().map_or("", |r| &text[r]);
             let opts = opts_line(old);

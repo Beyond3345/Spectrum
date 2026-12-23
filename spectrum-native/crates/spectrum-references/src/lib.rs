@@ -80,7 +80,8 @@ pub use source::{
     read_source_answer, write_claim,
 };
 pub use style_switch::{
-    BibSetup, CitationStandard, DocLanguage, Switched, detect_setup, one_edit, switch_standard,
+    BibSetup, CitationStandard, DocLanguage, Switched, detect_setup, one_edit, setup_files,
+    switch_standard,
 };
 pub use suggest::{Suggested, Suggestion, suggest_citations};
 pub use text::{

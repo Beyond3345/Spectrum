@@ -15,7 +15,7 @@ use spectrum_editor::{Edit, SelectionSet, Transaction};
 use spectrum_i18n::research::Key as R;
 use spectrum_references::{
     CitationStandard, CiteSyntax, DocLanguage, Locator, SyncOptions, SyncOutcome, citation_command,
-    detect_setup, format_citation, one_edit, switch_standard,
+    detect_setup, format_citation, one_edit, setup_files, switch_standard,
 };
 use spectrum_theme::SidebarTab;
 use spectrum_ui::{Tone, show_notice, tr, tr_fill};
@@ -376,16 +376,22 @@ impl WorkspaceView {
         let language = DocLanguage::from_path(&main);
         if let Some(ix) = self.doc_index(&main) {
             let text = self.docs[ix].document.read(cx).buffer().text();
-            helper.update(cx, |h, cx| h.set_document(&text, language, cx));
+            let outside = setup_files(&self.root, &slashed(&main));
+            helper.update(cx, |h, cx| h.set_document(&text, language, &outside, cx));
             return;
         }
-        let file = self.root.join(&main);
+        let root = self.root.clone();
         cx.spawn(async move |_, cx| {
-            let text = cx
+            let (text, outside) = cx
                 .background_executor()
-                .spawn(async move { std::fs::read_to_string(file).unwrap_or_default() })
+                .spawn(async move {
+                    (
+                        std::fs::read_to_string(root.join(&main)).unwrap_or_default(),
+                        setup_files(&root, &slashed(&main)),
+                    )
+                })
                 .await;
-            let () = helper.update(cx, |h, cx| h.set_document(&text, language, cx));
+            let () = helper.update(cx, |h, cx| h.set_document(&text, language, &outside, cx));
         })
         .detach();
     }
@@ -539,7 +545,8 @@ impl WorkspaceView {
             .filter(|i| i.kind == FileKind::Bibliography)
             .map(|i| slashed(&i.rel))
             .collect();
-        match switch_standard(&text, language, standard, biblatex, &bibs) {
+        let outside = setup_files(&self.root, &slashed(main));
+        match switch_standard(&text, language, standard, biblatex, &bibs, &outside) {
             Ok(done) => {
                 if done.text != text {
                     let (range, with) = one_edit(&text, &done.text);
