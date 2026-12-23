@@ -1,5 +1,5 @@
 //! User-facing errors and notices from the libraries: spectrum-core, spectrum-compile,
-//! spectrum-checkers, spectrum-references and spectrum-ai (`UserNotice` titles, details, actions).
+//! spectrum-checkers, spectrum-convert, spectrum-references and spectrum-ai (`UserNotice` titles, details, actions).
 //! `Key` is spectrum-core's; each other library has its own module (`notices::references::Key`, …).
 //! The libraries word them through `spectrum_core::notice_text` / `notice_fill`, in the UI's locale.
 //!
@@ -17,6 +17,7 @@ mod zh_tw;
 pub mod ai;
 pub mod checkers;
 pub mod compile;
+pub mod convert;
 pub mod git;
 pub mod keymap;
 pub mod references;

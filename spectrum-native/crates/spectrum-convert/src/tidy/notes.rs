@@ -104,7 +104,7 @@ pub(super) fn write_notes(
     text.push_str(&lines.join("\n"));
     std::fs::create_dir_all(root.join("conversion"))
         .and_then(|()| std::fs::write(&notes, text))
-        .map_err(|e| ConvertError::io("Writing conversion/notes.md", e))?;
+        .map_err(|e| ConvertError::write("conversion/notes.md", e))?;
     let record = root.join(".spectrum").join("conversion.json");
     if let Some(serde_json::Value::Object(mut map)) = std::fs::read_to_string(&record)
         .ok()
@@ -116,8 +116,7 @@ pub(super) fn write_notes(
         );
         let text =
             serde_json::to_string_pretty(&serde_json::Value::Object(map)).unwrap_or_default();
-        std::fs::write(&record, text + "\n")
-            .map_err(|e| ConvertError::io("Writing the conversion record", e))?;
+        std::fs::write(&record, text + "\n").map_err(|e| ConvertError::record(&e))?;
     }
     Ok(())
 }

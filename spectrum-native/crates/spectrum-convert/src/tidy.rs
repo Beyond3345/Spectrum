@@ -25,6 +25,8 @@ use std::time::Duration;
 
 use regex::Regex;
 use serde::Serialize;
+use spectrum_core::notice_text;
+use spectrum_core::notices::convert::Key as K;
 
 use crate::js::regex;
 use crate::regions::{MARKER, kind_name};
@@ -378,13 +380,12 @@ pub struct TidyRequest<'a> {
 }
 
 fn read(dir: &Path, rel: &str) -> Result<String, ConvertError> {
-    std::fs::read_to_string(dir.join(rel))
-        .map_err(|e| ConvertError::io(format!("Reading {rel}"), e))
+    std::fs::read_to_string(dir.join(rel)).map_err(|e| ConvertError::read(rel, e))
 }
 
 fn write(dir: &Path, rel: &str, text: &str) -> Result<(), ConvertError> {
     spectrum_core::write_atomic(&dir.join(rel), text.as_bytes())
-        .map_err(|e| ConvertError::io(format!("Writing {rel}"), std::io::Error::other(e)))
+        .map_err(|e| ConvertError::write(rel, std::io::Error::other(e.words())))
 }
 
 /// A run's state between its regions.
@@ -443,7 +444,7 @@ impl Run<'_, '_> {
                     break;
                 }
                 Err(_) => {
-                    self.error = Some("The model didn’t answer within two minutes.".into());
+                    self.error = Some(notice_text(K::ModelTooSlow).into());
                     break;
                 }
             };
@@ -515,8 +516,9 @@ pub async fn tidy_regions(
     let scratch = tempfile::Builder::new()
         .prefix("spectrum-tidy-")
         .tempdir()
-        .map_err(|e| ConvertError::io("A folder for the AI tidying", e))?;
-    copy_tree(root, scratch.path()).map_err(|e| ConvertError::io("Copying the new project", e))?;
+        .map_err(ConvertError::work_folder)?;
+    copy_tree(root, scratch.path())
+        .map_err(|e| ConvertError::io(notice_text(K::CouldntCopy), e))?;
     // each file as the project has it, and with the edits so far
     let mut originals: BTreeMap<String, String> = BTreeMap::new();
     for r in regions {

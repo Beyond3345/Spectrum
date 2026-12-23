@@ -16,6 +16,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 use serde_json::Value;
+use spectrum_core::notices::convert::Key as K;
 
 use check::CheckFile;
 pub(crate) use check::Recheck;
@@ -58,14 +59,11 @@ static GROUPING: LazyLock<Regex> = LazyLock::new(|| re(r"[{}$]"));
 static SPACES: LazyLock<Regex> = LazyLock::new(|| re(r"\s+"));
 
 fn not_read(rel: &str) -> ConvertError {
-    ConvertError::io(
-        format!("“{rel}” couldn’t be read"),
-        std::io::Error::from(std::io::ErrorKind::NotFound),
-    )
+    ConvertError::read(rel, std::io::Error::from(std::io::ErrorKind::NotFound))
 }
 
 fn written(what: &str) -> impl Fn(std::io::Error) -> ConvertError + '_ {
-    move |e| ConvertError::io(format!("“{what}” couldn’t be written"), e)
+    move |e| ConvertError::write(what, e)
 }
 
 /// A file of the new project, its folder made first.
@@ -392,9 +390,7 @@ pub async fn typst_to_latex(
     on_step("Reading");
     let executable = pandoc_for(options).await?;
     if options.toolchain.engines.typst(None).is_none() {
-        return Err(ConvertError::Refused(
-            "Typst isn’t available in this copy of Spectrum.".to_owned(),
-        ));
+        return Err(ConvertError::refused(K::TypstMissing));
     }
     let files = project_files(root);
     let mut project = read_project(root, doc, &files)?;
@@ -403,7 +399,7 @@ pub async fn typst_to_latex(
     let work = tempfile::Builder::new()
         .prefix("spectrum-convert-work-")
         .tempdir()
-        .map_err(|e| ConvertError::io("The conversion’s work folder", e))?;
+        .map_err(ConvertError::work_folder)?;
     copy_kept_files(
         root,
         staging,
@@ -467,9 +463,8 @@ pub async fn typst_to_latex(
     };
     let checks = recheck.check(staging, &latex, options).await;
     let record = Record::new(doc, &bib_path, &prepared, &texts, &ctx, &regions, &checks);
-    let record_text = serde_json::to_string_pretty(&record).map_err(|e| {
-        ConvertError::Tool(format!("The conversion record couldn’t be written: {e}"))
-    })?;
+    let record_text =
+        serde_json::to_string_pretty(&record).map_err(|e| ConvertError::record(&e))?;
     let record = serde_json::to_value(&record).unwrap_or(Value::Null);
     let pictures: Vec<String> = ctx.pictures.iter().map(picture_line).collect();
     let mut notes = ctx.notes;

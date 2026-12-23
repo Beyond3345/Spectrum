@@ -4,6 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use spectrum_core::AppPaths;
+use spectrum_core::notices::convert::Key as K;
 use spectrum_core::project::{ProjectMeta, create_project, read_meta, write_meta};
 
 use super::{Conversion, ConvertOptions, latex_to_typst, typst_to_latex};
@@ -36,10 +37,10 @@ impl Target {
         }
     }
 
-    fn wrong(self) -> &'static str {
+    fn wrong(self) -> K {
         match self {
-            Self::Typst => "Only a LaTeX document (.tex) converts to Typst.",
-            Self::Latex => "Only a Typst document (.typ) converts to LaTeX.",
+            Self::Typst => K::OnlyLatex,
+            Self::Latex => K::OnlyTypst,
         }
     }
 }
@@ -64,10 +65,10 @@ pub async fn convert_project(
     on_step: &(dyn Fn(&str) + Send + Sync),
 ) -> Result<ConvertedProject, ConvertError> {
     if !to.takes(doc) {
-        return Err(ConvertError::Refused(to.wrong().into()));
+        return Err(ConvertError::refused(to.wrong()));
     }
     if !crate::tex::safe_join(root, doc).is_some_and(|p| p.is_file()) {
-        return Err(ConvertError::Refused("That document doesn’t exist.".into()));
+        return Err(ConvertError::refused(K::NoDocument));
     }
     let name = read_meta(root)
         .ok()
@@ -78,7 +79,7 @@ pub async fn convert_project(
     let staging = tempfile::Builder::new()
         .prefix("spectrum-convert-")
         .tempdir()
-        .map_err(|e| ConvertError::io("A folder for the conversion", e))?;
+        .map_err(ConvertError::work_folder)?;
     let conversion = match to {
         Target::Typst => latex_to_typst(root, doc, staging.path(), options, on_step).await?,
         Target::Latex => typst_to_latex(root, doc, staging.path(), options, on_step).await?,
@@ -96,9 +97,9 @@ pub async fn convert_project(
             })
         },
     )
-    .map_err(|e| ConvertError::Tool(e.to_string()))?;
+    .map_err(|e| ConvertError::Tool(e.words()))?;
     meta.main_file = Some(conversion.main_file.clone());
-    write_meta(&project, &meta).map_err(|e| ConvertError::Tool(e.to_string()))?;
+    write_meta(&project, &meta).map_err(|e| ConvertError::Tool(e.words()))?;
     Ok(ConvertedProject {
         root: project,
         meta,

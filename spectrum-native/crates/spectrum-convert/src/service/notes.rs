@@ -259,9 +259,9 @@ pub(crate) fn notes_text(input: &NotesInput<'_>) -> String {
 /// Writes `conversion/notes.md` into staging.
 pub(crate) fn write_notes(staging: &Path, input: &NotesInput<'_>) -> Result<(), ConvertError> {
     let dir = staging.join("conversion");
-    std::fs::create_dir_all(&dir).map_err(|e| ConvertError::io("The conversion notes", e))?;
+    std::fs::create_dir_all(&dir).map_err(|e| ConvertError::write("conversion/notes.md", e))?;
     std::fs::write(dir.join("notes.md"), notes_text(input))
-        .map_err(|e| ConvertError::io("The conversion notes", e))
+        .map_err(|e| ConvertError::write("conversion/notes.md", e))
 }
 
 #[cfg(test)]

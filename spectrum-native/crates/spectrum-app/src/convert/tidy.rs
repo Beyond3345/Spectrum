@@ -158,7 +158,7 @@ fn write_accepted(
         if let Err(err) = spectrum_core::write_atomic(&root.join(rel), text.as_bytes()) {
             let notice = spectrum_core::UserNotice::new(
                 Key::ConvertCouldntWrite.fill(locale, &[("file", rel)]),
-                err.to_string(),
+                err.words(),
             );
             return (written, Err(notice));
         }

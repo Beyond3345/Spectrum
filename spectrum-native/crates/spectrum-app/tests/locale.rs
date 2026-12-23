@@ -11,6 +11,9 @@ use spectrum_core::settings::UiLanguage;
 use spectrum_i18n::Locale;
 use spectrum_theme::{ColourStyle, ThemeMode};
 
+/// The libraries word their notices in one language for the whole process: one test at a time.
+static LANGUAGE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 /// The menu bar's menus and items, as the platform was given them.
 fn menu_words(cx: &mut VisualTestContext) -> Vec<String> {
     cx.update(|_, cx| {
@@ -40,6 +43,9 @@ fn vibrancy_label(cx: &mut VisualTestContext) -> Option<String> {
 
 #[gpui_kit::test]
 fn switching_the_language_redraws_every_window_without_a_restart(cx: &mut TestAppContext) {
+    let _one = LANGUAGE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let dir = tempfile::tempdir().unwrap();
     let paths = AppPaths::new(
         dir.path().join("data"),
@@ -148,4 +154,130 @@ fn switching_the_language_redraws_every_window_without_a_restart(cx: &mut TestAp
     cx.run_until_parked();
     assert!(menu_words(cx).iter().any(|w| w == "File"));
     assert_eq!(vibrancy_label(cx).as_deref(), Some("Window vibrancy"));
+}
+
+/// settings-06: the offer to move a project out of a sync folder doesn't hang on the message's language.
+#[gpui_kit::test]
+fn a_project_in_a_sync_folder_is_offered_the_move_in_chinese_too(cx: &mut TestAppContext) {
+    let _one = LANGUAGE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    use gpui_kit::component::WindowExt as _;
+    use spectrum_app::github::{Engine, Job, flow, set_engine};
+    use spectrum_core::paths::{SyncProvider, SyncRoot};
+
+    cx.executor().allow_parking();
+    let _ = spectrum_app::runtime::init();
+    let dir = tempfile::tempdir().unwrap();
+    let base = std::fs::canonicalize(dir.path()).unwrap();
+    let root = base.join("Dropbox/Paper");
+    std::fs::create_dir_all(root.join(".spectrum")).unwrap();
+    std::fs::write(
+        root.join(".spectrum/project.json"),
+        r#"{"id":"p1","name":"Paper"}"#,
+    )
+    .unwrap();
+    let paths = AppPaths::new(base.join("data"), base.join("logs"), base.join("Spectrum"));
+    std::fs::create_dir_all(&paths.data_dir).unwrap();
+    std::fs::write(paths.settings_file(), r#"{ "uiLanguage": "zh-CN" }"#).unwrap();
+    cx.update(|cx| spectrum_app::init(ThemeMode::Light, ColourStyle::Spectrum, cx));
+    let window = cx.add_window(|window, cx| {
+        let view = cx.new(|cx| ShellView::new(paths, window, cx));
+        Root::new(view, window, cx)
+    });
+    let cx = VisualTestContext::from_window(window.into(), cx).into_mut();
+    let home = base.clone();
+    cx.update(|window, cx| {
+        spectrum_ui::set_locale(Locale::ZhCn, cx);
+        set_engine(
+            std::sync::Arc::new(move || {
+                let nowhere = "http://127.0.0.1:9";
+                Ok(Engine {
+                    sync: spectrum_git::ProjectSync {
+                        github: spectrum_git::github::GitHub::with_bases(nowhere, nowhere, "t")?,
+                        author: spectrum_git::Author {
+                            name: "The Octocat".into(),
+                            email: "octocat@users.noreply.github.com".into(),
+                        },
+                        machine_name: "Mac".into(),
+                        home: home.clone(),
+                        sync_roots: vec![SyncRoot {
+                            path: home.join("Dropbox"),
+                            provider: SyncProvider::Dropbox,
+                        }],
+                        data_dir: None,
+                        research_merge: None,
+                    },
+                    signed_in: false,
+                })
+            }),
+            cx,
+        );
+        let project = flow::Project {
+            root,
+            name: "Paper".into(),
+        };
+        flow::run(
+            project,
+            Job::Initialise,
+            std::rc::Rc::new(|_, _, _| {}),
+            window,
+            cx,
+        );
+    });
+    for _ in 0..300 {
+        cx.run_until_parked();
+        if cx.update(|window, cx| window.has_active_dialog(cx)) {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    panic!("the move wasn't offered");
+}
+
+/// visual-zh-01: why a conversion can't be done, in the UI's language.
+#[test]
+fn a_refused_conversion_says_why_in_the_uis_language() {
+    use spectrum_compile::{EngineManifest, Engines, LatexEngine, Toolchain};
+    use spectrum_convert::{ConvertOptions, Target, convert_project};
+
+    let _one = LANGUAGE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let dir = tempfile::tempdir().unwrap();
+    let at = |name: &str| dir.path().join(name);
+    let paths = AppPaths::new(at("data"), at("logs"), at("Spectrum"));
+    let manifest = EngineManifest::bundled().unwrap();
+    let options = ConvertOptions {
+        toolchain: Toolchain::new(
+            Engines::new(&paths, None, "/nowhere".into(), &manifest),
+            dir.path(),
+        ),
+        engine: LatexEngine::default(),
+        typst_version: String::new(),
+        font_dirs: Vec::new(),
+    };
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let said = [Locale::ZhTw, Locale::ZhCn, Locale::EnAu].map(|locale| {
+        spectrum_core::set_notice_locale(locale);
+        let asked = convert_project(
+            &paths,
+            dir.path(),
+            "main.tex",
+            Target::Typst,
+            &options,
+            &|_| {},
+        );
+        let refused = runtime.block_on(asked).unwrap_err();
+        (refused.notice().title, refused.to_string())
+    });
+    let of = |title: &str, why: &str| (title.to_owned(), why.to_owned());
+    assert_eq!(
+        said,
+        [
+            of("無法轉換這份文件", "該文件不存在。"),
+            of("无法转换这个文档", "该文档不存在。"),
+            of("This can’t be converted", "That document doesn’t exist."),
+        ]
+    );
 }

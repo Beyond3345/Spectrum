@@ -10,6 +10,9 @@ use spectrum_compile::{
     CancelToken, CompileRequest, CompileStatus, LatexEngine, Severity, Toolchain,
 };
 
+use spectrum_core::notices::convert::Key as K;
+use spectrum_core::{notice_fill, notice_text};
+
 use crate::ConvertError;
 
 /// What a conversion compiles with.
@@ -169,8 +172,15 @@ pub(crate) fn no_window(command: &mut tokio::process::Command) {
 
 // ─── pandoc ───
 
-const PANDOC_MISSING: &str =
-    "Converting needs pandoc. Download it from Settings › Engines › Markdown.";
+/// pandoc gave up, with the first line of what it said.
+pub(crate) fn pandoc_failed(log: &str) -> ConvertError {
+    let first = log.trim().lines().next().unwrap_or("");
+    ConvertError::Tool(if first.is_empty() {
+        notice_text(K::PandocCouldntRead).to_owned()
+    } else {
+        notice_fill(K::PandocCouldntReadWhy, &[("why", &first)])
+    })
+}
 
 /// pandoc's version check: the downloaded pandoc (or one on the PATH), at least the version its
 /// Typst writer needs.
@@ -179,17 +189,18 @@ pub(crate) async fn pandoc_for(options: &ConvertOptions) -> Result<PathBuf, Conv
         .toolchain
         .engines
         .pandoc()
-        .ok_or_else(|| ConvertError::Refused(PANDOC_MISSING.into()))?;
+        .ok_or_else(|| ConvertError::refused(K::PandocMissing))?;
     let version = spectrum_compile::version_of(&executable)
         .await
-        .ok_or_else(|| ConvertError::Refused(PANDOC_MISSING.into()))?;
+        .ok_or_else(|| ConvertError::refused(K::PandocMissing))?;
     let manifest = spectrum_compile::EngineManifest::bundled()
         .map_err(|e| ConvertError::Tool(e.to_string()))?;
     if !spectrum_compile::at_least(&version, &manifest.pandoc.minimum.typst) {
-        return Err(ConvertError::Refused(format!(
-            "This pandoc ({version}) is too old for converting. Download pandoc {} from Settings › Engines › Markdown.",
-            manifest.pandoc.release.version
-        )));
+        let wanted = &manifest.pandoc.release.version;
+        return Err(ConvertError::refused_with(
+            K::PandocTooOld,
+            &[("version", &version), ("wanted", wanted)],
+        ));
     }
     Ok(executable)
 }
@@ -212,15 +223,7 @@ pub(crate) async fn pandoc(
         .stderr(std::process::Stdio::piped())
         .kill_on_drop(true);
     no_window(&mut command);
-    let failed = |log: &str| {
-        let first = log.trim().lines().next().unwrap_or("").to_owned();
-        ConvertError::Tool(if first.is_empty() {
-            "pandoc couldn’t read the document.".to_owned()
-        } else {
-            format!("pandoc couldn’t read the document: {first}")
-        })
-    };
-    let mut child = command.spawn().map_err(|e| failed(&e.to_string()))?;
+    let mut child = command.spawn().map_err(|e| pandoc_failed(&e.to_string()))?;
     let stdin = child.stdin.take();
     let (written, output) = tokio::join!(
         async move {
@@ -231,17 +234,17 @@ pub(crate) async fn pandoc(
         },
         child.wait_with_output()
     );
-    let output = output.map_err(|e| failed(&e.to_string()))?;
+    let output = output.map_err(|e| pandoc_failed(&e.to_string()))?;
     if !output.status.success() {
         let log = String::from_utf8_lossy(&output.stderr);
         return Err(if log.trim().is_empty() {
-            failed(&String::from_utf8_lossy(&output.stdout))
+            pandoc_failed(&String::from_utf8_lossy(&output.stdout))
         } else {
-            failed(&log)
+            pandoc_failed(&log)
         });
     }
-    written.map_err(|e| failed(&e.to_string()))?;
-    String::from_utf8(output.stdout).map_err(|e| failed(&e.to_string()))
+    written.map_err(|e| pandoc_failed(&e.to_string()))?;
+    String::from_utf8(output.stdout).map_err(|e| pandoc_failed(&e.to_string()))
 }
 
 #[cfg(all(test, unix))]

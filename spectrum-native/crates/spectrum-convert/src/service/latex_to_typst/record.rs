@@ -208,7 +208,7 @@ pub(super) fn record_of(input: RecordInput<'_>) -> Result<(String, Value), Conve
             ok: checks.ok,
         },
     };
-    let failed = |e: serde_json::Error| ConvertError::Tool(format!("The conversion record: {e}"));
+    let failed = |e: serde_json::Error| ConvertError::record(&e);
     Ok((
         serde_json::to_string_pretty(&record).map_err(failed)?,
         serde_json::to_value(&record).map_err(failed)?,

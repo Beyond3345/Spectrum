@@ -10,6 +10,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 use serde_json::Value;
+use spectrum_core::notices::convert::Key as K;
 
 pub(crate) use check::Recheck;
 use record::{RecordInput, TitlePage, record_of};
@@ -47,19 +48,19 @@ struct File {
     typst: String,
 }
 
-fn io(what: &str) -> impl Fn(std::io::Error) -> ConvertError + '_ {
-    move |source| ConvertError::io(what, source)
+fn io(rel: &str) -> impl Fn(std::io::Error) -> ConvertError + '_ {
+    move |source| ConvertError::write(rel, source)
 }
 
 fn read(root: &Path, rel: &str) -> Result<String, ConvertError> {
     let path = safe_join(root, rel)
-        .ok_or_else(|| ConvertError::Refused(format!("“{rel}” is outside the project.")))?;
-    std::fs::read_to_string(path).map_err(io(rel))
+        .ok_or_else(|| ConvertError::refused_with(K::OutsideProject, &[("path", &rel)]))?;
+    std::fs::read_to_string(path).map_err(|e| ConvertError::read(rel, e))
 }
 
 fn write(staging: &Path, rel: &str, content: impl AsRef<[u8]>) -> Result<(), ConvertError> {
     let path = safe_join(staging, rel)
-        .ok_or_else(|| ConvertError::Refused(format!("“{rel}” is outside the project.")))?;
+        .ok_or_else(|| ConvertError::refused_with(K::OutsideProject, &[("path", &rel)]))?;
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(io(rel))?;
     }
@@ -202,8 +203,7 @@ async fn compile_pictures(
 }
 
 fn json(text: &str) -> Result<Value, ConvertError> {
-    serde_json::from_str(text)
-        .map_err(|e| ConvertError::Tool(format!("pandoc couldn’t read the document: {e}")))
+    serde_json::from_str(text).map_err(|e| super::compile::pandoc_failed(&e.to_string()))
 }
 
 /// Each file read by pandoc and written as Typst, the held constructs still tokens.
@@ -328,9 +328,7 @@ pub async fn latex_to_typst(
     on_step("Reading");
     let executable = pandoc_for(options).await?;
     if options.toolchain.engines.typst(None).is_none() {
-        return Err(ConvertError::Refused(
-            "Typst isn’t available in this copy of Spectrum.".into(),
-        ));
+        return Err(ConvertError::refused(K::TypstMissing));
     }
     let files = project_files(root);
     // a project converted from Typst: its record says what to put back
@@ -338,9 +336,7 @@ pub async fn latex_to_typst(
     let main_dir = Some(dirname(doc)).filter(|d| d != ".").unwrap_or_default();
     let main_text = read(root, doc)?;
     let Some(begin) = main_text.find(BEGIN) else {
-        return Err(ConvertError::Refused(format!(
-            "“{doc}” has no \\begin{{document}}, so it isn’t a LaTeX document Spectrum can convert."
-        )));
+        return Err(ConvertError::refused_with(K::NoBegin, &[("file", &doc)]));
     };
     let facts = latex_facts(&preamble_with_inputs(
         root,
@@ -349,7 +345,7 @@ pub async fn latex_to_typst(
         &files,
     ));
     if facts.beamer {
-        return Err(ConvertError::Refused("This is a Beamer presentation. Spectrum has no Typst slides template, so it converts documents only: keep the slides in LaTeX.".into()));
+        return Err(ConvertError::refused(K::Beamer));
     }
 
     // what the whole document has, \input and \include files too
@@ -401,7 +397,7 @@ pub async fn latex_to_typst(
     let work = tempfile::Builder::new()
         .prefix("spectrum-convert-work-")
         .tempdir()
-        .map_err(io("The conversion's work folder"))?;
+        .map_err(ConvertError::work_folder)?;
     let mut prepared = prepare_files(root, &main_text, previous.as_ref(), &mut ctx)?;
     // the files the new project keeps, so a picture finds its data and the Typst its images
     let docs: BTreeSet<String> = ctx
