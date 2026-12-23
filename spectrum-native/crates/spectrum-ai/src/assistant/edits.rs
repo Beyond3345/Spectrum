@@ -261,8 +261,9 @@ mod tests {
         }];
         assert_eq!(place(text, &missing, None).unplaced, 1);
         // in the file twice, and nothing says which: the first, and it is told
-        assert_eq!(placed.repeated, 0);
-        assert_eq!(place(text, &blocks, None).repeated, 1);
+        let twice = "x = 1\ny\nx = 1\ny\n";
+        assert_eq!(place(twice, &blocks, Some(&(8..13))).repeated, 0);
+        assert_eq!(place(twice, &blocks, None).repeated, 1);
     }
 
     #[test]
