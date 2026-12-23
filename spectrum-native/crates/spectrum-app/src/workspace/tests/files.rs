@@ -31,3 +31,17 @@ fn many_changes_at_once_are_a_few_scans(cx: &mut TestAppContext) {
     // the folder's own watcher may tell of late.tex as well
     assert!(scans <= 4, "{scans} scans");
 }
+
+/// workspace-21
+#[gpui_kit::test]
+fn another_english_changes_the_spelling_check(cx: &mut TestAppContext) {
+    let mut t = open(&[("a.txt", "The color of the sky.\n")], cx);
+    let marked = |w: &super::WorkspaceView| !w.docs[0].marks.spelling.is_empty();
+    t.wait("the Australian check", |w, _| marked(w));
+    t.update(|w, window, cx| {
+        let mut settings = w.settings.clone();
+        settings.languages = vec!["en-US".into()];
+        w.use_settings(settings, window, cx);
+    });
+    t.wait("the American check", |w, _| !marked(w));
+}

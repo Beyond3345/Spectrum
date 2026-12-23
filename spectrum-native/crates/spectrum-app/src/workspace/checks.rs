@@ -151,7 +151,7 @@ pub(super) fn suggestions(
     })
 }
 
-/// The spelling and grammar checkers, loaded once per run.
+/// The spelling and grammar checkers, loaded once per run and again for another English.
 pub(super) struct Checkers {
     /// `None` when the dictionaries aren't found.
     speller: Option<Mutex<EnglishSpeller>>,
@@ -165,7 +165,8 @@ pub(super) struct Checkers {
 
 type SharedCheckers = Shared<Task<Arc<Checkers>>>;
 
-struct CheckersGlobal(SharedCheckers);
+/// With the English they were loaded for.
+struct CheckersGlobal(Dialect, SharedCheckers);
 
 impl Global for CheckersGlobal {}
 
@@ -196,8 +197,11 @@ pub(super) fn dialect(settings: &AppSettings) -> Dialect {
 }
 
 pub(super) fn checkers(dialect: Dialect, cx: &mut App) -> SharedCheckers {
-    if let Some(found) = cx.try_global::<CheckersGlobal>() {
-        return found.0.clone();
+    if let Some(CheckersGlobal(_, found)) = cx
+        .try_global::<CheckersGlobal>()
+        .filter(|found| found.0 == dialect)
+    {
+        return found.clone();
     }
     let data_dir = cx
         .try_global::<crate::shell::Paths>()
@@ -225,7 +229,7 @@ pub(super) fn checkers(dialect: Dialect, cx: &mut App) -> SharedCheckers {
             })
         })
         .shared();
-    cx.set_global(CheckersGlobal(task.clone()));
+    cx.set_global(CheckersGlobal(dialect, task.clone()));
     task
 }
 
