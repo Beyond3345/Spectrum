@@ -219,6 +219,8 @@ crate::area! {
         PiecesLabel,
         /// Note under it.
         PiecesHint,
+        /// Under a formula nothing can be drawn from ({formula}: as typed).
+        FormulaUnread,
         /// A fit's series.
         ThroughPoints,
         /// A fit's switch, and an axes style.

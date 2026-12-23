@@ -7,11 +7,12 @@
     reason = "plot axis bounds and grid coordinates live cleanly in f32/f64"
 )]
 
+use super::annotations::slope_step;
 use super::code::fallback;
 use super::eval::{Expression, Variables, number};
 use super::model::{Annotation, AnnotationKind, PlotModel, Series, Source};
-use super::series::{fit_points, least_squares, near, waveform_points};
-use super::typst_data::sample_series;
+use super::series::{fit_points, least_squares, line_samples, near, waveform_points};
+use super::typst_data::{abscissae, sample_series};
 use crate::draw::text::plain;
 use crate::scene::{Dash, GridSpec, Item, Paint, Pt, Rect, Scene, Shape, Stroke};
 use crate::studios::kit::{colour_paint, to_precision};
@@ -120,6 +121,11 @@ impl Bounds {
         } else {
             Some(raw)
         }
+    }
+
+    /// Where bars, stems and shading stand: at 0, or at the foot of a log axis, which has no 0.
+    fn base(self) -> f64 {
+        if self.ylog { 10_f64.powf(self.y0) } else { 0. }
     }
 
     fn to_scene(self, rect: Rect, raw_x: f64, raw_y: f64) -> Option<Pt> {
@@ -395,7 +401,7 @@ fn series_item(
             if let Some(y) = ry
                 && let (Some(top), Some(base)) = (
                     bounds.to_scene(rect, *rx, *y),
-                    bounds.to_scene(rect, *rx, 0.),
+                    bounds.to_scene(rect, *rx, bounds.base()),
                 )
             {
                 let y0 = top.y.min(base.y);
@@ -418,7 +424,7 @@ fn series_item(
                 seen.push(p);
                 run.push(p);
                 if s.stem
-                    && let Some(base) = bounds.to_scene(rect, *rx, 0.)
+                    && let Some(base) = bounds.to_scene(rect, *rx, bounds.base())
                 {
                     shapes.push(Shape::Line {
                         points: vec![base, p],
@@ -572,7 +578,7 @@ fn area_shape(
     let (a, b) = (at_val.min(to_val), at_val.max(to_val));
     let top = curve_samples(model, &ann.series, Some((a, b)), 20)?;
     let bottom = if ann.series2.is_empty() {
-        vec![(a, 0.), (b, 0.)]
+        vec![(a, bounds.base()), (b, bounds.base())]
     } else {
         curve_samples(model, &ann.series2, Some((a, b)), 20)?
     };
@@ -590,7 +596,7 @@ fn area_band(
     let top = curve_samples(model, &ann.series, None, 50)?;
     let bottom = if ann.series2.is_empty() {
         let (a, b) = (top.first()?.0, top.last()?.0);
-        vec![(a, 0.), (b, 0.)]
+        vec![(a, bounds.base()), (b, bounds.base())]
     } else {
         curve_samples(model, &ann.series2, None, 50)?
     };
@@ -610,18 +616,34 @@ fn secant_or_tangent(
         let to_val = number(&ann.to).or_else(|| Expression::constant(&ann.to))?;
         (to_val, eval_series_at(model, &ann.series, to_val)?)
     } else {
-        let eps = ((bounds.x1 - bounds.x0).abs() * 1e-4).max(1e-5);
+        let width = if bounds.xlog {
+            10_f64.powf(bounds.x1) - 10_f64.powf(bounds.x0)
+        } else {
+            bounds.x1 - bounds.x0
+        };
+        let eps = if bounds.xlog {
+            1e-3 * at_val
+        } else {
+            slope_step(at_val, width)
+        };
         let ym = eval_series_at(model, &ann.series, at_val - eps)?;
         let yp = eval_series_at(model, &ann.series, at_val + eps)?;
         let slope = (yp - ym) / (2. * eps);
-        let dx = (bounds.x1 - bounds.x0).abs() * 0.25;
+        let dx = width * 0.25;
         (at_val + dx, y1 + slope * dx)
     };
-    let p1 = bounds.to_scene(rect, at_val, y1)?;
-    let p2 = bounds.to_scene(rect, x2, y2)?;
+    let (p1, p2) = (
+        bounds.to_scene(rect, at_val, y1)?,
+        bounds.to_scene(rect, x2, y2)?,
+    );
+    let along = |x: f64| y1 + (y2 - y1) * (x - at_val) / (x2 - at_val);
+    let points = abscissae(model, at_val, x2, line_samples(model));
     Some((
         Shape::Line {
-            points: vec![p1, p2],
+            points: points
+                .into_iter()
+                .filter_map(|x| bounds.to_scene(rect, x, along(x)))
+                .collect(),
             stroke: Stroke {
                 paint,
                 width: 1.5,

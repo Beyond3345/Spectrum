@@ -112,6 +112,9 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::ValuesHint => "所有数字都会计入，用什么分隔都可以。",
         Key::Bins => "直条数量",
         Key::PiecesLabel => "分段：每行一组式子、起点、终点",
+        Key::FormulaUnread => {
+            "无法读懂 {formula}，因此没有画出来。请写成 2*x + sin(x) 这样的式子。"
+        }
         Key::PiecesHint => "每行一段，例如 x^2, 0, 2 表示 x 从 0 到 2 的 x²。",
         Key::ThroughPoints => "拟合的点来自",
         Key::ThroughOrigin => "通过原点",

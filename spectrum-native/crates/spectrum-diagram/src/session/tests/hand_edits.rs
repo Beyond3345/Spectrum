@@ -51,7 +51,7 @@ fn starter(id: &str) -> Session {
 }
 
 /// `from` typed over as `to` in the Code tab, and read back.
-fn typed(session: &mut Session, from: &str, to: &str) {
+pub(super) fn typed(session: &mut Session, from: &str, to: &str) {
     assert!(
         session.code().contains(from),
         "{from} isn't in:\n{}",

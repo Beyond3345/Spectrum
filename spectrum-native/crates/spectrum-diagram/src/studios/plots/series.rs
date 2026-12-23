@@ -2,9 +2,9 @@ use crate::format::js_number;
 use crate::studios::kit::{P, cubic_points, label_tex, tikz_colour, to_precision};
 
 use super::code::{domain_key, fallback, or};
-use super::eval::{Expression, number};
+use super::eval::{Expression, number, written};
 use super::import::{Separator, separator_of};
-use super::model::{AnnotationKind, PlotModel, Series, Source};
+use super::model::{AnnotationKind, Piece, PlotModel, Series, Source};
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Point {
@@ -45,7 +45,7 @@ pub fn least_squares(points: &[Point], origin: bool) -> Option<(f64, f64)> {
         (0., sxy / sxx)
     } else {
         let denominator = n * sxx - sx * sx;
-        if n < 2. || denominator.abs() < 1e-12 * (n * sxx).max(1.) {
+        if n < 2. || denominator.abs() <= 1e-12 * n * sxx {
             return None;
         }
         let slope = (n * sxy - sx * sy) / denominator;
@@ -62,11 +62,40 @@ pub(crate) fn fit_points(series: &Series, model: &PlotModel) -> Vec<Point> {
         .map_or_else(Vec::new, |s| points_of(&s.points))
 }
 
-pub fn fit_equation(series: &Series, model: &PlotModel, digits: usize) -> Option<String> {
-    let (a, b) = least_squares(&fit_points(series, model), series.origin)?;
-    let f = |v| js_number(to_precision(v, digits));
-    let slope = format!("{}x", f(b.abs()));
-    Some(if series.origin || a.abs() < 1e-9 * b.abs().max(1.) {
+/// A number of a line's equation, a power of ten written out: in TeX, or as plain text.
+fn in_equation(value: f64, digits: usize, tex: bool) -> String {
+    let text = js_number(to_precision(value, digits));
+    let Some((figures, power)) = text.split_once('e') else {
+        return text;
+    };
+    let power = power.trim_start_matches('+');
+    if tex {
+        return format!(r"{figures} \times 10^{{{power}}}");
+    }
+    let raised = power.chars().map(|c| match c.to_digit(10) {
+        Some(d) => ['⁰', '¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹'][d as usize],
+        None => '⁻',
+    });
+    format!("{figures} × 10{}", raised.collect::<String>())
+}
+
+/// The fitted line as `a + bx`, for TeX's maths or as plain text.
+pub fn fit_equation(
+    series: &Series,
+    model: &PlotModel,
+    digits: usize,
+    tex: bool,
+) -> Option<String> {
+    let points = fit_points(series, model);
+    let (a, b) = least_squares(&points, series.origin)?;
+    let f = |v| in_equation(v, digits, tex);
+    let slope = match f(b.abs()).as_str() {
+        "1" => "x".into(),
+        slope => format!("{slope}x"),
+    };
+    // an intercept that is only the rounding of the points' own heights
+    let height = points.iter().fold(0., |max: f64, p| max.max(p.y.abs()));
+    Some(if series.origin || a.abs() < 1e-9 * height {
         format!("{}{slope}", if b < 0. { "-" } else { "" })
     } else {
         format!("{} {} {slope}", f(a), if b < 0. { "-" } else { "+" })
@@ -233,14 +262,15 @@ pub(crate) fn series_lines(s: &Series, model: &PlotModel) -> Vec<String> {
             .iter()
             .any(|a| a.kind == AnnotationKind::Area && (a.series == s.id || a.series2 == s.id));
     let name = if named {
-        format!("name path=spx-{}", s.id)
+        format!("name path={}", path_name(&s.id, 0))
     } else {
         String::new()
     };
     let n = s.sample_count(100, 10_000);
     let samples = format!("samples={n}");
     let domain = domain_key("domain", &s.from, &s.to);
-    let expr = s.expr.trim();
+    let expr = &written(s.expr.trim());
+    let expr_x = &written(s.expr_x.trim());
     let line = match s.source {
         Source::Function => {
             let mut options = vec![domain, samples];
@@ -261,11 +291,11 @@ pub(crate) fn series_lines(s: &Series, model: &PlotModel) -> Vec<String> {
                 let radius = or(expr, "1");
                 format!("({{({radius})*cos(t)}}, {{({radius})*sin(t)}})")
             } else {
-                format!("({{{}}}, {{{}}})", or(s.expr_x.trim(), "t"), or(expr, "t"))
+                format!("({{{}}}, {{{}}})", or(expr_x, "t"), or(expr, "t"))
             };
             addplot(options, &coordinates)
         }
-        Source::Piecewise => return piecewise(s, &samples, &styling, &name),
+        Source::Piecewise => return piecewise(s, &samples, &styling, named),
         Source::Signal if matches!(s.signal.as_str(), "sine" | "rectified") => {
             let (amp, period) = signal_parameters(s);
             let wave = format!("{}*sin(2*pi*x/{})", near(amp, amp), near(period, period));
@@ -334,7 +364,8 @@ pub(crate) fn series_lines(s: &Series, model: &PlotModel) -> Vec<String> {
     reason = "plot coordinates follow the formula"
 )]
 fn quiver(s: &Series) -> String {
-    let (u, v) = (or(s.expr_x.trim(), "1"), or(s.expr.trim(), "0"));
+    let (u, v) = (written(s.expr_x.trim()), written(s.expr.trim()));
+    let (u, v) = (or(&u, "1"), or(&v, "0"));
     let n = s.sample_count(15, 40);
     let (a, b) = (fallback(&s.from, -2.), fallback(&s.to, 2.));
     let range = range(a, b);
@@ -489,13 +520,40 @@ pub(crate) fn histogram(s: &Series) -> Vec<(f64, f64)> {
         .collect()
 }
 
-fn piecewise(s: &Series, samples: &str, styling: &[String], name: &str) -> Vec<String> {
-    let mut pieces: Vec<_> = s
-        .pieces
-        .iter()
-        .filter_map(|p| {
+/// The pieces that are drawn, in order.
+fn drawn_pieces(s: &Series) -> impl Iterator<Item = (usize, &Piece)> {
+    let drawn =
+        |p: &&Piece| !domain_key("", &p.from, &p.to).is_empty() && !p.expr.trim().is_empty();
+    s.pieces.iter().filter(drawn).enumerate()
+}
+
+/// What a curve's named path is called; a piecewise one has a path a piece, the first as any other.
+fn path_name(id: &str, piece: usize) -> String {
+    if piece == 0 {
+        format!("spx-{id}")
+    } else {
+        format!("spx-{id}-{}", piece + 1)
+    }
+}
+
+/// The named paths a series is drawn as, each with the x it covers where that is known.
+pub(crate) fn paths_of(s: &Series) -> Vec<(String, Option<(f64, f64)>)> {
+    if s.source != Source::Piecewise {
+        return vec![(path_name(&s.id, 0), None)];
+    }
+    drawn_pieces(s)
+        .map(|(i, p)| {
+            let ends = Expression::constant(&p.from).zip(Expression::constant(&p.to));
+            (path_name(&s.id, i), ends.map(|(a, b)| (a.min(b), a.max(b))))
+        })
+        .collect()
+}
+
+fn piecewise(s: &Series, samples: &str, styling: &[String], named: bool) -> Vec<String> {
+    let mut pieces: Vec<_> = drawn_pieces(s)
+        .map(|(i, p)| {
             let range = domain_key("domain", &p.from, &p.to);
-            (!range.is_empty() && !p.expr.trim().is_empty()).then_some((range, p.expr.trim()))
+            (i, range, written(p.expr.trim()))
         })
         .collect();
     if !pieces.is_empty() {
@@ -505,7 +563,7 @@ fn piecewise(s: &Series, samples: &str, styling: &[String], name: &str) -> Vec<S
     pieces
         .into_iter()
         .enumerate()
-        .map(|(i, (range, expr))| {
+        .map(|(i, (piece, range, expr))| {
             let mut options = vec![
                 if i == last {
                     String::new()
@@ -516,8 +574,8 @@ fn piecewise(s: &Series, samples: &str, styling: &[String], name: &str) -> Vec<S
                 samples.to_owned(),
             ];
             options.extend(styling.iter().cloned());
-            if i == last {
-                options.push(name.to_owned());
+            if named {
+                options.push(format!("name path={}", path_name(&s.id, piece)));
             }
             addplot(options, &format!("{{{expr}}}"))
         })
@@ -582,6 +640,23 @@ fn point_line(
     Some(addplot(styling, &format!("coordinates {{{coordinates}}}")))
 }
 
+/// How many points a straight line takes: on a logarithmic axis it is a curve.
+pub(crate) fn line_samples(model: &PlotModel) -> u32 {
+    if model.xmode == "log" || model.ymode == "log" {
+        50
+    } else {
+        2
+    }
+}
+
+/// Where a fit is drawn unless its ends are typed: over its points, those a log axis has a place for.
+pub(crate) fn fit_range(points: &[Point], model: &PlotModel) -> (f64, f64) {
+    let on_axis = |p: &&Point| model.xmode != "log" || p.x > 0.;
+    let ends = (f64::INFINITY, f64::NEG_INFINITY);
+    let xs = points.iter().filter(on_axis).map(|p| p.x);
+    xs.fold(ends, |(lo, hi), x| (lo.min(x), hi.max(x)))
+}
+
 fn fit_line(
     s: &Series,
     model: &PlotModel,
@@ -591,11 +666,7 @@ fn fit_line(
 ) -> Option<String> {
     let points = fit_points(s, model);
     let (a, b) = least_squares(&points, s.origin)?;
-    let (lo, hi) = points
-        .iter()
-        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| {
-            (lo.min(p.x), hi.max(p.x))
-        });
+    let (lo, hi) = fit_range(&points, model);
     let domain = if domain.is_empty() {
         // an end that isn't typed is the points' own
         let end = |typed: &str, own| exact(Expression::constant(typed).unwrap_or(own));
@@ -613,7 +684,7 @@ fn fit_line(
             exact(b.abs())
         )
     };
-    let mut options = vec![domain, "samples=2".into()];
+    let mut options = vec![domain, format!("samples={}", line_samples(model))];
     options.extend(styling);
     options.push(name);
     Some(addplot(options, &format!("{{{expr}}}")))

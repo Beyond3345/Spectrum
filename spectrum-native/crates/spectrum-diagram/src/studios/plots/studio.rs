@@ -513,6 +513,10 @@ impl Studio for Plots {
         read(drawing).map_or_else(Scene::default, |m| plot_scene(&m))
     }
 
+    fn status(&self, drawing: &Drawing) -> Option<String> {
+        form::unread_formula(&read(drawing)?)
+    }
+
     fn tools(&self, _: usize) -> Vec<Tool> {
         vec![
             Tool {

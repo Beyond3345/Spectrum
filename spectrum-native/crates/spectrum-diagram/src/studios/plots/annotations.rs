@@ -6,7 +6,7 @@ use super::canvas::compute_bounds;
 use super::code::{fallback, or};
 use super::eval::Expression;
 use super::model::{Annotation, AnnotationKind, PlotModel, Source};
-use super::series::{exact, near, range};
+use super::series::{exact, line_samples, near, paths_of, range};
 
 #[allow(
     clippy::too_many_lines,
@@ -45,6 +45,7 @@ pub(crate) fn annotation_lines(
     if a.kind == AnnotationKind::Area && (on_path(&a.series) || on_path(&a.series2)) {
         return area_between_paths(
             a,
+            model,
             functions,
             &name,
             start.zip(end).filter(|(lo, hi)| hi - lo != 0.),
@@ -66,8 +67,15 @@ pub(crate) fn annotation_lines(
     } else {
         width
     };
-    let place = |v| near(v, scale.unwrap_or(v));
+    // on a log axis a place is read against itself
+    let log = model.xmode == "log" && !(a.kind == AnnotationKind::Line && a.axis == "y");
+    let place = |v| near(v, scale.filter(|_| !log).unwrap_or(v));
     let x = place(x0);
+    // where a line on a log axis may start: with its curve, or a decade before it
+    let least = (model.series.iter().find(|s| s.id == a.series))
+        .and_then(|s| Expression::constant(&s.from))
+        .filter(|from| *from > 0. && *from <= x0)
+        .unwrap_or(x0 / 10.);
     if a.kind == AnnotationKind::Line {
         // only where the line is counts; the other number must be one TeX can reach
         let other = compute_bounds(model).one_or_near(a.axis != "y");
@@ -116,13 +124,22 @@ pub(crate) fn annotation_lines(
             opts(&[or(&a.place, place)])
         )
     };
-    let line = |lo, hi, slope: &str| {
-        let domain = format!("domain={}", range(lo, hi));
+    let line = |lo: f64, hi: f64, slope: &str| {
+        let domain = if log {
+            format!("domain={}:{}", place(lo.max(least)), place(hi))
+        } else {
+            format!("domain={}", range(lo, hi))
+        };
+        let samples = format!("samples={}", line_samples(model));
         format!(
             r"\addplot[{}] {{{f}({x})+{slope}*(x-({x}))}};",
-            opts(&["forget plot", &domain, "samples=2"])
+            opts(&["forget plot", &domain, &samples])
         )
     };
+    if log && x0.min(end.unwrap_or(x0)) <= 0. {
+        // a log axis has no place for it
+        return Vec::new();
+    }
     match a.kind {
         AnnotationKind::Point => {
             let base = if !matches!(model.axes.as_str(), "" | "box")
@@ -149,7 +166,11 @@ pub(crate) fn annotation_lines(
         }
         AnnotationKind::Tangent => {
             let half = width.unwrap_or(4.) / 4.;
-            let h = slope_step(x0, 4. * half);
+            let h = if log {
+                1e-3 * x0
+            } else {
+                slope_step(x0, 4. * half)
+            };
             let h = near(h, h);
             let slope = format!("({f}({x}+{h})-{f}({x}-{h}))/(2*{h})");
             vec![line(x0 - half, x0 + half, &slope), mark(&[x0])]
@@ -211,40 +232,68 @@ fn function_path(name: &str, range: &str, f: &str) -> String {
     )
 }
 
+/// The area between two curves of which one at least is drawn as named paths: a fill for each pair of
+/// their pieces that meet.
 fn area_between_paths(
     a: &Annotation,
+    model: &PlotModel,
     functions: &HashMap<&str, String>,
     name: &str,
     range: Option<(f64, f64)>,
     on_path: impl Fn(&str) -> bool,
 ) -> Vec<String> {
+    type Ends = Option<(f64, f64)>;
     if !on_path(&a.series) && !functions.contains_key(a.series.as_str()) {
         return Vec::new();
     }
-    let range = range.map(|(lo, hi)| (exact(lo.min(hi)), exact(lo.max(hi))));
+    let both = |a: Ends, b: Ends| match (a, b) {
+        (Some(a), Some(b)) => Some((a.0.max(b.0), a.1.min(b.1))),
+        (a, b) => a.or(b),
+    };
+    let range = range.map(|(lo, hi)| (lo.min(hi), lo.max(hi)));
+    let pieces = |id: &str| {
+        let series = model.series.iter().find(|s| s.id == id);
+        series.filter(|_| on_path(id)).map(paths_of)
+    };
+    let (first, second) = (pieces(&a.series), pieces(&a.series2));
+    // a curve with no path of its own is drawn as one, as far as the area or the other's pieces go
+    let covered = |paths: &Option<Vec<(String, Ends)>>| {
+        let ends = paths.iter().flatten().filter_map(|(_, ends)| *ends);
+        ends.reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)))
+    };
+    let across = range.or_else(|| covered(&first).or(covered(&second)));
     let mut lines = Vec::new();
-    let mut path = |id: &str, suffix| {
-        if on_path(id) {
-            return Some(format!("spx-{id}"));
-        }
-        let (lo, hi) = range.as_ref()?;
+    let mut own = |id: &str, suffix| {
+        let (lo, hi) = across?;
+        let (lo, hi) = (exact(lo), exact(hi));
         let name = format!("{name}-{suffix}");
         lines.push(if let Some(f) = functions.get(id) {
             function_path(&name, &format!("{lo}:{hi}"), f)
         } else {
             format!(r"\path[name path={name}] (axis cs:{lo},0) -- (axis cs:{hi},0);")
         });
-        Some(name)
+        Some(vec![(name, None)])
     };
-    let (Some(first), Some(second)) = (path(&a.series, 'a'), path(&a.series2, 'b')) else {
+    let (Some(first), Some(second)) = (
+        first.or_else(|| own(&a.series, 'a')),
+        second.or_else(|| own(&a.series2, 'b')),
+    ) else {
         return Vec::new();
     };
-    let clip = range.map_or_else(String::new, |(lo, hi)| {
-        format!(", soft clip={{domain={lo}:{hi}}}")
-    });
-    lines.push(format!(
-        r"\addplot[{}, fill opacity=0.3, forget plot] fill between[of={first} and {second}{clip}];",
-        fill(a)
-    ));
+    for (one, reach) in &first {
+        for (two, other) in &second {
+            let part = both(range, both(*reach, *other));
+            if part.is_some_and(|(lo, hi)| lo >= hi) {
+                continue;
+            }
+            let clip = part.map_or_else(String::new, |(lo, hi)| {
+                format!(", soft clip={{domain={}:{}}}", exact(lo), exact(hi))
+            });
+            lines.push(format!(
+                r"\addplot[{}, fill opacity=0.3, forget plot] fill between[of={one} and {two}{clip}];",
+                fill(a)
+            ));
+        }
+    }
     lines
 }

@@ -175,7 +175,7 @@ fn legacy_point_fit_and_waveform_helpers() {
         .unwrap()
         .model;
     assert_eq!(
-        fit_equation(&model.series[1], &model, 4).as_deref(),
+        fit_equation(&model.series[1], &model, 4, true).as_deref(),
         Some("5.533x")
     );
     let wave = |signal: &str, period: &str| {

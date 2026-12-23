@@ -8,7 +8,7 @@ use crate::studios::kit::{label_tex, num};
 use crate::units::{UnitWriter, maths_packages};
 
 use super::annotations::annotation_lines;
-use super::eval::{Expression, number};
+use super::eval::{Expression, number, written};
 use super::model::{AnnotationKind, MAX_SERIES, PlotModel, Source};
 pub use super::series::{Point, fit_equation, least_squares, points_of, waveform_points};
 use super::series::{near, series_lines};
@@ -27,7 +27,7 @@ pub(crate) fn fallback(text: &str, default: f64) -> f64 {
 fn bound(text: &str, scale: Option<f64>) -> Option<String> {
     number(text)
         .map(|v| near(v, scale.unwrap_or(v)))
-        .or_else(|| Expression::constant(text).map(|_| format!("{{{}}}", text.trim())))
+        .or_else(|| Expression::constant(text).map(|_| format!("{{{}}}", written(text.trim()))))
 }
 
 /// The two ends of a range, each as [`bound`] writes it.
@@ -72,7 +72,7 @@ pub fn ticks_of(axis: char, text: &str) -> Vec<String> {
     }
     let values = ticks
         .iter()
-        .map(|(at, _)| *at)
+        .map(|(at, _)| written(at))
         .collect::<Vec<_>>()
         .join(",");
     let mut keys = vec![format!("{axis}tick={{{values}}}")];
@@ -85,6 +85,7 @@ pub fn ticks_of(axis: char, text: &str) -> Vec<String> {
                 } else if let Some(v) = number(at) {
                     format!("${}$", near(v, tick_step(&ticks)))
                 } else {
+                    let at = written(at);
                     format!(r"$\pgfmathparse{{{at}}}\pgfmathprintnumber{{\pgfmathresult}}$")
                 };
                 format!("{{{text}}}")
@@ -234,7 +235,7 @@ fn axis_keys(model: &PlotModel, si: &mut UnitWriter, legends: bool) -> Vec<Strin
 
 fn function_x(expr: &str) -> String {
     let mut out = String::new();
-    let expr = or(expr.trim(), "x");
+    let expr = written(or(expr.trim(), "x"));
     let ident = |c: char| c.is_ascii_alphanumeric() || c == '_';
     let mut prev = None;
     let mut chars = expr.chars().peekable();
@@ -263,7 +264,7 @@ fn axis(model: &PlotModel, si: &mut UnitWriter, group: bool) -> Vec<String> {
             let mut legend = label_tex(s.legend.trim());
             if legend.is_empty()
                 && s.source == Source::Fit
-                && let Some(eq) = fit_equation(s, model, 4)
+                && let Some(eq) = fit_equation(s, model, 4, true)
             {
                 legend = format!("$y = {eq}$");
             }
@@ -311,6 +312,9 @@ fn axis(model: &PlotModel, si: &mut UnitWriter, group: bool) -> Vec<String> {
         }
     }
     if mixed {
+        // an empty entry at the end leaves pgfplots a comma it can't read in a legend below
+        let last = mixed_entries.iter().rposition(|legend| !legend.is_empty());
+        mixed_entries.truncate(last.map_or(0, |last| last + 1));
         lines.push(format!(r"\legend{{{}}}", mixed_entries.join(",")));
     }
     for annotation in &model.annotations {

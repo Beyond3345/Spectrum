@@ -3,6 +3,7 @@
 
 mod hand_edits;
 mod plot_form;
+mod plot_maths;
 
 use super::*;
 use crate::format::tests::fixtures;
