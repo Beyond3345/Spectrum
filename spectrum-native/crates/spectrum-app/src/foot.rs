@@ -4,7 +4,10 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use gpui_kit::{AnyElement, App, Bounds, Pixels, ScrollHandle, Window, div, prelude::*, px};
+use gpui_kit::{
+    AnyElement, App, Bounds, Pixels, ScrollHandle, Window, canvas, div, fill, linear_color_stop,
+    linear_gradient, prelude::*, px,
+};
 use spectrum_theme::SpectrumTheme;
 use spectrum_ui::{SpectrumIcon, icon};
 
@@ -44,6 +47,33 @@ pub(crate) fn reveal(
         scroll.set_offset(offset);
         window.defer(cx, |window, _| window.refresh());
     }
+}
+
+/// Over the foot of a list that is cut there: while there is more below, its last row fades out, so it reads as
+/// scrolling and not as cut.
+pub(crate) fn fade(scroll: &ScrollHandle, theme: &SpectrumTheme) -> impl IntoElement + use<> {
+    let (scroll, panel) = (scroll.clone(), theme.bg_panel);
+    canvas(
+        |_, _, _| (),
+        move |bounds, (), window, _| {
+            // asked when painting, once this frame's list has its size
+            if -scroll.offset().y + px(1.) < scroll.max_offset().y {
+                window.paint_quad(fill(
+                    bounds,
+                    linear_gradient(
+                        180.,
+                        linear_color_stop(panel.opacity(0.), 0.),
+                        linear_color_stop(panel, 1.),
+                    ),
+                ));
+            }
+        },
+    )
+    .absolute()
+    .bottom_0()
+    .left_0()
+    .right_0()
+    .h(px(28.))
 }
 
 /// The button over the thread's foot that goes back to it, while the user has scrolled away.

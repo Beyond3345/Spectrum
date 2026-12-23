@@ -15,7 +15,8 @@ use spectrum_ui::i18n::agents::Key as T;
 use spectrum_ui::input::Textarea;
 use spectrum_ui::menu::PopupMenuItem;
 use spectrum_ui::{
-    Icon, IconButton, IconName, PillButton, SpectrumIcon, icon, menu_button, panel, tr, tr_fill,
+    Icon, IconButton, IconName, PillButton, SpectrumIcon, fit_hint, icon, menu_button, panel, tr,
+    tr_fill,
 };
 
 use super::{AssistantEvent, AssistantPanel, Entry, markdown};
@@ -403,6 +404,7 @@ impl AssistantPanel {
         let selection = (self.selection)(cx);
         let calm = theme.toolbar(ToolbarSlot::Assistant);
         let use_selection = self.use_selection;
+        let hint = tr(cx, T::AssistantPlaceholder);
         // Blueprint 5's Send: a Calm Slate pill (Stop, quiet, while an answer comes)
         let send = if running {
             PillButton::secondary("assistant-send", tr(cx, T::Stop))
@@ -467,7 +469,13 @@ impl AssistantPanel {
                     .flex()
                     .items_end()
                     .gap(px(6.))
-                    .child(div().flex_1().min_w_0().child(Textarea::new(&self.input)))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .on_prepaint(fit_hint(&self.input, hint))
+                            .child(Textarea::new(&self.input).aria_label(hint)),
+                    )
                     .child(
                         div()
                             .debug_selector(|| "assistant-send-button".into())
@@ -575,6 +583,7 @@ impl Render for AssistantPanel {
                             .when(self.fix_offer, |d| d.child(Self::fix_card(&theme, cx)))
                             .when(short, |d| d.child(self.told_chips(&theme, cx))),
                     )
+                    .when(short, |d| d.child(crate::foot::fade(&self.scroll, &theme)))
                     .children(latest),
             )
             .children(self.review_bar(&theme, window, cx))
