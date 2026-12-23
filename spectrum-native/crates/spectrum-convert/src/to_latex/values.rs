@@ -2,9 +2,10 @@
 //! with `(1fr,) * 3` or counted by a name, and cells spread from an array of the document's own.
 //! Only what can be read without running Typst; anything else is None, and Typst draws it.
 
+use super::Ctx;
 use super::embedded::VALUE_DEPTH;
 use super::facts::{Facts, listed};
-use crate::typst_read::{Call, Node, SyntaxKind, call_of, parse_typst, significant};
+use crate::typst_read::{Call, Node, SyntaxKind, call_of, find_all, parse_typst, significant};
 
 /// The value a name of the document's own stands for, brackets around it gone.
 fn value_of<'a>(node: &'a Node, facts: &'a Facts) -> Option<&'a Node> {
@@ -112,16 +113,32 @@ fn spread_of(node: &Node) -> Option<&Node> {
 }
 
 /// Each column's width: `columns: 3`, `(1fr, auto)`, `(1fr,) * 3`, a name for one, or one width
-/// for a single column. Empty when none is given; None when only Typst can tell.
-pub(crate) fn columns(node: Option<&Node>, facts: &Facts) -> Option<Vec<String>> {
+/// for a single column. Empty when none is given; None when only Typst can tell, or when there are more than
+/// [`crate::MAX_COLUMNS`], which `ctx` then says.
+pub(crate) fn columns(node: Option<&Node>, ctx: &mut Ctx) -> Option<Vec<String>> {
+    let facts = &ctx.facts;
+    let wide = |n: usize| n > crate::MAX_COLUMNS;
     let Some(node) = node else {
         return Some(Vec::new());
     };
     if let Some(count) = int_of(node, facts) {
+        if wide(count) {
+            ctx.too_big = true;
+            return None;
+        }
         return Some(vec!["auto".to_owned(); count]);
     }
     if let Some(widths) = items(node, facts, 0) {
+        if wide(widths.len()) {
+            ctx.too_big = true;
+            return None;
+        }
         return Some(widths.iter().map(|w| w.text().to_owned()).collect());
+    }
+    // `(1fr,) * 900000000`
+    if !find_all(node, &mut |n, _| int_of(n, facts).is_some_and(wide)).is_empty() {
+        ctx.too_big = true;
+        return None;
     }
     let one = value_of(node, facts)?;
     matches!(one.kind, SyntaxKind::Auto | SyntaxKind::Numeric).then(|| vec![one.text().to_owned()])
@@ -166,16 +183,16 @@ fn write(node: &Node, facts: &Facts) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::to_latex::{Ctx, prepare_typst};
+    use crate::to_latex::prepare_typst;
 
-    fn facts() -> Facts {
+    fn ctx() -> Ctx {
         let mut ctx = Ctx::default();
         prepare_typst(
             "#let n = 3\n#let w = (1fr, auto)\n#let rows = (([a], [b]), ([c], [d]))\n#let head = ([H],)\n#let me = (..me,)\n#let many = rows.map(r => r.at(0))\n",
             &mut ctx,
             "main.typ",
         );
-        ctx.facts
+        ctx
     }
 
     fn arg(text: &str) -> Node {
@@ -185,8 +202,8 @@ mod tests {
     // convert-b-06
     #[test]
     fn columns_are_counted_through_names_and_repeats() {
-        let facts = facts();
-        let read = |text: &str| columns(Some(&arg(text)), &facts).map(|w| w.join(" "));
+        let mut ctx = ctx();
+        let mut read = |text: &str| columns(Some(&arg(text)), &mut ctx).map(|w| w.join(" "));
         assert_eq!(read("n").as_deref(), Some("auto auto auto"));
         assert_eq!(read("(1fr,) * 3").as_deref(), Some("1fr 1fr 1fr"));
         assert_eq!(read("n * (1fr,)").as_deref(), Some("1fr 1fr 1fr"));
@@ -197,13 +214,32 @@ mod tests {
         assert_eq!(read("50%").as_deref(), Some("50%"));
         assert_eq!(read("rows.first().len()"), None);
         assert_eq!(read("me"), None);
-        assert_eq!(columns(None, &facts), Some(Vec::new()));
+        assert!(!ctx.too_big);
+        assert_eq!(columns(None, &mut ctx), Some(Vec::new()));
+    }
+
+    // B-282
+    #[test]
+    fn a_table_of_too_many_columns_is_said_to_be_one() {
+        for text in [
+            "1001",
+            "900000000",
+            "(1fr,) * 1001",
+            "(1fr, auto) * 900000000",
+        ] {
+            let mut ctx = ctx();
+            assert_eq!(columns(Some(&arg(text)), &mut ctx), None);
+            assert!(ctx.too_big, "{text}");
+        }
+        let mut ctx = ctx();
+        assert_eq!(columns(Some(&arg("1000")), &mut ctx).unwrap().len(), 1000);
+        assert!(!ctx.too_big);
     }
 
     // convert-b-07
     #[test]
     fn spread_arrays_are_written_out() {
-        let facts = facts();
+        let facts = ctx().facts;
         let read = |text: &str| {
             let root = parse_typst(text);
             written_out(&call_of(root.children.get(1)).unwrap(), &facts)

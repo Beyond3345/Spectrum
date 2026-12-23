@@ -21,6 +21,15 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::PandocCouldntRead => "pandoc couldn’t read the document.",
         Key::PandocCouldntReadWhy => "pandoc couldn’t read the document: {why}",
         Key::PandocCouldntReadFile => "pandoc couldn’t read “{file}”: {why}",
+        Key::PandocTooSlow => {
+            "pandoc was still reading “{file}” after a minute, so it was stopped. Look for tables or formulas nested many levels deep."
+        }
+        Key::TooDeep => {
+            "“{file}” nests too deeply to convert. Look for brackets, lists or environments many levels inside each other."
+        }
+        Key::TooBig => {
+            "“{file}” has a table or grid too big to convert: the most is 1,000 columns, or 100,000 cells."
+        }
         Key::TypstMissing => "Typst isn’t available in this copy of Spectrum.",
         Key::NoBegin => {
             "“{file}” has no \\begin{document}, so it isn’t a LaTeX document Spectrum can convert."

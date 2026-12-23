@@ -24,6 +24,11 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::PandocCouldntRead => "pandoc 无法读取这个文档。",
         Key::PandocCouldntReadWhy => "pandoc 无法读取这个文档：{why}",
         Key::PandocCouldntReadFile => "pandoc 无法读取“{file}”：{why}",
+        Key::PandocTooSlow => {
+            "pandoc 读取“{file}”超过一分钟仍未完成，已将它停止。请检查是否有层层嵌套的表格或公式。"
+        }
+        Key::TooDeep => "“{file}”的嵌套层数太多，无法转换。请检查层层相套的括号、列表或环境。",
+        Key::TooBig => "“{file}”中有表格或网格太大，无法转换：最多 1,000 列或 100,000 个单元格。",
         Key::TypstMissing => "这份 Spectrum 中没有 Typst。",
         Key::NoBegin => "“{file}”没有 \\begin{document}，因此不是 Spectrum 可以转换的 LaTeX 文档。",
         Key::Beamer => {

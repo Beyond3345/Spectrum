@@ -7,7 +7,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use super::checks::{Checks, Count, UseCheck};
-use super::common::{APP_VERSION, iso_now};
+use super::common::APP_VERSION;
 use crate::ConvertError;
 
 /// Something the conversion approximated or left out, where it is in the source.
@@ -69,6 +69,8 @@ pub(crate) struct NotesInput<'a> {
     pub checks: &'a Checks,
     pub notes: &'a [Note],
     pub pictures: &'a [String],
+    /// The user's own date.
+    pub today: &'a str,
 }
 
 fn of(c: &UseCheck) -> String {
@@ -162,6 +164,7 @@ pub(crate) fn notes_text(input: &NotesInput<'_>) -> String {
         checks,
         notes,
         pictures,
+        today,
     } = input;
     let floats = floats_cell(checks, from, to);
     let words = words_cell(checks);
@@ -191,8 +194,7 @@ pub(crate) fn notes_text(input: &NotesInput<'_>) -> String {
         "# Conversion notes".to_owned(),
         String::new(),
         format!(
-            "Spectrum {APP_VERSION} converted this project from {from} ({source}) to {to} ({out}) on {}. The original project was not changed.",
-            &iso_now()[..10]
+            "Spectrum {APP_VERSION} converted this project from {from} ({source}) to {to} ({out}) on {today}. The original project was not changed.",
         ),
         String::new(),
         "## Checks".to_owned(),
@@ -295,6 +297,7 @@ mod tests {
             checks: &checks,
             notes: &[Note::new("main.tex", Some(3), "Something.")],
             pictures: &["diagrams/converted-1.pdf, from …".to_owned()],
+            today: "2026-11-29",
         });
         assert!(text.contains("| Compiles | yes, with no errors or warnings |"));
         assert!(text.contains("| Floats | 2 tables |"));

@@ -50,10 +50,13 @@ struct Layout<'a> {
     slot: usize,
     /// Only Typst can tell where a cell goes.
     unread: bool,
+    too_big: bool,
 }
 
-/// No table is longer than this; a typo's isn't worth the memory.
+/// No table is longer than this, nor has more cells, where one cell says how far it goes; a typo's isn't worth the
+/// memory.
 const MAX_ROWS: usize = 10_000;
+const MAX_CELLS: usize = 100_000;
 
 static TABLE_PART: LazyLock<Regex> =
     LazyLock::new(|| re(r"^table\.(hline|vline|header|footer|cell)$"));
@@ -178,10 +181,21 @@ impl<'a> Layout<'a> {
                     } else {
                         self.named_place(x, y)
                     };
-                    let spans = colspan.unwrap_or(1).max(rowspan.unwrap_or(1));
+                    let rows = rowspan.unwrap_or(1).max(1).saturating_add(match at {
+                        Some(at) => at / self.cols,
+                        None => y.unwrap_or(0),
+                    });
+                    // this one cell would make it so, not the rows written before it
+                    if rows > self.grid.len() + 1
+                        && (rows > MAX_ROWS || rows.saturating_mul(self.cols) > MAX_CELLS)
+                    {
+                        self.too_big = true;
+                        return;
+                    }
                     match at {
                         Some(at)
-                            if spans < MAX_ROWS
+                            // Typst refuses a cell wider than the table
+                            if colspan.unwrap_or(1) <= self.cols
                                 && !["x", "y", "colspan", "rowspan"].into_iter().any(set) =>
                         {
                             self.place(
@@ -257,7 +271,7 @@ pub(crate) fn table_record(
 ) -> Option<Kind> {
     let written = written_out(call, &ctx.facts)?;
     let call = &call_of(Some(&written))?;
-    let mut widths = columns(call.named("columns"), &ctx.facts)?;
+    let mut widths = columns(call.named("columns"), ctx)?;
     if widths.is_empty() {
         // no columns at all is one column, as Typst lays it out
         widths.push("auto".to_owned());
@@ -273,9 +287,11 @@ pub(crate) fn table_record(
         header: 0,
         slot: 0,
         unread: false,
+        too_big: false,
     };
     layout.visit(&call.args);
-    if layout.unread {
+    ctx.too_big |= layout.too_big;
+    if layout.unread || layout.too_big {
         return None;
     }
     let (grid, header) = (&layout.grid, layout.header);

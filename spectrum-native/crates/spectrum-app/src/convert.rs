@@ -452,6 +452,7 @@ impl ConvertView {
                         engine: ask.engine,
                         typst_version: ask.typst_version.clone(),
                         font_dirs: bundled_cjk_fonts().into_iter().collect(),
+                        today: chrono::Local::now().format("%Y-%m-%d").to_string(),
                     };
                     spawn_tokio(async move {
                         let on_step = move |step: &str| {

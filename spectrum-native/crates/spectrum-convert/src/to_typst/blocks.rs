@@ -83,7 +83,8 @@ pub(crate) fn block_pass(text: &str, st: &mut State, ctx: &mut Ctx) -> String {
                 count: if columns.is_nan() || columns == 0.0 {
                     2.0
                 } else {
-                    columns
+                    // multicol's own limit
+                    columns.min(20.0)
                 },
                 body: piece(st, ctx, body, true),
             }

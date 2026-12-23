@@ -305,7 +305,7 @@ pub(crate) fn figure_record(call: &Call<'_>, st: &mut State, ctx: &mut Ctx) -> O
             Some("horizon") => FigureAlign::Centre,
             _ => FigureAlign::Bottom,
         };
-        let columns = columns(grid.named("columns"), &ctx.facts)
+        let columns = columns(grid.named("columns"), ctx)
             .filter(|widths| !widths.is_empty())
             .map_or(panels.len(), |widths| widths.len());
         return figure(Layout::Sub {
@@ -476,7 +476,7 @@ fn shares(widths: &[String]) -> Vec<f64> {
 /// by side, or a plain grid as a tabular; a picture when only Typst can tell its cells.
 pub(crate) fn grid_record(call: &Call<'_>, st: &mut State, ctx: &mut Ctx) -> Kind {
     let written = written_out(call, &ctx.facts);
-    let widths = columns(call.named("columns"), &ctx.facts);
+    let widths = columns(call.named("columns"), ctx);
     // a cell over several columns or rows, or at a place of its own, needs Typst's own layout
     let merged = find_all(call.node, &mut |n, _| {
         call_of(Some(n)).is_some_and(|c| {

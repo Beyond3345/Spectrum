@@ -150,10 +150,10 @@ pub(super) fn suggestions(
     })
 }
 
-/// The spelling and grammar checkers, loaded once per run and again for another English.
 /// A downloaded dictionary; of one that isn't here or didn't open, when its folder last changed.
 type Opened = Result<Arc<Mutex<DownloadedSpeller>>, Option<SystemTime>>;
 
+/// The spelling and grammar checkers, loaded once per run and again for another English.
 pub(super) struct Checkers {
     /// `None` when the dictionaries aren't found.
     speller: Option<Mutex<EnglishSpeller>>,

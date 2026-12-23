@@ -24,6 +24,11 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::PandocCouldntRead => "pandoc 無法讀取這份文件。",
         Key::PandocCouldntReadWhy => "pandoc 無法讀取這份文件：{why}",
         Key::PandocCouldntReadFile => "pandoc 無法讀取「{file}」：{why}",
+        Key::PandocTooSlow => {
+            "pandoc 讀取「{file}」超過一分鐘仍未完成，已將它停止。請檢查是否有層層巢狀的表格或公式。"
+        }
+        Key::TooDeep => "「{file}」的巢狀層數太多，無法轉換。請檢查層層相套的括號、清單或環境。",
+        Key::TooBig => "「{file}」中有表格或網格太大，無法轉換：最多 1,000 欄或 100,000 個儲存格。",
         Key::TypstMissing => "這份 Spectrum 沒有 Typst。",
         Key::NoBegin => {
             "「{file}」沒有 \\begin{document}，因此不是 Spectrum 可以轉換的 LaTeX 文件。"

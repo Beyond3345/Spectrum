@@ -256,6 +256,7 @@ fn a_refused_conversion_says_why_in_the_uis_language() {
         engine: LatexEngine::default(),
         typst_version: String::new(),
         font_dirs: Vec::new(),
+        today: String::new(),
     };
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let said = [Locale::ZhTw, Locale::ZhCn, Locale::EnAu].map(|locale| {

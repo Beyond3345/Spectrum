@@ -25,6 +25,7 @@ pub(super) fn parse_tex(tex: &str) -> Option<TexNode> {
     let mut parser = Parser {
         tokens: &tokens,
         alignment_depth: 0,
+        depth: 0,
     };
     parser.closure(0, None).map(|(node, _)| node)
 }
@@ -97,7 +98,12 @@ struct Parser<'a> {
     tokens: &'a [TexToken],
     /// How many `\begin ... \end` levels deep the parser is.
     alignment_depth: i32,
+    /// How many expressions the parser is inside.
+    depth: usize,
 }
+
+/// No formula nests deeper than this. One that does isn't parsed, as what walks its tree would run out of stack.
+const MAX_DEPTH: usize = 200;
 
 impl Parser<'_> {
     fn token_is(&self, pos: usize, ty: TexTokenType, value: &str) -> bool {
@@ -214,6 +220,16 @@ impl Parser<'_> {
 
     /// `parseNextExprWithoutSupSub`.
     fn expr_without_scripts(&mut self, start: usize) -> Parsed {
+        if self.depth == MAX_DEPTH {
+            return None;
+        }
+        self.depth += 1;
+        let parsed = self.expr_inside(start);
+        self.depth -= 1;
+        parsed
+    }
+
+    fn expr_inside(&mut self, start: usize) -> Parsed {
         let first = self.tokens.get(start)?;
         match first.ty {
             Element | Literal | TexTokenType::Comment | Space | Newline => {

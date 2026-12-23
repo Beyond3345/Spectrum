@@ -36,6 +36,7 @@ use crate::to_latex::{
     Ctx, Picture, State, assemble_latex, babel_of, cjk_in, latex_preamble, letters_in,
     mark_typst_input, no_code_letter, out_path, prepare_typst, re, typst_facts, typst_path,
 };
+use crate::typst_read::too_deep;
 use crate::typst_read::{Uses, typst_uses};
 
 /// One file of the document as converted.
@@ -75,22 +76,32 @@ fn write(staging: &Path, rel: &str, contents: &[u8]) -> Result<(), ConvertError>
     std::fs::write(path, contents).map_err(written(rel))
 }
 
+/// Refuses a file whose brackets nest too deep to read.
+fn check_depth(rel: &str, text: &str) -> Result<(), ConvertError> {
+    if too_deep(text) {
+        return Err(ConvertError::refused_with(K::TooDeep, &[("file", &rel)]));
+    }
+    Ok(())
+}
+
 /// Every file the document is made of, the main file first, each with what it names and uses.
 fn document_files(
     root: &Path,
     doc: &str,
     main_text: &str,
     files: &BTreeSet<String>,
-) -> (Vec<String>, Vec<Uses>) {
+) -> Result<(Vec<String>, Vec<Uses>), ConvertError> {
     let mut order = vec![doc.to_owned()];
     let mut uses = Vec::new();
     let mut i = 0;
     while i < order.len() {
-        let found = if i == 0 {
-            typst_uses(main_text)
+        let text = if i == 0 {
+            main_text.to_owned()
         } else {
-            typst_uses(&read_rel(root, &order[i]).unwrap_or_default())
+            read_rel(root, &order[i]).unwrap_or_default()
         };
+        check_depth(&order[i], &text)?;
+        let found = typst_uses(&text);
         for include in &found.includes {
             let rel = typst_path(include, &order[i]);
             if files.contains(&rel) && !order.contains(&rel) {
@@ -100,7 +111,7 @@ fn document_files(
         uses.push(found);
         i += 1;
     }
-    (order, uses)
+    Ok((order, uses))
 }
 
 /// The files the new project keeps: images and data, the Typst drawings as the source of their
@@ -175,7 +186,7 @@ pub(super) fn read_project(
     // a project converted from LaTeX: its record says what to put back
     let previous = conversion_record(root, "latex");
     // every file the document is made of, the main file first
-    let (order, uses) = document_files(root, doc, &main_text, files);
+    let (order, uses) = document_files(root, doc, &main_text, files)?;
     let mut texts = vec![main_text];
     for rel in &order[1..] {
         texts.push(read(rel)?);
@@ -207,8 +218,10 @@ pub(super) fn read_project(
     for name in &uses[0].imports {
         let rel = typst_path(name, doc);
         if files.contains(&rel) {
+            let text = read(&rel)?;
+            check_depth(&rel, &text)?;
             ctx.importing = true;
-            prepare_typst(&read(&rel)?, &mut ctx, &rel);
+            prepare_typst(&text, &mut ctx, &rel);
             ctx.importing = false;
         }
     }
@@ -216,6 +229,9 @@ pub(super) fn read_project(
     for (rel, text) in order.iter().zip(&texts) {
         let kept = keep_regions(text, rel, previous.as_ref());
         let made = prepare_typst(&kept.text, &mut ctx, rel);
+        if ctx.too_big {
+            return Err(ConvertError::refused_with(K::TooBig, &[("file", rel)]));
+        }
         prepared.push(Converted {
             src: rel.clone(),
             out: out_path(rel),
@@ -545,6 +561,7 @@ pub async fn typst_to_latex(
             checks: &checks,
             notes: &notes,
             pictures: &pictures,
+            today: &options.today,
         },
     )?;
     write(

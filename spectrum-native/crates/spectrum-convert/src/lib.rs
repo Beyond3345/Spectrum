@@ -20,6 +20,10 @@ mod to_typst;
 mod typst_read;
 mod units;
 
+/// No table or grid of a document converted has more columns than this: one that does is a typo or a test, and laying
+/// it out takes minutes and gigabytes.
+pub(crate) const MAX_COLUMNS: usize = 1000;
+
 pub use error::ConvertError;
 pub use regions::Region;
 pub use service::{

@@ -34,6 +34,12 @@ crate::area! {
         PandocCouldntReadWhy,
         /// …: with the file of the document and what it said.
         PandocCouldntReadFile,
+        /// pandoc took over a minute on a file.
+        PandocTooSlow,
+        /// A file with brackets, lists or environments inside each other too many times over.
+        TooDeep,
+        /// A file with a table or a grid of over 1,000 columns or 100,000 cells.
+        TooBig,
         /// No Typst to check the conversion with.
         TypstMissing,
         /// A .tex file that isn't a whole document.

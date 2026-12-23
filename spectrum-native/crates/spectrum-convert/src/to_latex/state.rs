@@ -410,6 +410,8 @@ pub(crate) struct Ctx {
     /// The keys cited in the output.
     pub cites_out: Vec<String>,
     pub notes: Vec<Note>,
+    /// A table or a grid is too big to convert ([`crate::MAX_COLUMNS`]).
+    pub too_big: bool,
     /// The project's files, which an `#include` must be one of.
     pub files: BTreeSet<String>,
     pub tex_sources: BTreeMap<String, TexSource>,
