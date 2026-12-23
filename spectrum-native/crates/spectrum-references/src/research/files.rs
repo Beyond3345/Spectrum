@@ -74,25 +74,31 @@ fn stem_of(r: &ResearchResult) -> String {
     } else {
         r.in_bib.clone()
     };
+    let clean = file_stem(&stem);
+    if clean.is_empty() {
+        file_stem(&r.id)
+    } else {
+        clean
+    }
+}
+
+/// A key as a file name: letters (of any script, so two authors' `王2020` and `李2020` stay apart) and digits,
+/// the rest as `-`; never a Windows device name. Get PDF saves under it and the agent finds the paper by it.
+pub(crate) fn file_stem(key: &str) -> String {
     let mut clean = String::new();
-    for c in stem.chars() {
-        if c.is_ascii_alphanumeric() || c == '_' || c == '-' {
+    for c in key.chars() {
+        if c.is_alphanumeric() || c == '_' || c == '-' {
             clean.push(c);
         } else if !clean.ends_with('-') {
             clean.push('-');
         }
     }
     let clean = clean.trim_matches('-');
-    let clean = if clean.is_empty() {
-        r.id.as_str()
-    } else {
-        clean
-    };
     let head = clean.split('.').next().unwrap_or("").to_lowercase();
     let device = ["con", "prn", "aux", "nul"].contains(&head.as_str())
         || ((head.starts_with("com") || head.starts_with("lpt"))
             && head.len() == 4
-            && head[3..].chars().all(|c| c.is_ascii_digit()));
+            && head.ends_with(|c: char| c.is_ascii_digit()));
     if device {
         format!("{}_{}", &clean[..3], &clean[3..])
     } else {
@@ -402,6 +408,11 @@ mod tests {
             ..r.clone()
         };
         assert_eq!(stem_of(&keyed), "con_");
+        let keyed = ResearchResult {
+            in_bib: "王2020".into(),
+            ..ResearchResult::default()
+        };
+        assert_eq!(stem_of(&keyed), "王2020");
         let session = ResearchSession {
             question: "transformers".into(),
             runs: vec![super::super::ResearchRun {

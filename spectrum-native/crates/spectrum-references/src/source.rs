@@ -16,11 +16,13 @@ use crate::dedupe::bib_identity;
 use crate::detect::{ItemKind, clean_doi, detect_input};
 use crate::error::RefError;
 use crate::resolve::Resolver;
+use crate::text::is_cjk;
 
 /// What one `read_source` call gives at most: pages, and characters of them.
 const MAX_PAGES: usize = 8;
 const MAX_CHARS: usize = 40_000;
 const MIN_QUOTE_WORDS: usize = 6;
+const MIN_QUOTE_CJK: usize = 10;
 
 /// Which source the agent asked for: one of a DOI, an arXiv id, a `.bib` key or a project PDF.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -120,15 +122,7 @@ fn arxiv_of_doi(doi: &str) -> String {
 
 /// The file name Get PDF saves a key's paper under (`research/papers/<key>.pdf`).
 fn saved_pdf(key: &str) -> String {
-    let mut stem = String::new();
-    for c in key.chars() {
-        if c.is_ascii_alphanumeric() || c == '_' || c == '-' {
-            stem.push(c);
-        } else if !stem.ends_with('-') {
-            stem.push('-');
-        }
-    }
-    format!("research/papers/{stem}.pdf")
+    format!("research/papers/{}.pdf", crate::research::file_stem(key))
 }
 
 /// Finds the source (2.8's `findSource`): a project PDF by path, a key's saved PDF or its DOI or arXiv id,
@@ -156,8 +150,8 @@ pub async fn locate_source(
         let id = bib_identity(entry, file);
         if id.doi.is_empty() && id.arxiv.is_empty() {
             return Err(RefError::NotFound(format!(
-                "{} has no DOI or arXiv id to find its text by. Add one, or save its PDF in research/papers/{}.pdf.",
-                ask.key, ask.key
+                "{} has no DOI or arXiv id to find its text by. Add one, or save its PDF as {saved}.",
+                ask.key
             )));
         }
         let by_id = SourceAsk {
@@ -425,12 +419,24 @@ fn letters(text: &str) -> String {
         .collect()
 }
 
+/// The words of four letters or more; Chinese and Japanese, which part no words, as each two characters running.
 fn long_words(text: &str) -> Vec<String> {
-    text.to_lowercase()
-        .split(|c: char| !c.is_alphabetic())
-        .filter(|w| w.chars().count() >= 4)
-        .map(str::to_owned)
-        .collect()
+    let mut out = Vec::new();
+    for run in text.to_lowercase().split(|c: char| !c.is_alphabetic()) {
+        out.extend(
+            run.split(is_cjk)
+                .filter(|w| w.chars().count() >= 4)
+                .map(str::to_owned),
+        );
+        let chars: Vec<char> = run.chars().collect();
+        out.extend(
+            chars
+                .windows(2)
+                .filter(|two| two.iter().all(|c| is_cjk(*c)))
+                .map(String::from_iter),
+        );
+    }
+    out
 }
 
 /// Whether most of the claim's longer words are on its line, the one before or the two after.
@@ -575,13 +581,16 @@ pub fn prepare_claim<S: std::hash::BuildHasher>(
         return Ok((row, None));
     }
     let quote = short(input, "quote", 600);
-    let words = quote
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|w| !w.is_empty())
-        .count();
+    // ten characters of Chinese or Japanese say about what six words do
+    let characters = quote.chars().filter(|c| is_cjk(*c)).count();
+    let words = characters * MIN_QUOTE_WORDS / MIN_QUOTE_CJK
+        + quote
+            .split(|c: char| !c.is_alphanumeric() || is_cjk(c))
+            .filter(|w| !w.is_empty())
+            .count();
     if words < MIN_QUOTE_WORDS {
         return bad(format!(
-            "A claim rated {rating_word} needs the source’s own words in quote: at least {MIN_QUOTE_WORDS} words, copied from read_source’s text."
+            "A claim rated {rating_word} needs the source’s own words in quote: at least {MIN_QUOTE_WORDS} words (or {MIN_QUOTE_CJK} Chinese or Japanese characters), copied from read_source’s text."
         ));
     }
     let ask = SourceAsk::from_input(input.get("source").unwrap_or(&Value::Null));
@@ -718,6 +727,36 @@ mod tests {
         assert!(place_quote(&mut made_up, &paper(), 0).is_err());
     }
 
+    /// references-21
+    #[test]
+    fn a_chinese_claim_and_quote_are_measured_in_characters() {
+        let doc = "引言。\n該模型在測試集上達到很高的準確率 \\cite{a}。\n";
+        let known: HashSet<String> = ["a".to_owned()].into();
+        let ask = |claim: &str, quote: &str| {
+            let input = json!({
+                "claim": claim, "file": "main.tex", "line": 2, "keys": ["a"],
+                "rating": "supported", "quote": quote, "source": { "key": "a" }
+            });
+            prepare_claim(&input, Some(doc), &known, "c".into(), "now".into())
+                .map(|_| ())
+                .map_err(|e| e.notice().detail)
+        };
+        let quote = "模型在測試集上的準確率達到百分之九十一";
+        assert_eq!(ask("該模型在測試集上達到很高的準確率", quote), Ok(()));
+        // the claim as the agent shortens it, as an English one may be
+        assert_eq!(ask("模型在測試集上達到高準確率", quote), Ok(()));
+        assert!(
+            ask("模型在測試集上達到高準確率", "準確率達到九成")
+                .unwrap_err()
+                .contains("10 Chinese")
+        );
+        assert!(
+            ask("天氣晴朗適合郊遊", quote)
+                .unwrap_err()
+                .starts_with("The claim is not at")
+        );
+    }
+
     #[test]
     fn arxiv_ids_come_from_links_and_dois() {
         assert_eq!(
@@ -733,5 +772,8 @@ mod tests {
             saved_pdf("Smith 2020:x"),
             "research/papers/Smith-2020-x.pdf"
         );
+        // references-22: another author's paper is never read for this one's
+        assert_eq!(saved_pdf("王2020"), "research/papers/王2020.pdf");
+        assert_eq!(saved_pdf("con"), "research/papers/con_.pdf");
     }
 }
