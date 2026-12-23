@@ -146,3 +146,39 @@ fn the_language_server_follows_a_rename(cx: &mut TestAppContext) {
         w.docs[0].rel == Path::new("c.txt") && w.docs[0].marks.lsp.is_empty()
     });
 }
+
+/// workspace-25
+#[gpui_kit::test]
+fn fix_with_ai_opens_a_closed_file_first(cx: &mut TestAppContext) {
+    let mut t = open(&[("main.tex", "main\n")], cx);
+    std::fs::write(t.root.join("chapter.tex"), "chapter text\n").unwrap();
+    t.update(WorkspaceView::refresh);
+    t.wait("the chapter in the tree", |w, _| {
+        w.items.iter().any(|i| i.rel == Path::new("chapter.tex"))
+    });
+    let asked: Rc<RefCell<Vec<String>>> = Rc::default();
+    let sink = asked.clone();
+    t.update(|w, window, cx| {
+        w.set_assistant_source(Rc::new(move |_, request| {
+            sink.borrow_mut().push(format!("{request:?}"));
+            futures::stream::pending().boxed()
+        }));
+        let fix = ReviewEvent::Fix {
+            prompt: "Fix this".into(),
+            file: Some("chapter.tex".into()),
+            line: Some(1),
+        };
+        w.set_tools_tab(spectrum_theme::ToolsTab::Review, window, cx);
+        let panel = w.review_panel().cloned().unwrap();
+        w.on_review_event(&panel, &fix, window, cx);
+    });
+    for _ in 0..200 {
+        t.pause();
+        if !asked.borrow().is_empty() {
+            break;
+        }
+    }
+    let asked = asked.borrow();
+    assert_eq!(asked.len(), 1, "the question was sent");
+    assert!(asked[0].contains("chapter text"), "{}", asked[0]);
+}
