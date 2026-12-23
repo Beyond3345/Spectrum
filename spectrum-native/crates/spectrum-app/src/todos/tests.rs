@@ -265,3 +265,17 @@ fn add_through_the_store_still_lands_above_the_list(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert_eq!(cx.read(|cx| h.store.read(cx).mine().len()), 1);
 }
+
+/// panels-28
+#[gpui_kit::test]
+fn a_new_to_do_that_cant_be_saved_goes(cx: &mut TestAppContext) {
+    let (h, dir, cx) = panel(cx, Vec::new(), Groups::default());
+    let folder = dir.path().join(".spectrum");
+    let _ = std::fs::remove_dir_all(&folder);
+    // a file where the folder belongs
+    std::fs::write(&folder, "").unwrap();
+    let new = Todo::new("new".into(), "Not saved", None, None);
+    h.store.update(cx, |s, cx| s.save(new, cx));
+    cx.run_until_parked();
+    assert_eq!(h.store.read_with(cx, |s, _| s.mine().len()), 0);
+}

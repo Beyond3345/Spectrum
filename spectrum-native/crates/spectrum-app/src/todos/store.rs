@@ -204,6 +204,7 @@ impl TodoStore {
             .map(|i| self.mine.remove(i));
         self.mine.push(todo.clone());
         self.changed(cx);
+        let id = todo.id.clone();
         let root = self.root.clone();
         cx.spawn(async move |this, cx| {
             let saved = cx
@@ -212,8 +213,8 @@ impl TodoStore {
                 .await;
             if let Err(err) = saved {
                 let _ = this.update(cx, |this, cx| {
-                    this.mine
-                        .retain(|t| Some(&t.id) != old.as_ref().map(|o| &o.id));
+                    // a new one has no earlier copy to put back: it goes
+                    this.mine.retain(|t| t.id != id);
                     this.mine.extend(old);
                     Self::failed(cx, K::TodoCouldntSave, &err);
                     this.changed(cx);
