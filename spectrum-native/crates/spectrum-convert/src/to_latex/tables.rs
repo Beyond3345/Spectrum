@@ -48,7 +48,12 @@ struct Layout<'a> {
     rules: Vec<(usize, Vec<Rule>)>,
     header: usize,
     slot: usize,
+    /// Only Typst can tell where a cell goes.
+    unread: bool,
 }
+
+/// No table is longer than this; a typo's isn't worth the memory.
+const MAX_ROWS: usize = 10_000;
 
 static TABLE_PART: LazyLock<Regex> =
     LazyLock::new(|| re(r"^table\.(hline|vline|header|footer|cell)$"));
@@ -69,8 +74,27 @@ impl<'a> Layout<'a> {
         self.free() / self.cols
     }
 
-    fn place(&mut self, node: Option<&'a Node>, colspan: usize, rowspan: usize) {
-        let at = self.free();
+    /// Where a cell goes that names its column, its row or both, as Typst finds it: the first free
+    /// row of its column, the first free column of its row. None when Typst would refuse it.
+    fn named_place(&self, x: Option<usize>, y: Option<usize>) -> Option<usize> {
+        if x.is_some_and(|x| x >= self.cols) || y.is_some_and(|y| y >= MAX_ROWS) {
+            return None;
+        }
+        let is_free = |at: &usize| !self.taken.contains(at);
+        match (x, y) {
+            (Some(x), Some(y)) => Some(y * self.cols + x).filter(is_free),
+            (Some(x), None) => (0..MAX_ROWS).map(|r| r * self.cols + x).find(is_free),
+            (None, Some(y)) => (0..self.cols).map(|c| y * self.cols + c).find(is_free),
+            (None, None) => None,
+        }
+    }
+
+    /// Starts a row, as a header, a footer and what follows a header do.
+    fn new_row(&mut self) {
+        self.slot = self.free().div_ceil(self.cols) * self.cols;
+    }
+
+    fn place(&mut self, at: usize, node: Option<&'a Node>, colspan: usize, rowspan: usize) {
         let (r, c) = (at / self.cols, at % self.cols);
         for i in 0..rowspan {
             for j in 0..colspan {
@@ -106,7 +130,8 @@ impl<'a> Layout<'a> {
                 Some(TABLE_PART.captures(name)?[1].to_owned())
             });
             let (Some(sub), Some(part)) = (sub, part) else {
-                self.place(item.value, 1, 1);
+                let at = self.free();
+                self.place(at, item.value, 1, 1);
                 continue;
             };
             let number = |name: &str| {
@@ -134,16 +159,41 @@ impl<'a> Layout<'a> {
                     }
                 }
                 "header" | "footer" => {
+                    self.new_row();
                     self.visit(&sub.args);
                     if part == "header" {
-                        self.header = self.header.max(self.row_of_next());
+                        self.header = self.header.max(self.grid.len());
+                        self.slot = self.slot.max(self.header * self.cols);
                     }
                 }
-                "cell" => self.place(
-                    body_of(&sub, 0),
-                    number("colspan").unwrap_or(1),
-                    number("rowspan").unwrap_or(1),
-                ),
+                "cell" => {
+                    let set = |name: &str| {
+                        sub.named(name)
+                            .is_some_and(|n| !matches!(n.kind, SyntaxKind::Auto | SyntaxKind::Int))
+                    };
+                    let (x, y) = (number("x"), number("y"));
+                    let (colspan, rowspan) = (number("colspan"), number("rowspan"));
+                    let at = if x.is_none() && y.is_none() {
+                        Some(self.free())
+                    } else {
+                        self.named_place(x, y)
+                    };
+                    let spans = colspan.unwrap_or(1).max(rowspan.unwrap_or(1));
+                    match at {
+                        Some(at)
+                            if spans < MAX_ROWS
+                                && !["x", "y", "colspan", "rowspan"].into_iter().any(set) =>
+                        {
+                            self.place(
+                                at,
+                                body_of(&sub, 0),
+                                colspan.unwrap_or(1),
+                                rowspan.unwrap_or(1),
+                            );
+                        }
+                        _ => self.unread = true,
+                    }
+                }
                 _ => {}
             }
         }
@@ -222,8 +272,12 @@ pub(crate) fn table_record(
         rules: Vec::new(),
         header: 0,
         slot: 0,
+        unread: false,
     };
     layout.visit(&call.args);
+    if layout.unread {
+        return None;
+    }
     let (grid, header) = (&layout.grid, layout.header);
     let rows = grid.len();
     let body = &grid[header.min(rows)..];

@@ -578,3 +578,22 @@ async fn code_keeps_its_language_and_its_backticks() {
         assert!(made.text.contains(code), "{code}\n{}", made.text);
     }
 }
+
+// B-162
+#[tokio::test(flavor = "multi_thread")]
+async fn a_cell_stands_where_the_table_says() {
+    let made = converted!(to_latex(
+        "#table(columns: 3, table.cell(x: 2, y: 0)[Last], [One], [Two], [a], [b], [c])\n\n#table(columns: 3, stroke: none, table.header([A], [B], [C]), table.cell(x: 1)[mid], [p], table.cell(y: 3)[row three], [red], [right], [z], table.footer([end]))\n"
+    ));
+    assert!(made.result.checks.ok, "{}\n{}", made.notes, made.text);
+    for row in [
+        "One & Two & Last",
+        "A & B & C",
+        "p & mid & red",
+        "right & z & ",
+        "row three & ",
+        "end & ",
+    ] {
+        assert!(made.text.contains(row), "{row}\n{}", made.text);
+    }
+}
