@@ -564,7 +564,14 @@ pub(crate) fn solve(model: &Model) -> Solution {
     }
 
     // ─── reactions, in each support's frame then turned back ───
+    // the solve's largest force, loads or a settled support's: what its rounding goes by, even
+    // where the settlement leaves no force at all
     let load = f_all.iter().fold(1e-300, |max: f64, v| max.max(v.abs()));
+    let load = held
+        .iter()
+        .filter(|h| d_all[**h] != 0.)
+        .flat_map(|h| free.iter().map(|f| (k_all[*f][*h] * d_all[*h]).abs()))
+        .fold(load, f64::max);
     let mut reactions: Vec<Reaction> = Vec::new();
     for (i, sup) in &support_at {
         let r: Vec<f64> = (0..3)
