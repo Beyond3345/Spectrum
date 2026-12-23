@@ -442,9 +442,11 @@ impl WorkspaceView {
         } else {
             None
         };
+        let on = theme.bg_subtle;
         let list = div()
             .id("file-list")
             .track_focus(&self.tree_focus)
+            .focus_visible(move |s| s.bg(on))
             .key_context("FileTree")
             .on_key_down(cx.listener(Self::on_tree_key))
             .track_scroll(&self.tree_scroll)

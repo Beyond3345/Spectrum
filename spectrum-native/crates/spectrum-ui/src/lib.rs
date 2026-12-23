@@ -34,8 +34,8 @@ pub use spectrum_i18n::{Locale, Message};
 pub use gpui_kit::assets::IconName;
 pub use icons::{Assets, Icon, SpectrumIcon, folder_symbol, icon};
 pub use sheet::{
-    IconLabel, PillButton, dot, icon_menu_button, menu_button, more_dots, pastel, popover_button,
-    sheet, sheet_actions, spectrum_mark, tip,
+    IconLabel, KeyButton, PillButton, dot, icon_menu_button, menu_button, more_dots, pastel,
+    popover_button, sheet, sheet_actions, spectrum_mark, tip,
 };
 
 /// Text fields: a kit input with Spectrum's theme applied through spectrum-theme.

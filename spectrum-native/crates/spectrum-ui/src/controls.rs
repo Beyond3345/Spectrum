@@ -2,7 +2,7 @@
 //! Blueprint 1 mockup (scaled from its 185 px sidebar to the real 268 px).
 
 use crate::buttons::ClickHandler;
-use crate::{Icon, IconLabel as _, SpectrumIcon, icon};
+use crate::{Icon, IconLabel, KeyButton as _, SpectrumIcon, icon};
 use gpui_kit::{
     App, ClickEvent, Div, ElementId, FontWeight, Hsla, IntoElement, ParentElement, RenderOnce,
     SharedString, Styled, Window, div, prelude::*, px,
@@ -212,8 +212,11 @@ impl RenderOnce for Segmented {
                     .when(on, |d| d.bg(panel).shadow_sm())
                     .cursor_pointer()
                     .when_some(seg.icon, |d, i| d.child(icon(i, 14., colour)))
-                    .when_some(seg.name, |d, name| d.icon_label(name).aria_selected(on))
-                    .when_some(seg.label, ParentElement::child)
+                    .aria_selected(on)
+                    .when_some(seg.name, IconLabel::icon_label)
+                    .when_some(seg.label, |d, label| {
+                        d.aria_label(label.clone()).child(label)
+                    })
                     .when_some(seg.count, |d, n| {
                         d.gap(px(4.)).child(
                             div()
@@ -224,8 +227,8 @@ impl RenderOnce for Segmented {
                                 .child(n.to_string()),
                         )
                     })
-                    .when_some(on_select, move |d, f| {
-                        d.on_click(move |_, w, cx| f(&ix, w, cx))
+                    .when_some(on_select, |d, f| {
+                        d.key_button(theme).on_click(move |_, w, cx| f(&ix, w, cx))
                     })
             }))
     }
@@ -236,7 +239,8 @@ const TREE_INDENT: f32 = 20.;
 
 /// A row of the Files tree (`.mk-file`): a folder's disclosure chevron, the file-type or folder
 /// line icon in its calm tint, the name, and a collapsed folder's count. The open file sits on its
-/// tab's 12% pastel tint in full-strength bold text.
+/// tab's 12% pastel tint in full-strength bold text. The tree it is in is one stop for Tab, and its
+/// arrow keys go from row to row.
 #[derive(IntoElement)]
 pub struct FileRow {
     id: ElementId,
@@ -326,6 +330,10 @@ impl RenderOnce for FileRow {
         let indent = self.depth as f32 * TREE_INDENT;
         div()
             .id(self.id)
+            .role(gpui_kit::Role::TreeItem)
+            .aria_label(self.label.clone())
+            .aria_selected(self.active || self.selected)
+            .when_some(self.folder, StatefulInteractiveElement::aria_expanded)
             .flex_none()
             .h(px(28.))
             .pl(px(9. + indent))
@@ -452,10 +460,11 @@ impl RenderOnce for PalettePill {
             .text_size(px(12.))
             .text_color(theme.text_tertiary)
             .child(icon(SpectrumIcon::Search, 13., theme.text_tertiary))
+            .aria_label(self.label.clone())
             .child(div().flex_1().min_w_0().truncate().child(self.label))
             .when_some(self.keys, |d, keys| d.child(key_tag(theme, keys)))
             .when_some(self.on_click, |d, f| {
-                d.on_click(move |e, w, cx| f(e, w, cx))
+                d.key_button(theme).on_click(move |e, w, cx| f(e, w, cx))
             })
     }
 }

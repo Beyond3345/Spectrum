@@ -11,7 +11,7 @@ use gpui::{
 use spectrum_theme::{RADIUS_CARD, RADIUS_CONTROL, SpectrumTheme};
 use spectrum_ui::i18n::editor::Key as T;
 use spectrum_ui::input::{Input, InputEvent, InputState};
-use spectrum_ui::{IconLabel as _, SpectrumIcon, tr, tr_fill};
+use spectrum_ui::{IconLabel as _, KeyButton as _, SpectrumIcon, tr, tr_fill};
 
 use crate::SearchQuery;
 
@@ -185,6 +185,9 @@ impl FindBar {
     }
 }
 
+/// Tab goes from the find field to the replace field, then to the buttons.
+const AFTER_FIELDS: isize = 1;
+
 /// A small text pill that is on or off: Aa, whole word, .*; `name` says what it is to a screen
 /// reader and on hover.
 fn toggle(
@@ -215,7 +218,8 @@ fn toggle(
         .when(on, |d| d.bg(theme.accent_soft))
         .when(!on, |d| d.hover(|d| d.bg(theme.bg_hover)))
         .cursor_pointer()
-        .role(gpui::Role::Button)
+        .key_button(theme)
+        .tab_index(AFTER_FIELDS)
         .aria_toggled(on.into())
         .aria_label(name)
         .tooltip(spectrum_ui::tip(name))
@@ -254,6 +258,8 @@ fn icon_button(
         .hover(|d| d.bg(theme.bg_hover))
         .cursor_pointer()
         .icon_label(label)
+        .key_button(theme)
+        .tab_index(AFTER_FIELDS)
         .child(glyph)
 }
 
@@ -279,6 +285,9 @@ pub(super) fn pill(
         .text_color(theme.text_secondary)
         .hover(|d| d.bg(theme.bg_hover).text_color(theme.text))
         .cursor_pointer()
+        .key_button(theme)
+        .tab_index(AFTER_FIELDS)
+        .aria_label(label)
         .child(label)
 }
 
@@ -402,6 +411,7 @@ impl Render for FindBar {
             .occlude()
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
+            .tab_group()
             .key_context(FIND_CONTEXT)
             .on_key_down(cx.listener(Self::on_key))
             .on_action(cx.listener(|_, _: &FindNext, _, cx| cx.emit(FindEvent::Next)))

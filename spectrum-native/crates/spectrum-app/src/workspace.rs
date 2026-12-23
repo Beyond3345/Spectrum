@@ -570,7 +570,7 @@ impl WorkspaceView {
             mark: None,
             _subscriptions: subscriptions,
             focus_handle,
-            tree_focus: cx.focus_handle(),
+            tree_focus: cx.focus_handle().tab_index(0).tab_stop(true),
             root,
             name,
             items: Vec::new(),

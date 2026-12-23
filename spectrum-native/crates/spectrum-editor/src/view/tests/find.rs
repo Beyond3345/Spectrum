@@ -179,3 +179,24 @@ fn clicking_the_replace_field_focuses_it_instead_of_the_editor(cx: &mut TestAppC
         "A codomain, its co-domain\nand the domain of f."
     );
 }
+
+/// editor-12: Tab goes from field to field as before, then to the buttons, which the keys press.
+#[gpui::test]
+fn the_keys_reach_the_bars_buttons_after_its_fields(cx: &mut TestAppContext) {
+    let (view, cx) = finder(cx);
+    cx.dispatch_action(Find);
+    cx.simulate_input("DOMAIN");
+    cx.run_until_parked();
+    assert_eq!(matches(&view, cx).0, 3);
+    let next = |cx: &mut VisualTestContext| cx.update(|window, cx| window.focus_next(cx));
+    next(cx);
+    cx.simulate_input("range");
+    next(cx);
+    // match case, pressed by the space bar as it comes up
+    cx.simulate_keystrokes("space");
+    let keystroke = gpui::Keystroke::parse("space").unwrap();
+    cx.simulate_event(gpui::KeyUpEvent { keystroke });
+    cx.run_until_parked();
+    assert_eq!(matches(&view, cx).0, 0, "no capitals in the text");
+    assert_eq!(text(&view, cx), TEXT, "nothing went into the editor");
+}

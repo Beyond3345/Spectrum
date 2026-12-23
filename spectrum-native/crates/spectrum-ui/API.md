@@ -32,6 +32,9 @@ the crate; the ledger links here.
   separators, headings and disabled items skipped), Home/End jump to the ends, Enter/Space chooses, Escape closes and
   restores focus. `MenuNav`/`MenuKey`/`MenuRow`/`MenuStep` are the tested keyboard model behind it. `pick_menu` and
   `choice_menu` use it; `menu_button`/`icon_menu_button` keep the kit's `PopupMenu` for submenus and element items.
+- Keyboard (B-200): `KeyButton::key_button(theme)` on a box with `on_click` makes it a Tab stop that Enter and Space press, with a ring
+  only while the keys are in use; a click leaves the focus where it was. `PillButton`, `IconButton`, `SplitButton`, `Segmented` and
+  `PalettePill` have it. An open `sheet` takes the focus, keeps Tab inside and gives the focus back when it closes.
 - Session 1d: `sheet(id, theme, width, title, on_dismiss, body)` (dimmed backdrop + 16 px panel) with `sheet_actions(buttons)`;
   `PillButton::{primary (Calm Slate), secondary, danger}(id, label).icon().disabled().on_click()`; `menu_button(id, trigger,
   |menu, window, cx| menu)` (a quiet button opening a menu); `spectrum_mark(theme, size)` (the header mark: the user's

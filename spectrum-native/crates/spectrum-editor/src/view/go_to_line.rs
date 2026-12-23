@@ -67,6 +67,7 @@ impl Render for GoToLineBar {
             .occlude()
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
+            .tab_group()
             .on_key_down(cx.listener(Self::on_key))
             .w(px(300.))
             .flex_shrink(1.)

@@ -1,7 +1,7 @@
 //! The pastel toolbar button, the Calm Slate Compile split button (plan Section 3B, Snippet B) and
 //! the prism bar for brand moments.
 
-use crate::{Icon, IconLabel, IconName, SpectrumIcon, alpha, icon};
+use crate::{Icon, IconLabel, IconName, KeyButton as _, SpectrumIcon, alpha, icon};
 use gpui_kit::{
     Animation, AnimationExt as _, AnyElement, App, ClickEvent, ClipboardItem, ElementId,
     FontWeight, Hsla, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Task, Window,
@@ -113,7 +113,8 @@ impl IconButton {
 }
 
 impl RenderOnce for IconButton {
-    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = cx.global::<SpectrumTheme>();
         let (hover, pressed) = (self.hover, alpha(self.fg, 0.2));
         let glyph = if self.compact {
             10.
@@ -151,7 +152,7 @@ impl RenderOnce for IconButton {
             .child(icon(self.icon, glyph, self.fg))
             .when_some(self.tooltip, IconLabel::icon_label)
             .when_some(self.on_click, |d, f| {
-                d.on_click(move |e, w, cx| f(e, w, cx))
+                d.key_button(theme).on_click(move |e, w, cx| f(e, w, cx))
             })
     }
 }
@@ -331,6 +332,7 @@ impl RenderOnce for CopyButton {
 impl RenderOnce for SplitButton {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let ink = self.ink;
+        let theme = cx.global::<SpectrumTheme>();
         let menu_tip = SharedString::from(crate::tr_fill(
             cx,
             spectrum_i18n::ui::Key::MenuOptions,
@@ -364,9 +366,10 @@ impl RenderOnce for SplitButton {
                     .rounded_l_full()
                     .cursor_pointer()
                     .child(run_glyph(self.compiling, self.done, ink))
+                    .aria_label(self.label.clone())
                     .child(self.label)
                     .when_some(self.on_click, |d, f| {
-                        d.on_click(move |e, w, cx| f(e, w, cx))
+                        d.key_button(theme).on_click(move |e, w, cx| f(e, w, cx))
                     }),
             )
             .child(div().w(px(1.)).h(px(12.)).bg(ink.opacity(0.4)))
@@ -381,7 +384,9 @@ impl RenderOnce for SplitButton {
                     .cursor_pointer()
                     .child(icon(SpectrumIcon::ChevronDown, 12., ink.opacity(0.9)))
                     .icon_label(menu_tip)
-                    .when_some(self.on_menu, |d, f| d.on_click(move |e, w, cx| f(e, w, cx))),
+                    .when_some(self.on_menu, |d, f| {
+                        d.key_button(theme).on_click(move |e, w, cx| f(e, w, cx))
+                    }),
             )
     }
 }

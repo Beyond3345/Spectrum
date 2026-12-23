@@ -4,9 +4,9 @@
 use crate::buttons::ClickHandler;
 use crate::{Icon, SpectrumIcon, icon};
 use gpui_kit::{
-    Animation, AnimationExt as _, AnyElement, App, ClickEvent, Div, ElementId, FontWeight, Hsla,
-    IntoElement, MouseButton, ParentElement, RenderOnce, SharedString, Stateful, Styled, Window,
-    div, prelude::*, px, rgb, white,
+    Animation, AnimationExt as _, AnyElement, App, BoxShadow, ClickEvent, Div, ElementId,
+    FontWeight, Hsla, IntoElement, MouseButton, ParentElement, RenderOnce, SharedString, Stateful,
+    Styled, Window, div, prelude::*, px, rgb,
 };
 use spectrum_theme::{RADIUS_CONTROL, RADIUS_PANEL, SpectrumTheme, ToolbarSlot};
 use std::rc::Rc;
@@ -99,7 +99,7 @@ pub fn sheet(
                 .max_h_full()
                 .flex()
                 .flex_col()
-                .child(
+                .child(SheetPanel(
                     div()
                         .id("sheet-panel")
                         .occlude()
@@ -127,11 +127,49 @@ pub fn sheet(
                                 .child(title.into()),
                         )
                         .child(body),
-                )
+                ))
                 .with_animation("sheet-entrance", entrance(), |d, at| {
                     d.relative().top(px(8. * (1. - at))).opacity(at)
                 }),
         )
+}
+
+/// The panel as the place the keys are in while the sheet is up: Tab goes round its fields and buttons and
+/// not to the screen behind, and once it shuts the keys are back where they were.
+#[derive(IntoElement)]
+struct SheetPanel(Stateful<Div>);
+
+impl RenderOnce for SheetPanel {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        use gpui_kit::base::FocusTrapElement as _;
+        let focus = window.use_keyed_state("sheet-focus", cx, |window, cx| {
+            let before = window.focused(cx).map(|focus| focus.downgrade());
+            let panel = cx.focus_handle();
+            let here = panel.clone();
+            window.defer(cx, move |window, cx| {
+                // the sheet may have put them in a field of its own
+                if !here.contains_focused(window, cx) {
+                    here.focus(window, cx);
+                }
+            });
+            window
+                .observe_release(&cx.entity(), cx, move |_, window, cx| {
+                    window.defer(cx, move |window, cx| {
+                        if window.focused(cx).is_none()
+                            && let Some(before) = before.and_then(|focus| focus.upgrade())
+                        {
+                            before.focus(window, cx);
+                        }
+                    });
+                })
+                .detach();
+            panel
+        });
+        let focus = focus.read(cx).clone();
+        self.0
+            .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
+            .focus_trap("sheet-panel", &focus)
+    }
 }
 
 /// A sheet's way in: quick to start and slow to settle.
@@ -222,7 +260,11 @@ impl RenderOnce for PillButton {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.global::<SpectrumTheme>();
         let (bg, fg, border) = match self.kind {
-            Kind::Primary => (theme.accent_muted, white(), theme.accent_muted),
+            Kind::Primary => (
+                theme.accent_muted,
+                theme.accent_muted_label,
+                theme.accent_muted,
+            ),
             Kind::Secondary => (theme.bg_panel, theme.text, theme.border_strong),
             Kind::Danger => (theme.bg_panel, theme.red, theme.border_strong),
         };
@@ -262,7 +304,7 @@ impl RenderOnce for PillButton {
             .children(self.glyph)
             .child(self.label)
             .when_some(self.on_click.filter(|_| !self.disabled), |d, f| {
-                d.on_click(move |e, w, cx| f(e, w, cx))
+                d.key_button(theme).on_click(move |e, w, cx| f(e, w, cx))
             })
     }
 }
@@ -298,6 +340,33 @@ pub trait IconLabel: StatefulInteractiveElement + Sized {
 }
 
 impl<E: StatefulInteractiveElement> IconLabel for E {}
+
+/// Makes a box with a click handler a button for the keyboard too: a stop for Tab that Enter and Space
+/// press, with a ring shown only while the keys are in use. A click leaves the focus where it was, as the
+/// kit's buttons do.
+pub trait KeyButton: StatefulInteractiveElement + Sized {
+    fn key_button(self, theme: &SpectrumTheme) -> Self {
+        let (gap, ring) = (theme.bg_panel, theme.accent);
+        self.role(gpui_kit::Role::Button)
+            .tab_index(0)
+            .focus_visible(move |s| {
+                s.shadow(vec![
+                    BoxShadow::new(px(0.), px(0.), ring).spread_radius(px(3.)),
+                    BoxShadow::new(px(0.), px(0.), gap).spread_radius(px(1.)),
+                ])
+            })
+            .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
+            // the press is this button's: a list or a sheet round it takes Enter and Space for its own
+            .on_key_down(|event, _, cx| {
+                let key = &event.keystroke;
+                if matches!(key.key.as_str(), "enter" | "space") && !key.modifiers.modified() {
+                    cx.stop_propagation();
+                }
+            })
+    }
+}
+
+impl<E: StatefulInteractiveElement> KeyButton for E {}
 
 /// A tag's or status's dot: the one place dots belong.
 pub fn dot(colour: Hsla, size: f32) -> Div {
@@ -389,5 +458,181 @@ pub fn popover_button(
     match focus {
         Some(handle) => popover.track_focus(handle),
         None => popover,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, reason = "test helpers")]
+
+    use super::*;
+    use crate::{IconButton, PalettePill, Segmented, SplitButton};
+    use gpui_kit::{Context, FocusHandle, KeyUpEvent, Keystroke, Modifiers, Render, point};
+    use gpui_kit::{TestAppContext, VisualTestContext, WindowAppearance};
+    use spectrum_theme::{ColourStyle, ThemeMode};
+
+    /// Every shared button, and a sheet over them when asked; what each press and the keys that got past
+    /// the buttons were.
+    struct Buttons {
+        focus: FocusHandle,
+        pressed: Vec<&'static str>,
+        passed: Vec<String>,
+        sheet: bool,
+    }
+
+    impl Render for Buttons {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let theme = cx.global::<SpectrumTheme>().clone();
+            let press = |name: &'static str| {
+                cx.listener(move |this: &mut Self, _: &ClickEvent, _, _| this.pressed.push(name))
+            };
+            div()
+                .track_focus(&self.focus)
+                .size_full()
+                .on_key_down(cx.listener(|this, event: &gpui_kit::KeyDownEvent, _, _| {
+                    this.passed.push(event.keystroke.key.clone());
+                }))
+                .child(
+                    IconButton::plain("icon", SpectrumIcon::Check, &theme).on_click(press("icon")),
+                )
+                .child(IconButton::plain("dead", SpectrumIcon::Check, &theme))
+                .child(PillButton::primary("pill", "Pill").on_click(press("pill")))
+                .child(
+                    PillButton::primary("off", "Off")
+                        .disabled(true)
+                        .on_click(press("off")),
+                )
+                .child(
+                    SplitButton::primary("split", "Compile", &theme)
+                        .on_click(press("run"))
+                        .on_menu(press("menu")),
+                )
+                .child(
+                    Segmented::new("segments")
+                        .item("A")
+                        .item("B")
+                        .on_select(cx.listener(|this, ix: &usize, _, _| {
+                            this.pressed.push(["a", "b"][*ix]);
+                        })),
+                )
+                .child(PalettePill::new("palette", "Search").on_click(press("palette")))
+                .children(self.sheet.then(|| {
+                    let entity = cx.entity();
+                    sheet(
+                        "sheet",
+                        &theme,
+                        300.,
+                        "Sheet",
+                        |_, _| {},
+                        sheet_actions([
+                            PillButton::secondary("cancel", "Cancel")
+                                .on_click(move |_, _, cx| {
+                                    entity.update(cx, |this, cx| {
+                                        this.pressed.push("cancel");
+                                        this.sheet = false;
+                                        cx.notify();
+                                    });
+                                })
+                                .into_any_element(),
+                            PillButton::primary("ok", "OK")
+                                .on_click(press("ok"))
+                                .into_any_element(),
+                        ]),
+                    )
+                }))
+        }
+    }
+
+    fn buttons<'a>(
+        cx: &'a mut TestAppContext,
+    ) -> (gpui_kit::Entity<Buttons>, &'a mut VisualTestContext) {
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            cx.set_global(SpectrumTheme::new(
+                ThemeMode::Light,
+                ColourStyle::Spectrum,
+                WindowAppearance::Light,
+            ));
+        });
+        let mut view = None;
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let buttons = cx.new(|cx| Buttons {
+                focus: cx.focus_handle(),
+                pressed: Vec::new(),
+                passed: Vec::new(),
+                sheet: false,
+            });
+            buttons.read(cx).focus.clone().focus(window, cx);
+            view = Some(buttons.clone());
+            gpui_kit::base::Root::new(buttons, window, cx)
+        });
+        cx.run_until_parked();
+        (view.unwrap(), cx)
+    }
+
+    /// Presses and lets go: a button is pressed when the key comes up.
+    fn press(cx: &mut VisualTestContext, key: &'static str) {
+        cx.simulate_keystrokes(key);
+        cx.simulate_event(KeyUpEvent {
+            keystroke: Keystroke::parse(key).unwrap(),
+        });
+        cx.run_until_parked();
+    }
+
+    #[gpui_kit::test]
+    fn tab_reaches_every_shared_button_and_enter_or_space_presses_it(cx: &mut TestAppContext) {
+        let (view, cx) = buttons(cx);
+        for key in [
+            "enter", "space", "enter", "space", "enter", "space", "enter",
+        ] {
+            press(cx, "tab");
+            press(cx, key);
+        }
+        cx.read(|cx| {
+            let view = view.read(cx);
+            // not the one with nothing to do, nor the disabled one
+            assert_eq!(
+                view.pressed,
+                ["icon", "pill", "run", "menu", "a", "b", "palette"]
+            );
+            assert!(
+                view.passed.iter().all(|key| key == "tab"),
+                "{:?}",
+                view.passed
+            );
+        });
+    }
+
+    #[gpui_kit::test]
+    fn a_click_leaves_the_focus_where_it_was(cx: &mut TestAppContext) {
+        let (view, cx) = buttons(cx);
+        cx.simulate_click(point(px(12.), px(12.)), Modifiers::default());
+        let focused = cx.update(|window, cx| view.read(cx).focus.is_focused(window));
+        assert_eq!(cx.read(|cx| view.read(cx).pressed.clone()), ["icon"]);
+        assert!(focused);
+    }
+
+    #[gpui_kit::test]
+    fn a_sheet_keeps_tab_and_gives_the_focus_back(cx: &mut TestAppContext) {
+        let (view, cx) = buttons(cx);
+        view.update(cx, |this, cx| {
+            this.sheet = true;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        for key in ["enter", "enter", "enter"] {
+            // Cancel is the first stop: pass it twice, so OK is pressed, and again
+            press(cx, "tab");
+            press(cx, "tab");
+            press(cx, key);
+        }
+        assert_eq!(cx.read(|cx| view.read(cx).pressed.clone()), ["ok"; 3]);
+        press(cx, "tab");
+        press(cx, "space");
+        assert_eq!(
+            cx.read(|cx| view.read(cx).pressed.last().copied()),
+            Some("cancel")
+        );
+        assert!(cx.update(|window, cx| view.read(cx).focus.is_focused(window)));
     }
 }
