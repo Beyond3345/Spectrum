@@ -96,3 +96,18 @@ crate::area! {
         PayloadUnsafe,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::Key;
+    use crate::{Locale, Message};
+
+    // B-309: the Simplified table asked for the Traditional face. Both come with every Windows 10 and 11
+    #[test]
+    fn each_chinese_installer_asks_for_its_own_face() {
+        let font = |locale| Key::Font.text(locale);
+        assert_eq!(font(Locale::ZhCn), "Microsoft YaHei UI");
+        assert_eq!(font(Locale::ZhTw), "Microsoft JhengHei UI");
+        assert_eq!(font(Locale::ZhHk), "Microsoft JhengHei UI");
+    }
+}

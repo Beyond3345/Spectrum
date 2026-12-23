@@ -7,8 +7,8 @@ use super::Key;
 pub(super) fn text(key: Key) -> Option<&'static str> {
     Some(match key {
         Key::WindowTitle => "Spectrum 安装程序",
-        // Segoe UI has no Chinese; Windows' Traditional Chinese UI face
-        Key::Font => "Microsoft JhengHei UI",
+        // Segoe UI has no Chinese; Windows' Simplified Chinese UI face
+        Key::Font => "Microsoft YaHei UI",
         Key::InstallFolder => "安装文件夹",
         Key::Browse => "浏览…",
         Key::DesktopShortcut => "桌面快捷方式",
