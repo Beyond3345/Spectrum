@@ -77,6 +77,12 @@ impl Options {
         Ok(options)
     }
 
+    /// Whether Setup starts Spectrum once an update has ended. After one that failed only when Spectrum handed over
+    /// to it and quit for it (`--pid`): the version still in place comes back, rather than nothing.
+    pub fn starts_spectrum(&self, updated: bool) -> bool {
+        !self.no_relaunch && (updated || self.pid.is_some())
+    }
+
     fn set_mode(&mut self, mode: Mode) -> Result<(), ArgumentError> {
         if self.mode != Mode::Auto {
             return Err(ArgumentError("Select one setup mode".into()));
@@ -108,6 +114,17 @@ mod tests {
             parse(&["--dir", "Spectrum Test"]).unwrap().directory,
             Some("Spectrum Test".into())
         );
+    }
+
+    /// core-07: after a failed update nothing was started again.
+    #[test]
+    fn a_failed_self_update_starts_spectrum_again() {
+        let from_the_app = parse(&["--update", "--pid", "1234", "--silent"]).unwrap();
+        assert!(from_the_app.starts_spectrum(true) && from_the_app.starts_spectrum(false));
+        let by_hand = parse(&["--update"]).unwrap();
+        assert!(by_hand.starts_spectrum(true) && !by_hand.starts_spectrum(false));
+        let never = parse(&["--update", "--pid", "1234", "--no-relaunch"]).unwrap();
+        assert!(!never.starts_spectrum(true) && !never.starts_spectrum(false));
     }
 
     #[test]

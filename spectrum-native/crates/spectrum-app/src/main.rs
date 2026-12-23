@@ -226,6 +226,9 @@ fn main() -> ExitCode {
                         spectrum_app::default_apps::on_start(&found.data_dir);
                     });
                     spectrum_app::update::start(&services, cx);
+                    let _ = handle.update(cx, |_, window, cx| {
+                        spectrum_app::update::tell_failure(&services, window, cx);
+                    });
                 });
             });
             while let Some(paths) = opened_rx.next().await {

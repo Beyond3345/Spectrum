@@ -5,6 +5,7 @@ mod registry;
 mod shell;
 
 use crate::cli::{Mode, Options};
+use crate::migrate::{INVENTORY, PROGRAM, VERSION_FILE, holds_spectrum};
 use crate::{migrate, payload};
 use std::ffi::OsStr;
 use std::fs::{self, File, OpenOptions};
@@ -13,10 +14,11 @@ use std::os::windows::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 use winreg::RegKey;
 
-const PROGRAM: &str = "spectrum.exe";
 const SETUP: &str = "spectrum-setup.exe";
-const INVENTORY: &str = "spectrum-install-files.txt";
-const VERSION_FILE: &str = "spectrum-version.txt";
+/// Why the last update didn't apply: Spectrum shows it at its next start (`spectrum_core::update::windows`).
+const FAILURE_FILE: &str = "update-failed.txt";
+/// Spectrum's folder in `%LOCALAPPDATA%`.
+const LOCAL_FOLDER: &str = "com.beyond3345.spectrum";
 const DEFAULT_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 #[derive(Clone, Copy)]
@@ -110,10 +112,7 @@ impl Setup {
         let default = folders.local.join("Programs/Spectrum");
         // Tauri 2.8.x NSIS installs per-user into %LOCALAPPDATA%\Spectrum by default.
         let legacy_default = folders.local.join("Spectrum");
-        let legacy_installed = legacy_default
-            .join(PROGRAM)
-            .is_file()
-            .then_some(legacy_default.as_path());
+        let legacy_installed = holds_spectrum(&legacy_default).then_some(legacy_default.as_path());
         let offline = exe.parent().filter(|path| path.join(INVENTORY).is_file());
         let directory = std::path::absolute(
             options
@@ -124,21 +123,20 @@ impl Setup {
                 .or(legacy_installed)
                 .unwrap_or(&default),
         )?;
-        let current_version = installed
-            .filter(|reg| same_path(&reg.directory, &directory))
-            .and_then(|reg| reg.version)
-            .or_else(|| {
-                fs::read_to_string(directory.join(VERSION_FILE))
-                    .ok()
-                    .map(|s| s.trim().into())
-            });
+        let registered = installed.filter(|reg| same_path(&reg.directory, &directory));
+        let ours = registered.is_some() || holds_spectrum(&directory);
+        let current_version = registered.and_then(|reg| reg.version).or_else(|| {
+            fs::read_to_string(directory.join(VERSION_FILE))
+                .ok()
+                .map(|s| s.trim().into())
+        });
         let version = option_env!("SPECTRUM_VERSION").unwrap_or(DEFAULT_VERSION);
         let action = match options.mode {
             Mode::Update => Action::Update,
             Mode::Repair => Action::Repair,
             Mode::Uninstall => Action::Uninstall,
             Mode::Auto if current_version.as_deref() == Some(version) => Action::Repair,
-            Mode::Auto if directory.join(PROGRAM).is_file() => Action::Update,
+            Mode::Auto if ours => Action::Update,
             Mode::Auto => Action::Install,
         };
         let integration = registry::preferences(&registry).unwrap_or_default();
@@ -156,20 +154,46 @@ impl Setup {
     }
 
     pub fn execute(&self, progress: impl FnMut(u64, u64)) -> Result<(), Error> {
+        let failure = self.folders.local.join(LOCAL_FOLDER).join(FAILURE_FILE);
+        let _ = fs::remove_file(&failure);
+        // first of all: until it has quit there is nothing to start again
+        let quit = self.options.pid.map_or(Ok(()), shell::wait_for_exit);
+        let still_open = quit.is_err();
+        let done = quit
+            .map_err(Error::from)
+            .and_then(|()| self.change(progress));
+        // nobody is watching a silent update: Spectrum says why at its next start
+        if self.options.silent
+            && self.options.pid.is_some()
+            && let Err(error) = &done
+        {
+            let _ = fs::write(&failure, crate::ui::error_text(error));
+        }
+        if self.action != Action::Update {
+            return done;
+        }
+        // another Setup at work here has Spectrum's files half replaced
+        let busy = matches!(done, Err(Error::Busy));
+        if self.options.starts_spectrum(done.is_ok())
+            && !(still_open || busy)
+            && self.directory.join(PROGRAM).is_file()
+        {
+            let started = shell::relaunch(&self.directory);
+            if done.is_ok() {
+                started?;
+            }
+        }
+        done
+    }
+
+    fn change(&self, progress: impl FnMut(u64, u64)) -> Result<(), Error> {
         let _guard = self.lock()?;
         self.validate_directory()?;
-        if let Some(pid) = self.options.pid {
-            shell::wait_for_exit(pid)?;
-        }
         if self.action == Action::Uninstall {
-            self.uninstall()?;
-            return Ok(());
+            self.uninstall()
+        } else {
+            self.install(progress)
         }
-        self.install(progress)?;
-        if self.action == Action::Update && !self.options.no_relaunch {
-            shell::relaunch(&self.directory)?;
-        }
-        Ok(())
     }
 
     fn lock(&self) -> Result<File, Error> {
@@ -191,7 +215,7 @@ impl Setup {
             self.folders.documents.join("Spectrum"),
             self.folders.roaming.join("Spectrum"),
             self.folders.roaming.join("com.beyond3345.spectrum"),
-            self.folders.local.join("com.beyond3345.spectrum"),
+            self.folders.local.join(LOCAL_FOLDER),
         ];
         if dir.ancestors().any(|ancestor| {
             protected.iter().any(|p| same_path(p, ancestor))
@@ -224,12 +248,8 @@ impl Setup {
         if self.action == Action::Uninstall && !inventory {
             return Err(Error::Missing(dir.clone()));
         }
-        let legacy = dir.join(PROGRAM).is_file()
-            && (registered.is_some()
-                || dir.join("WebView2Loader.dll").is_file()
-                || dir.join("uninstall.exe").is_file()
-                || same_path(dir, &self.folders.local.join("Spectrum"))
-                || same_path(dir, &self.folders.local.join("Programs/Spectrum")));
+        // a spectrum.exe in the folder may be another vendor's
+        let legacy = registered.is_some() || holds_spectrum(dir);
         if !inventory && !legacy {
             match fs::read_dir(dir) {
                 Ok(mut entries) => {
@@ -289,12 +309,16 @@ impl Setup {
         let data_folders = [
             self.folders.roaming.join("Spectrum"),
             self.folders.roaming.join("com.beyond3345.spectrum"),
-            self.folders.local.join("com.beyond3345.spectrum"),
+            self.folders.local.join(LOCAL_FOLDER),
         ];
         if self.options.remove_data {
             for path in &data_folders {
                 check_data_path(path, &self.folders.documents)?;
             }
+        }
+        // before anything goes: Windows won't delete a program that is running, and half an app would be left
+        if in_use(dir, &installed) {
+            return Err(shell::still_open().into());
         }
         // shortcuts first, while Spectrum.exe still exists: telling ours from another app's compares
         // resolved paths, and a target already deleted can't be resolved (8.3 names like RUNNER~1)
@@ -332,6 +356,28 @@ fn read_inventory(dir: &Path) -> Result<Vec<PathBuf>, Error> {
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
         Err(error) => Err(error.into()),
     }
+}
+
+/// Whether a program or library of the installation is running. Windows opens none for writing while it is, only
+/// for reading or a rename; a scanner may hold one for a moment, so it is asked for two seconds.
+fn in_use(dir: &Path, installed: &[PathBuf]) -> bool {
+    const SHARING_VIOLATION: i32 = 32;
+    let running = |file: &PathBuf| {
+        file.extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("exe") || ext.eq_ignore_ascii_case("dll"))
+            && file != Path::new(SETUP)
+            && OpenOptions::new()
+                .write(true)
+                .open(dir.join(file))
+                .is_err_and(|error| error.raw_os_error() == Some(SHARING_VIOLATION))
+    };
+    for _ in 0..10 {
+        if !installed.iter().any(running) {
+            return false;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    }
+    installed.iter().any(running)
 }
 
 fn remove_installed(dir: &Path, relative: &Path) -> io::Result<()> {
@@ -414,7 +460,7 @@ fn remove_data(path: &Path) -> io::Result<()> {
 pub(crate) fn log_error(error: &dyn std::fmt::Display) {
     eprintln!("Spectrum Setup: {error}");
     if let Ok(local) = shell::known_local_data() {
-        let dir = local.join("com.beyond3345.spectrum");
+        let dir = local.join(LOCAL_FOLDER);
         if payload::ensure_directory(&dir).is_ok()
             && let Ok(mut log) = OpenOptions::new()
                 .create(true)

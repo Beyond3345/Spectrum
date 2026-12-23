@@ -13,6 +13,15 @@ pub fn setup_args(pid: u32) -> Vec<String> {
     ]
 }
 
+/// Why the last update didn't apply, in the setup's words, once: a silent setup that fails leaves it beside its log
+/// (`spectrum-win-setup`'s `update-failed.txt`) and starts Spectrum again.
+pub fn take_failure(paths: &crate::AppPaths) -> Option<String> {
+    let file = paths.log_dir.parent()?.join("update-failed.txt");
+    let reason = std::fs::read_to_string(&file).ok()?;
+    let _ = std::fs::remove_file(&file);
+    Some(reason.trim().to_owned()).filter(|reason| !reason.is_empty())
+}
+
 /// Starts `setup` detached, with no window and no elevation; the app quits next.
 #[cfg(windows)]
 pub fn hand_off(setup: &std::path::Path) -> std::io::Result<()> {
@@ -31,6 +40,22 @@ pub fn hand_off(setup: &std::path::Path) -> std::io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    /// core-07: the app came back to the old version without a word, or didn't come back.
+    #[test]
+    fn a_failed_updates_reason_is_told_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let at = |name| dir.path().join(name);
+        let paths = crate::AppPaths::new(at("data"), at("local/logs"), at("projects"));
+        assert_eq!(super::take_failure(&paths), None);
+        std::fs::create_dir(at("local")).unwrap();
+        std::fs::write(at("local/update-failed.txt"), "The disk is full.\r\n").unwrap();
+        assert_eq!(
+            super::take_failure(&paths).as_deref(),
+            Some("The disk is full.")
+        );
+        assert_eq!(super::take_failure(&paths), None);
+    }
+
     #[test]
     fn the_setup_is_told_to_update_this_copy_silently() {
         assert_eq!(

@@ -11,7 +11,13 @@ retains the payload for offline repair and uninstall.
 - `--uninstall [--silent] [--remove-data]` removes registered integration and managed files.
   The optional flag removes the two AppData `Spectrum` folders. Legacy data and projects remain.
 - `--dir <path>` selects a dedicated installation directory.
-- Silent failures set a nonzero exit code and append to `%LOCALAPPDATA%\Spectrum\update.log`.
+- Silent failures set a nonzero exit code and append to
+  `%LOCALAPPDATA%\com.beyond3345.spectrum\update.log`. A silent update with `--pid` that fails also writes why to
+  `update-failed.txt` there (`spectrum_core::update::windows::take_failure` shows it once) and, unless Spectrum never
+  quit or another Setup is at work, starts the version still in place.
+- Only this Spectrum's entry, folder and shortcuts are taken for its own (`migrate::{is_ours, holds_spectrum}`); beside
+  another vendor's Spectrum it uses the entry `Beyond3345.Spectrum` and `Spectrum (Beyond3345).lnk`.
+- An uninstall starts only while none of the installed programs runs; it closes nothing itself.
 
 The cross-platform library provides `cli::Options::parse`, `migrate::clean_legacy` and
 `payload::{pack, open}`. The payload is a zstd tar stream followed by a 64-byte footer.

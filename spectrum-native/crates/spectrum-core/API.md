@@ -125,7 +125,8 @@ the crate; the ledger links here.
   target, updates_dir, version) -> Staged { target, app, stage }` (safe `extract_app`: no absolute, `..`, escaping links or paths
   through links; Info.plist version must match), `swap(&staged)` (rename aside, move in, roll back), `wait_for_exit(pid, timeout)`,
   `hand_off(&staged)` (this executable with `HELPER_FLAG` `--apply-update`, detached), `run_helper(args)` (main.rs).
-  `update::windows`: `setup_args(pid)` (`--update --pid <pid> --silent`), `hand_off(setup)` (Windows; `CREATE_NO_WINDOW`).
+  `update::windows`: `setup_args(pid)` (`--update --pid <pid> --silent`), `hand_off(setup)` (Windows; `CREATE_NO_WINDOW`),
+  `take_failure(paths)` (why the last silent setup failed, once).
 - `project::{OPENABLE, openable(path), open_file(registry, file, refused) -> (root, rel)}`: 2.8's `openFile` (deepest listed project;
   a carried `.spectrum/project.json` above; a chapter's document folder up to three up; `main.typ`/`main.md`; else its own folder;
   a lone Typst/Markdown file becomes the main file). Blocking.

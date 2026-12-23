@@ -367,7 +367,7 @@ fn tr(key: Key) -> &'static str {
 }
 
 /// An error in the installer's language; the log keeps the English `Display`.
-fn error_text(error: &(dyn std::error::Error + 'static)) -> String {
+pub(super) fn error_text(error: &(dyn std::error::Error + 'static)) -> String {
     let locale = locale();
     let path = |key: Key, path: &Path| key.fill(locale, &[("path", &path.display())]);
     if let Some(error) = error.downcast_ref::<Error>() {

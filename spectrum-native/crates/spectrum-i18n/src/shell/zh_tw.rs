@@ -473,6 +473,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::SkipVersion => "略過 {version}",
         Key::SignedUpdateFor => "已簽署的更新是 {signed} 版，而不是 {version} 版。",
         Key::CouldntStartUpdate => "Spectrum 無法開始更新：{reason}。",
+        Key::UpdateNotInstalled => "更新未能安裝",
         Key::FailedFile => "「{name}」：{reason}",
         Key::StillOpenQuitting => {
             "{files}\n\n你的工作仍保持開啟。結束前請再儲存一次，或將它複製到安全的地方。"

@@ -497,6 +497,7 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::SkipVersion => "Skip {version}",
         Key::SignedUpdateFor => "The signed update is for {signed}, not {version}.",
         Key::CouldntStartUpdate => "Spectrum couldn’t start the update: {reason}.",
+        Key::UpdateNotInstalled => "The update wasn’t installed",
         Key::FailedFile => "“{name}”: {reason}",
         Key::StillOpenQuitting => {
             "{files}\n\nYour work is still open. Save it again, or copy it somewhere safe, before quitting."

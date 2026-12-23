@@ -935,6 +935,8 @@ crate::area! {
         SignedUpdateFor,
         /// The Update sheet: the installer couldn't start.
         CouldntStartUpdate,
+        /// A notice at the start after a silent update failed on Windows; the setup's reason stands under it.
+        UpdateNotInstalled,
         // Quitting, updating or leaving with unsaved changes
         /// The not-saved dialog: a file and why.
         FailedFile,

@@ -75,20 +75,41 @@ impl Drop for Com {
     }
 }
 
+/// The shortcut's name, and the one it has where another vendor's Spectrum has the first.
+const SHORTCUTS: [&str; 2] = ["Spectrum.lnk", "Spectrum (Beyond3345).lnk"];
+
+/// Whether a shortcut called Spectrum is ours to write again: it starts this installation, or a `spectrum.exe`
+/// that is gone. One that can't be read, or starts anything else, is someone else's.
+fn may_replace(shortcut: &Path, dir: &Path) -> bool {
+    target(shortcut).is_ok_and(|to| {
+        super::same_path(&to, &dir.join(PROGRAM))
+            || (to
+                .file_name()
+                .is_some_and(|name| name.eq_ignore_ascii_case(PROGRAM))
+                && !to.exists())
+    })
+}
+
 pub(super) fn set_shortcuts(folders: &Folders, dir: &Path, options: Integration) -> io::Result<()> {
     let _com = Com::enter()?;
     for (folder, enabled) in [
         (&folders.programs, options.start_menu),
         (&folders.desktop, options.desktop),
     ] {
-        let path = folder.join("Spectrum.lnk");
+        let paths = SHORTCUTS.map(|name| folder.join(name));
         if enabled {
             std::fs::create_dir_all(folder)?;
-            shortcut(&path, dir)?;
-            super::registry::notify_shell_path(&path);
-        } else if path.is_file() && points_to(&path, &dir.join(PROGRAM))? {
-            super::registry::gone(std::fs::remove_file(&path))?;
-            super::registry::notify_shell_path(&path);
+            // another vendor's Spectrum keeps its own
+            let path = &paths[usize::from(paths[0].is_file() && !may_replace(&paths[0], dir))];
+            shortcut(path, dir)?;
+            super::registry::notify_shell_path(path);
+            continue;
+        }
+        for path in &paths {
+            if path.is_file() && points_to(path, &dir.join(PROGRAM))? {
+                super::registry::gone(std::fs::remove_file(path))?;
+                super::registry::notify_shell_path(path);
+            }
         }
     }
     Ok(())
@@ -110,7 +131,12 @@ fn shortcut(shortcut: &Path, dir: &Path) -> io::Result<()> {
     Ok(())
 }
 
-fn points_to(shortcut: &Path, target: &Path) -> io::Result<bool> {
+fn points_to(shortcut: &Path, program: &Path) -> io::Result<bool> {
+    Ok(super::same_path(&target(shortcut)?, program))
+}
+
+/// What a shortcut starts; empty for one an MSI package installed.
+fn target(shortcut: &Path) -> io::Result<PathBuf> {
     let path = wide(shortcut.as_os_str());
     let mut executable = vec![0; 32_768];
     // SAFETY: COM is initialised and the output buffer is writable for the reported length.
@@ -127,10 +153,7 @@ fn points_to(shortcut: &Path, target: &Path) -> io::Result<bool> {
         .iter()
         .position(|unit| *unit == 0)
         .unwrap_or(executable.len());
-    Ok(super::same_path(
-        Path::new(&OsString::from_wide(&executable[..end])),
-        target,
-    ))
+    Ok(OsString::from_wide(&executable[..end]).into())
 }
 
 pub(super) fn wait_for_exit(pid: u32) -> io::Result<()> {
@@ -161,13 +184,18 @@ fn wait(process: windows::Win32::Foundation::HANDLE, pid: u32) -> io::Result<()>
         }
         match WaitForSingleObject(process, 25_000) {
             WAIT_OBJECT_0 => Ok(()),
-            WAIT_TIMEOUT => Err(io::Error::new(
-                io::ErrorKind::TimedOut,
-                "Spectrum is still open. Close it before running Setup again.",
-            )),
+            WAIT_TIMEOUT => Err(still_open()),
             _ => Err(io::Error::last_os_error()),
         }
     }
+}
+
+/// The setup card shows its words in the installer's language, by its kind.
+pub(super) fn still_open() -> io::Error {
+    io::Error::new(
+        io::ErrorKind::TimedOut,
+        "Spectrum is still open. Close it before running Setup again.",
+    )
 }
 
 struct CloseWindow {

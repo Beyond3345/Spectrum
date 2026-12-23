@@ -705,6 +705,31 @@ fn a_choice_that_couldnt_be_saved_is_said(cx: &mut TestAppContext) {
     });
 }
 
+/// core-07, from the 3.1 audit: a silent Windows update that failed was never mentioned.
+#[gpui_kit::test]
+fn a_failed_update_is_told_at_the_next_start_once(cx: &mut TestAppContext) {
+    use spectrum_ui::{LastNotice, Tone};
+
+    let t = open(&[("main.tex", "Text.\n")], cx);
+    let local = t.base.join("local");
+    std::fs::create_dir_all(&local).unwrap();
+    std::fs::write(local.join("update-failed.txt"), "The disk is full.").unwrap();
+    let paths = spectrum_core::AppPaths::new(
+        t.base.join("data"),
+        local.join("logs"),
+        t.base.join("projects"),
+    );
+    t.cx.update(|window, cx| {
+        crate::update::tell_failure(&paths, window, cx);
+        let told = cx.remove_global::<LastNotice>();
+        assert_eq!(told.0.title, "The update wasn’t installed");
+        assert_eq!(told.0.detail, "The disk is full.");
+        assert!(matches!(told.1, Tone::Error));
+        crate::update::tell_failure(&paths, window, cx);
+        assert!(!cx.has_global::<LastNotice>());
+    });
+}
+
 /// compile-17, from the 3.1 audit: a report about the text before an edit doesn't move the marks.
 #[gpui_kit::test]
 fn a_report_about_an_older_text_is_dropped(cx: &mut TestAppContext) {

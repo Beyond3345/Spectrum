@@ -127,6 +127,18 @@ fn latest_url() -> String {
     std::env::var("SPECTRUM_UPDATE_URL").unwrap_or_else(|_| update::latest_url())
 }
 
+/// Says why the last update didn't apply, once, when Setup had to leave the version there was (Windows: nobody sees
+/// a silent setup).
+pub fn tell_failure(paths: &spectrum_core::AppPaths, window: &mut gpui_kit::Window, cx: &mut App) {
+    let Some(reason) = update::windows::take_failure(paths) else {
+        return;
+    };
+    tracing::error!(%reason, "the last update wasn't installed");
+    let title = spectrum_ui::tr(cx, spectrum_i18n::shell::Key::UpdateNotInstalled);
+    let notice = spectrum_core::UserNotice::new(title, reason);
+    spectrum_ui::show_notice(window, cx, &notice, spectrum_ui::Tone::Error);
+}
+
 /// Starts the checks: one now, then whenever the kept answer is due, while Settings › System &
 /// Network › "Tell me when a newer Spectrum is out" is on (off: nothing is asked).
 pub fn start(paths: &spectrum_core::AppPaths, cx: &mut App) {
