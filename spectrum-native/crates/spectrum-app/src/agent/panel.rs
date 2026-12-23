@@ -56,6 +56,14 @@ impl AgentContext {
             .collect()
     }
 
+    /// The text of the open files with typing not saved yet, as a save would write it.
+    pub fn unsaved_texts(&self, cx: &App) -> Vec<(String, String)> {
+        self.open
+            .iter()
+            .filter(|(_, d)| d.read(cx).document().is_dirty())
+            .map(|(p, d)| (p.clone(), d.read(cx).buffer().file_text()))
+            .collect()
+    }
 }
 
 pub type AgentContextFn = Rc<dyn Fn(&App) -> AgentContext>;

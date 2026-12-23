@@ -47,7 +47,13 @@ impl AgentPanel {
                 })
                 .await;
             let _ = this.update(cx, |this, cx| {
-                this.tray = tray::ordered(changes);
+                let changes = tray::ordered(changes);
+                if this.tray != changes
+                    && let Some(compare) = &mut this.compare
+                {
+                    compare.stale = true;
+                }
+                this.tray = changes;
                 if let Some(review) = &mut this.review {
                     review.sync(&this.tray);
                 }

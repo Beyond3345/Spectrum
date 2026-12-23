@@ -52,7 +52,7 @@ pub fn write_copy(
     Ok(())
 }
 
-/// Compiles one side into `state/<before|after>`; its PDF is kept there after the copy is removed.
+/// Compiles one side, the project with that side's `changes` laid over it, into `state/<before|after>`; its PDF is kept there after the copy is removed.
 pub async fn review_pdf(
     toolchain: &Toolchain,
     root: &Path,
@@ -68,11 +68,6 @@ pub async fn review_pdf(
     });
     let work = state.join("work");
     let (from, to) = (root.to_path_buf(), work.clone());
-    let changes = if side == Side::After {
-        changes
-    } else {
-        Vec::new()
-    };
     let copied = tokio::task::spawn_blocking(move || write_copy(&from, &to, &changes)).await;
     if let Some(error) = match copied {
         Ok(Ok(())) => None,

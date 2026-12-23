@@ -814,6 +814,8 @@ crate::area! {
         /// Closes the panel.
         Close,
         Latest,
+        CompareStale,
+        CompileAgain,
         FieldRequired,
         FieldNumber,
         FieldWholeNumber,

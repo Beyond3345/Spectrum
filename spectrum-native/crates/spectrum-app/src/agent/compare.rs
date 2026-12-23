@@ -1,6 +1,7 @@
 //! The review's PDF before and after (AG24, 2.8's `HunkReview` compare): the project as it is and a copy with
 //! the changes laid over it, each compiled in a folder of its own with no shell escape, their pages side by side.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use gpui_kit::{
@@ -12,9 +13,12 @@ use spectrum_ai::agent::{Side, ToolContext, review_pdf};
 use spectrum_theme::{RADIUS_CARD, SpectrumTheme};
 
 use spectrum_ui::i18n::agents::Key as T;
-use spectrum_ui::tr;
+use spectrum_ui::{IconName, icon, tr};
 
+use super::hunks;
 use super::panel::AgentPanel;
+use super::tray::{ChangeKind, TrayChange};
+use super::view::{Tone, button};
 
 /// Pages drawn of each side, at most.
 const PAGES: u32 = 12;
@@ -30,6 +34,8 @@ pub(super) enum Pages {
 pub(super) struct Compare {
     pub before: Pages,
     pub after: Pages,
+    /// The changes or the files are no longer what was compiled.
+    pub stale: bool,
     cancel: CancellationToken,
     _tasks: Vec<Task<()>>,
 }
@@ -71,17 +77,43 @@ async fn side(
     Ok(pages)
 }
 
+/// What is laid over the project's files for each side: before, what is typed and not saved yet; after, the
+/// same and each change as Apply would write it, the user's own edits since kept.
+#[allow(clippy::type_complexity, reason = "two lists of files and their text")]
+fn sides(
+    tray: &[TrayChange],
+    unsaved: Vec<(String, String)>,
+    open: &HashMap<String, String>,
+) -> [Vec<(String, Option<String>)>; 2] {
+    let before: Vec<_> = unsaved.into_iter().map(|(p, t)| (p, Some(t))).collect();
+    let mut after = before.clone();
+    for change in tray {
+        let mut change = change.clone();
+        if let Some(text) = open.get(&change.path) {
+            change.current = Some(text.clone());
+        }
+        let text = (change.kind != ChangeKind::Deleted).then(|| hunks::target(&change.review()));
+        after.push((change.path, text));
+    }
+    [before, after]
+}
+
 impl AgentPanel {
     /// PDF before and after: compiles both sides, or closes them again.
     pub(super) fn toggle_compare(&mut self, cx: &mut Context<Self>) {
         if self.compare.take().is_some() {
             cx.notify();
-            return;
+        } else {
+            self.compile_compare(cx);
         }
+    }
+
+    fn compile_compare(&mut self, cx: &mut Context<Self>) {
         let Some(toolchain) = self.toolchain.clone() else {
             self.compare = Some(Compare {
                 before: Pages::Failed(tr(cx, T::NoCompilersYet).into()),
                 after: Pages::Failed(tr(cx, T::NoCompilersYet).into()),
+                stale: false,
                 cancel: CancellationToken::new(),
                 _tasks: Vec::new(),
             });
@@ -89,29 +121,21 @@ impl AgentPanel {
             return;
         };
         let ctx = (self.context)(cx);
+        let changes = sides(&self.tray, ctx.unsaved_texts(cx), &ctx.open_texts(cx));
         let context = ToolContext {
             main_file: ctx.main_file,
             engine: ctx.engine,
             ..ToolContext::default()
         };
-        let changes: Vec<(String, Option<String>)> = self
-            .tray
-            .iter()
-            .map(|c| {
-                (
-                    c.path.clone(),
-                    (c.kind != super::tray::ChangeKind::Deleted).then(|| c.proposed.clone()),
-                )
-            })
-            .collect();
         let cancel = CancellationToken::new();
         let tasks = [Side::Before, Side::After]
             .into_iter()
-            .map(|which| {
+            .zip(changes)
+            .map(|(which, changes)| {
                 let job = side(
                     toolchain.clone(),
                     self.root.clone(),
-                    changes.clone(),
+                    changes,
                     which,
                     context.clone(),
                     cancel.clone(),
@@ -143,6 +167,7 @@ impl AgentPanel {
         self.compare = Some(Compare {
             before: Pages::Compiling,
             after: Pages::Compiling,
+            stale: false,
             cancel,
             _tasks: tasks,
         });
@@ -153,7 +178,7 @@ impl AgentPanel {
     pub(super) fn compare_view(
         &self,
         theme: &SpectrumTheme,
-        cx: &gpui_kit::App,
+        cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let compare = self.compare.as_ref()?;
         let column =
@@ -201,6 +226,27 @@ impl AgentPanel {
                     )
                     .child(body)
             };
+        let stale = compare.stale.then(|| {
+            div()
+                .pb(px(8.))
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap(px(6.))
+                .text_size(px(11.5))
+                .text_color(theme.text_secondary)
+                .child(icon(IconName::TriangleAlert, 12., theme.amber))
+                .child(div().child(tr(cx, T::CompareStale)))
+                .child(
+                    button(
+                        "agent-compare-again",
+                        tr(cx, T::CompileAgain),
+                        Tone::Plain,
+                        theme,
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| this.compile_compare(cx))),
+                )
+        });
         Some(
             div()
                 .id("agent-compare")
@@ -208,6 +254,7 @@ impl AgentPanel {
                 .min_h_0()
                 .overflow_y_scroll()
                 .p(px(10.))
+                .children(stale)
                 .child(
                     div()
                         .p(px(8.))
@@ -231,5 +278,38 @@ impl AgentPanel {
                 )
                 .into_any_element(),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// panels-25
+    #[test]
+    fn the_sides_are_the_open_text_and_what_apply_would_write() {
+        let change = |path: &str, kind, original: &str, proposed: &str| TrayChange {
+            path: path.into(),
+            kind,
+            original: original.into(),
+            proposed: proposed.into(),
+            current: Some(original.into()),
+        };
+        let tray = [
+            change("a.tex", ChangeKind::Modified, "1\n2\n3\n", "1\n2\nTHREE\n"),
+            change("old.tex", ChangeKind::Deleted, "x\n", ""),
+        ];
+        let mine = "mine\n2\n3\n".to_owned();
+        let open = HashMap::from([("a.tex".to_owned(), mine.clone())]);
+        let [before, after] = sides(&tray, vec![("a.tex".into(), mine.clone())], &open);
+        assert_eq!(before, [("a.tex".to_owned(), Some(mine))]);
+        // the later of two for one file is what is written
+        assert_eq!(
+            after[1..],
+            [
+                ("a.tex".to_owned(), Some("mine\n2\nTHREE\n".to_owned())),
+                ("old.tex".to_owned(), None)
+            ]
+        );
     }
 }

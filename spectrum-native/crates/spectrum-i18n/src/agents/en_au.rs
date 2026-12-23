@@ -492,6 +492,8 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::ReferencesHelper => "References Helper",
         Key::Close => "Close",
         Key::Latest => "Latest",
+        Key::CompareStale => "The changes or the files are different now.",
+        Key::CompileAgain => "Compile again",
         Key::FieldRequired => "Required",
         Key::FieldNumber => "A number",
         Key::FieldWholeNumber => "A whole number",

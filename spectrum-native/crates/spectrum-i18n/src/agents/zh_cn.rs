@@ -477,6 +477,8 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::ReferencesHelper => "参考文献助手",
         Key::Close => "关闭",
         Key::Latest => "最新内容",
+        Key::CompareStale => "变更或文件已和编译时不同。",
+        Key::CompileAgain => "重新编译",
         Key::FieldRequired => "必填",
         Key::FieldNumber => "数字",
         Key::FieldWholeNumber => "整数",
