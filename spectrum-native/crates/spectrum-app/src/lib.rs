@@ -23,6 +23,7 @@ pub mod languages;
 #[cfg(target_os = "macos")]
 mod launch_services;
 pub mod locale;
+pub mod log_file;
 mod memo;
 pub mod menus;
 pub mod quit;

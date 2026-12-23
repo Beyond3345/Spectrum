@@ -10,11 +10,13 @@ use gpui_kit::{
 };
 use spectrum_app::instance::{self, Claim};
 use spectrum_app::shell::ShellView;
-use spectrum_app::{quit, window_state};
+use spectrum_app::{log_file, quit, window_state};
 use spectrum_core::{AppPaths, legacy, net, project, setup};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Instant;
+use tracing_subscriber::layer::SubscriberExt as _;
+use tracing_subscriber::util::SubscriberInitExt as _;
 
 fn startup_phase(started: Instant, phase: &str) {
     tracing::debug!(
@@ -52,12 +54,17 @@ fn main() -> ExitCode {
     }
     // the window server connection and the GPU list, made on a spare thread while the platform starts
     spectrum_app::warm::display_and_gpu();
-    tracing_subscriber::fmt()
-        .with_env_filter(
+    tracing_subscriber::registry()
+        .with(
             tracing_subscriber::EnvFilter::try_from_default_env()
                 .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info")),
         )
-        .with_writer(std::io::stderr)
+        .with(tracing_subscriber::fmt::layer().with_writer(std::io::stderr))
+        .with(
+            tracing_subscriber::fmt::layer()
+                .with_ansi(false)
+                .with_writer(|| log_file::Writer),
+        )
         .init();
     startup_phase(started, "logging ready");
     let paths = match AppPaths::system() {
@@ -85,6 +92,9 @@ fn main() -> ExitCode {
             None
         }
     };
+    if let Err(err) = log_file::keep_in(&paths.log_dir) {
+        tracing::warn!(%err, "can't keep a log");
+    }
     startup_phase(started, "paths and single instance ready");
     if let Err(err) = spectrum_app::runtime::init() {
         tracing::error!(%err, "can't start");
