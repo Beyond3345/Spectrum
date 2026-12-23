@@ -14,6 +14,8 @@ spectrum-i18n.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
+# the kit's theme in a test app (src/kit.rs)
+gpui-kit = { workspace = true, features = ["test-support"] }
 serde_json.workspace = true
 
 [lints]

@@ -132,6 +132,14 @@ pub fn init(cx: &mut App) {
         k.light_theme = light;
         k.dark_theme = dark;
     });
+    // the kit loads its own theme over ours whenever its registry changes, a second init included;
+    // this observer comes after the kit's, so Spectrum's colours go back on top
+    cx.observe_global::<ThemeRegistry>(|cx| {
+        if let Some(theme) = cx.try_global::<SpectrumTheme>().cloned() {
+            sync(&theme, cx);
+        }
+    })
+    .detach();
 }
 
 pub(crate) fn sync(theme: &SpectrumTheme, cx: &mut App) {
@@ -239,4 +247,52 @@ pub(crate) fn sync(theme: &SpectrumTheme, cx: &mut App) {
         k.colors.drag_border = c.accent;
         k.colors.drop_target = c.accent_soft;
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{ColourStyle, ThemeMode as Mode};
+    use gpui_kit::TestAppContext;
+
+    /// What the kit draws a slider, a switch, a primary button and body text with, beside Spectrum's own.
+    fn assert_ours(cx: &mut TestAppContext, when: &str) {
+        cx.run_until_parked();
+        cx.update(|cx| {
+            let (kit, ours) = (Theme::global(cx), cx.global::<SpectrumTheme>());
+            assert_eq!(kit.colors.slider_bar, ours.colours.accent, "slider, {when}");
+            assert_eq!(kit.colors.primary, ours.colours.accent, "primary, {when}");
+            assert_eq!(kit.colors.switch, ours.border_strong, "switch, {when}");
+            assert_eq!(
+                kit.tokens.primary,
+                ours.colours.accent.into(),
+                "token, {when}"
+            );
+            assert_eq!(kit.font_size, px(14.), "font size, {when}");
+            assert_eq!(kit.is_dark(), ours.is_dark(), "mode, {when}");
+        });
+    }
+
+    #[gpui_kit::test]
+    fn the_kit_keeps_spectrums_colours(cx: &mut TestAppContext) {
+        let start = |mode, cx: &mut TestAppContext| {
+            cx.update(|cx| {
+                init(cx);
+                SpectrumTheme::apply(mode, ColourStyle::Spectrum, cx);
+            });
+        };
+        start(Mode::Light, cx);
+        assert_ours(cx, "at the start");
+        for mode in [Mode::Dark, Mode::Light] {
+            cx.update(|cx| SpectrumTheme::apply(mode, ColourStyle::Spectrum, cx));
+            assert_ours(cx, "light and dark switched");
+        }
+        // the kit loads its own theme again whenever its registry changes
+        cx.update(|cx| {
+            ThemeRegistry::global_mut(cx);
+        });
+        assert_ours(cx, "the kit's themes reloaded");
+        start(Mode::Dark, cx);
+        assert_ours(cx, "started a second time");
+    }
 }
