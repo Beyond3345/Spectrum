@@ -269,6 +269,17 @@ pub(crate) fn line_end(node: &Node) -> bool {
     }
 }
 
+/// Code in its line, with one backtick at each end, or as LaTeX when a backtick is in it.
+fn code_in_line(raw: &Node, st: &mut State) -> String {
+    let (_, code) = raw_parts(raw);
+    if code.contains('`') {
+        let code = escape_tex_text(&code).replace('`', "\\textasciigrave{}");
+        st.inline(format!("\\texttt{{{code}}}"))
+    } else {
+        format!("`{code}`")
+    }
+}
+
 /// Markup nodes as pandoc's input: each house construct held as a block or a token, the
 /// document's own functions expanded, rules and comments taken out, everything else as written.
 /// top: a file's own markup, where the statements before its first text are the preamble's facts.
@@ -346,13 +357,7 @@ pub(crate) fn emit(markup: &[Node], st: &mut State, ctx: &mut Ctx, top: bool) ->
             }
             // code in its line with more backticks than one, which pandoc takes for a block
             SyntaxKind::Raw if nodes[i].text().starts_with("```") => {
-                let (_, code) = raw_parts(&nodes[i]);
-                out.push_str(&if code.contains('`') {
-                    let code = escape_tex_text(&code).replace('`', "\\textasciigrave{}");
-                    st.inline(format!("\\texttt{{{code}}}"))
-                } else {
-                    format!("`{code}`")
-                });
+                out.push_str(&code_in_line(&nodes[i], st));
             }
             SyntaxKind::Ref => {
                 let (run, and, next) = reference_run(&nodes, i);

@@ -387,6 +387,10 @@ impl Used {
 
 /// One conversion: the facts of the preamble and everything the files' pre-passes and writers
 /// share.
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "separate facts, one to a field"
+)]
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Ctx {
     pub facts: Facts,

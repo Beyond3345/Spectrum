@@ -553,7 +553,7 @@ fn shown(text: &str) -> String {
     }
 }
 
-/// Notes what a set or show rule asks for that the LaTeX doesn't have. in_body: where only a page's
+/// Notes what a set or show rule asks for that the LaTeX doesn't have. `in_body`: where only a page's
 /// numbering and the appendix are read.
 pub(crate) fn note_rule(node: &Node, in_body: bool, st: &State, ctx: &mut Ctx) {
     let text = if node.is(SyntaxKind::ShowRule) {

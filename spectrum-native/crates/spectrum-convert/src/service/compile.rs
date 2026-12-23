@@ -241,8 +241,8 @@ pub(crate) async fn pandoc(
     work: &Path,
     file: &str,
 ) -> Result<String, ConvertError> {
-    let pandoc_failed = |log: &str| pandoc_failed(log, Some(file));
     use tokio::io::AsyncWriteExt;
+    let pandoc_failed = |log: &str| pandoc_failed(log, Some(file));
     let mut command = tokio::process::Command::new(executable);
     command
         .args(args)

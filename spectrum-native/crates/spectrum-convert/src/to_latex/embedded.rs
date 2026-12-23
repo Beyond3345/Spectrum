@@ -187,10 +187,11 @@ fn statement(node: &Node, st: &mut State, ctx: &mut Ctx) -> String {
     if ctx.importing && matches!(node.kind, SyntaxKind::SetRule | SyntaxKind::ShowRule) {
         return String::new();
     }
-    if st.body && !(node.is(SyntaxKind::SetRule) && is_appendix(node)) {
-        if matches!(node.kind, SyntaxKind::SetRule | SyntaxKind::ShowRule) {
-            note_rule(node, true, st, ctx);
-        }
+    if st.body
+        && matches!(node.kind, SyntaxKind::SetRule | SyntaxKind::ShowRule)
+        && !(node.is(SyntaxKind::SetRule) && is_appendix(node))
+    {
+        note_rule(node, true, st, ctx);
     }
     if st.body && node.is(SyntaxKind::SetRule) {
         let Some(rule) = set_rule(node) else {

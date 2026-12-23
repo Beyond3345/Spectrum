@@ -196,6 +196,9 @@ pub(crate) fn cited_pages(latex: &str) -> String {
         .collect()
 }
 
+static DISPLAY: LazyLock<Regex> = LazyLock::new(|| regex(r"\\\[[\s\S]*?\\\]|\$\$[\s\S]*?\$\$"));
+static TAG: LazyLock<Regex> = LazyLock::new(|| regex(r"\\tag\b"));
+
 /// A LaTeX text's numbered display maths lines.
 pub(crate) fn numbered_equations(text: &str) -> usize {
     let mut count = 0;
@@ -214,8 +217,6 @@ pub(crate) fn numbered_equations(text: &str) -> usize {
             .count();
     }
     // and an unnumbered display's lines with a \tag
-    static DISPLAY: LazyLock<Regex> = LazyLock::new(|| regex(r"\\\[[\s\S]*?\\\]|\$\$[\s\S]*?\$\$"));
-    static TAG: LazyLock<Regex> = LazyLock::new(|| regex(r"\\tag\b"));
     let tags = |part: &str| TAG.find_iter(part).count();
     let starred = envs.map(|env| format!("{env}*"));
     let starred: Vec<&str> = starred.iter().map(String::as_str).collect();

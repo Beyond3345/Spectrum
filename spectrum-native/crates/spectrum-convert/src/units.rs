@@ -332,9 +332,11 @@ pub(crate) fn si_unit(source: &str) -> Option<String> {
         }
     };
     if above.is_empty() {
-        return Some(joined(below.iter().map(|u| write(u, -1)).collect()));
+        return Some(joined(
+            &below.iter().map(|u| write(u, -1)).collect::<Vec<_>>(),
+        ));
     }
-    let top = joined(above.iter().map(|u| write(u, 1)).collect());
+    let top = joined(&above.iter().map(|u| write(u, 1)).collect::<Vec<_>>());
     if below.is_empty() {
         return Some(top);
     }
@@ -381,7 +383,7 @@ pub(crate) fn si_quantity(number: &str, unit: &str) -> Option<Quantity> {
 
 /// Units multiplied: run together where that reads back as the same units (kWh), else with a dot
 /// between them (m·s, since ms is a millisecond).
-fn joined(units: Vec<String>) -> String {
+fn joined(units: &[String]) -> String {
     let run = units.concat();
     let same = symbol_run(&run).is_some_and(|read| {
         read.len() == units.len()
