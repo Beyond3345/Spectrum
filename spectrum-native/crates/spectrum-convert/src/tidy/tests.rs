@@ -455,6 +455,7 @@ fn an_answer_that_changes_numbers_chinese_pictures_or_addresses_is_refused() {
 }
 
 #[test]
+#[allow(clippy::too_many_lines, reason = "two tables of cases")]
 fn what_an_answer_must_keep_beside_its_words_and_what_it_may_still_change() {
     let table = Some("table-layout");
     let typst_table = "#figure(table(columns: 2, [Year], [Sales], [2020], [1045.2], [2021], [-33]), caption: [Sales by year]) <tab:sales>";
