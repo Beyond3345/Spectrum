@@ -11,8 +11,8 @@ use futures::future::Shared;
 use gpui_kit::{App, Context, Global, Task, Window};
 use spectrum_checkers::detect::{Detector, traditional_of};
 use spectrum_checkers::{
-    Dialect, DocKind, EnglishSpeller, GrammarChecker, GrammarOptions, Lint, OxfordComma,
-    SpellChecker,
+    Dialect, DocKind, DownloadedSpeller, EnglishSpeller, GrammarChecker, GrammarOptions, Lint,
+    OxfordComma,
 };
 use std::collections::HashMap;
 
@@ -136,12 +136,9 @@ pub(super) fn suggestions(
         match lang.as_deref() {
             Some("zh-TW") => traditional_of(&word),
             Some(tag) => checkers.other(tag).map_or_else(Vec::new, |c| {
-                let mut found = c
-                    .lock()
+                c.lock()
                     .unwrap_or_else(PoisonError::into_inner)
-                    .suggest(&word);
-                found.truncate(8);
-                found
+                    .suggest(&word)
             }),
             None => checkers.speller.as_ref().map_or_else(Vec::new, |speller| {
                 speller
@@ -161,7 +158,7 @@ pub(super) struct Checkers {
     /// Which listed language each paragraph is in (session 5d).
     detector: Detector,
     /// Downloaded dictionaries, opened when first needed (`None`: broken).
-    others: Mutex<HashMap<String, Option<Arc<Mutex<SpellChecker>>>>>,
+    others: Mutex<HashMap<String, Option<Arc<Mutex<DownloadedSpeller>>>>>,
     data_dir: Option<PathBuf>,
 }
 
@@ -713,6 +710,84 @@ mod tests {
             marked(chinese, &["de", "en-AU", "zh-TW"]),
             Vec::<String>::new()
         );
+    }
+
+    /// checkers-10, from the 3.1 audit. The dictionaries are a few words each, in place of downloaded ones.
+    #[test]
+    fn a_downloaded_language_is_checked_by_the_rules_english_is() {
+        use spectrum_checkers::catalogue::{Catalogue, downloads_dir};
+
+        let data = tempfile::tempdir().unwrap();
+        for (tag, words) in [
+            (
+                "ca",
+                "la casa és gran i bona aquí amb del té un l'aigua col·legi",
+            ),
+            ("de", "der Weg ist lang und Herz Lungen usw."),
+            ("he", "שלום עולם צה\"ל"),
+        ] {
+            let d = Catalogue::bundled().entry(tag).unwrap().download().unwrap();
+            let folder = downloads_dir(data.path()).join(tag);
+            std::fs::create_dir_all(&folder).unwrap();
+            std::fs::write(folder.join("dictionary.aff"), "SET UTF-8\n").unwrap();
+            let words: Vec<&str> = words.split(' ').collect();
+            let dic = format!("{}\n{}\n", words.len(), words.join("\n"));
+            std::fs::write(folder.join("dictionary.dic"), dic).unwrap();
+            let source = serde_json::json!({
+                "tag": tag, "source": d.source, "commit": d.commit,
+                "files": {
+                    "dictionary.aff": d.files.aff.sha256(),
+                    "dictionary.dic": d.files.dic.sha256(),
+                    "LICENSE": d.files.licence.sha256(),
+                }
+            });
+            std::fs::write(folder.join("source.json"), source.to_string()).unwrap();
+        }
+        let dictionaries = dictionaries_dir().unwrap();
+        let checkers = Checkers {
+            speller: Some(Mutex::new(
+                EnglishSpeller::open(&dictionaries, Dialect::default()).unwrap(),
+            )),
+            grammar: GrammarChecker::new(Some(&dictionaries)),
+            detector: Detector::new(),
+            others: Mutex::new(HashMap::new()),
+            data_dir: Some(data.path().to_owned()),
+        };
+        let marked = |text: &str, kind: DocKind, languages: &[&str]| {
+            let languages: Vec<String> = languages.iter().map(|&l| l.to_owned()).collect();
+            let runs = language_runs(&checkers, text, kind, &languages);
+            languages::spell_by_language(&checkers, text, kind, &runs, &languages)
+                .into_iter()
+                .map(|l| text[l.range].to_owned())
+                .collect::<Vec<_>>()
+        };
+        // a curly apostrophe, the supplement's names, a camelCase one and the marks that join letters; the real
+        // mistakes among them are found
+        let catalan = "研究 😀 L’aigua del col·legi és bonna amb LaTeX, arXiv i iPhone, i la ‘casa’ té un errror.";
+        assert_eq!(
+            marked(catalan, DocKind::Plain, &["ca"]),
+            ["bonna", "errror"]
+        );
+        let german = "Der Weg ist Herz-Lungen-lang usw. und lank.";
+        assert_eq!(marked(german, DocKind::Plain, &["de"]), ["lank"]);
+        // a script with no capitals isn't all acronyms
+        assert_eq!(
+            marked("שלום עולם צה\"ל שלוום", DocKind::Plain, &["he"]),
+            ["שלוום"]
+        );
+        // words no dictionary is asked about have no say in which language it is
+        let short = "La casa és gran, NASA HTTP TCP IP PDF UTF.";
+        assert_eq!(
+            marked(short, DocKind::Plain, &["en-AU", "ca"]),
+            Vec::<String>::new()
+        );
+        let offered = checkers
+            .other("ca")
+            .unwrap()
+            .lock()
+            .unwrap()
+            .suggest("col·leggi");
+        assert_eq!(offered, ["col·legi"]);
     }
 
     #[test]

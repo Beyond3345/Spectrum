@@ -9,11 +9,14 @@ the crate; the ledger links here.
 - `Lint { range, message, suggestions: Vec<Fix>, fixable, source: LintSource, rule }`; `range` is a byte
   range in the source. `Fix::{Replace, Remove, InsertAfter}`. `LintSource::{Grammar, Spelling}`.
 - `DocKind::{Latex, Typst, Markdown, Plain}` (`from_path`), `Dialect::{EnAu (default), EnUs, EnGb, EnCa, EnIn}`.
-- `mask(source, kind) -> String` (same byte length, newlines kept), `prose_words(masked) -> Vec<Range>`.
+- `mask(source, kind) -> String` (same byte length, newlines kept), `prose_words(masked) -> Vec<Range>`,
+  `joined_words(masked, joiners)` (a dictionary's WORDCHARS join letters too). The checkers and `LanguageRuns.prose` read a
+  LaTeX word with accent commands in it (`Schr\"odinger`) as one `x`, as they do a formula; `mask` keeps its pieces.
 - `SpellChecker::new(aff, dic)`: `check`, `suggest`, `add`, `add_dic`, `encoding`. Send, not Sync. The only
   `unsafe` (`hunspell_ffi.rs`); `build.rs` compiles `../native/hunspell/core`.
 - `EnglishSpeller::open(dictionaries_dir, dialect)`: 2.8's dialect chains and self-tests; `check(source, kind)`
-  (suggestions empty: ask `suggest(word)`), `is_correct`, `add_word`. Send, not Sync.
+  (suggestions empty: ask `suggest(word)`), `is_correct`, `add_word`. Send, not Sync. `DownloadedSpeller`: a downloaded
+  language's, by the same rules, `is_correct` and `suggest`. `left_alone(word)`: acronyms, camelCase names, digits.
 - `GrammarChecker::new(Some(dictionaries_dir))`: Send + Sync, allocates nothing until the first
   `check(source, kind, &GrammarOptions, own_words, &AtomicBool) -> GrammarReport { lints, parts, done, failure }`.
   Paragraph lint cache: a re-check after an edit re-lints one paragraph.
@@ -31,8 +34,8 @@ the crate; the ledger links here.
   2.8's order (markup: babel, polyglossia, Typst `text(lang:)`, Markdown `lang`, Pandoc spans; then script; then a dictionary vote
   through the caller's `Vote` returning `VoteAnswer { words, accepted, missing }`). `resolve`, `listed_for`, `fallback_of`, `script_of`;
   OpenCC: `stray_simplified`, `traditional_of`, `chinese_forms`.
-- `install`: `install_dictionary(..).await` (SHA-256, encoding, self-test, atomic, cancellable), `open_dictionary(data_dir, tag)`,
-  `prune_dictionaries(data_dir, keep)`; `LanguageToolPins::bundled()` (`assets/languagetool.json`: LanguageTool 6.8 + Temurin per
+- `install`: `install_dictionary(..).await` (SHA-256, encoding, self-test, atomic, cancellable), `open_dictionary(data_dir, tag,
+  bundled_dir) -> DownloadedSpeller`, `prune_dictionaries(data_dir, keep)` (leaves this run's own installs under way alone); `LanguageToolPins::bundled()` (`assets/languagetool.json`: LanguageTool 6.8 + Temurin per
   platform), `install_languagetool(..).await` with `Progress`, `remove_languagetool`, `installed_java`, `languagetool_folder`.
 - `LocalServer::new()` (Arc): `ensure(java, folder).await -> url` (a free localhost port), `touch`, `stop`, `is_running`, `stopped`;
   stops itself after `IDLE` (10 min) unused. The LanguageTool client never uses a proxy. `languagetool_on(data_dir)` /

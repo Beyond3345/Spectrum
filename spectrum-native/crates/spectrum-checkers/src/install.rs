@@ -18,8 +18,8 @@ use spectrum_compile::{
     rename_over,
 };
 
-use crate::SpellChecker;
 use crate::catalogue::{LanguageEntry, aff_encoding, downloads_dir, source_json};
+use crate::{DownloadedSpeller, SpellChecker};
 
 /// Why a download wasn't installed. Display is the user copy.
 #[derive(Debug, thiserror::Error)]
@@ -160,17 +160,20 @@ pub fn self_test(folder: &Path, words: &[String]) -> bool {
     .is_ok_and(|checker| words.iter().all(|w| checker.check(w)))
 }
 
-/// Opens a downloaded dictionary (`DATA_DIR/dictionaries/<tag>`).
-pub fn open_dictionary(data_dir: &Path, tag: &str) -> Result<SpellChecker, crate::CheckerError> {
-    let folder = downloads_dir(data_dir).join(tag);
-    SpellChecker::new(
-        &folder.join("dictionary.aff"),
-        &folder.join("dictionary.dic"),
-    )
+/// Opens a downloaded dictionary (`DATA_DIR/dictionaries/<tag>`), with the supplement in `bundled`, the bundled
+/// dictionaries' folder.
+pub fn open_dictionary(
+    data_dir: &Path,
+    tag: &str,
+    bundled: Option<&Path>,
+) -> Result<DownloadedSpeller, crate::CheckerError> {
+    DownloadedSpeller::open(&downloads_dir(data_dir).join(tag), bundled)
 }
 
-/// Removes downloaded dictionaries of languages not in `keep`, and anything a stopped download left.
+/// Removes downloaded dictionaries of languages not in `keep`, and anything a stopped download left. The folders of
+/// this run's own installs stay: they are still being written, and go when their install ends.
 pub fn prune_dictionaries(data_dir: &Path, keep: &[String]) -> Vec<String> {
+    let ours = [".part-", ".old-"].map(|kind| format!("{kind}{}-", std::process::id()));
     let mut removed = Vec::new();
     for item in std::fs::read_dir(downloads_dir(data_dir))
         .into_iter()
@@ -178,7 +181,10 @@ pub fn prune_dictionaries(data_dir: &Path, keep: &[String]) -> Vec<String> {
         .flatten()
     {
         let name = item.file_name().to_string_lossy().into_owned();
-        if !item.path().is_dir() || keep.contains(&name) {
+        if !item.path().is_dir()
+            || keep.contains(&name)
+            || ours.iter().any(|own| name.contains(own.as_str()))
+        {
             continue;
         }
         if std::fs::remove_dir_all(item.path()).is_ok()
