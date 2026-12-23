@@ -23,7 +23,13 @@ pub fn migrate(
 ) -> Result<usize, CoreError> {
     let lock = json::lock_for(&root.join(".spectrum/layout-migration"));
     let _held = lock.lock();
-    let Some(mut meta) = read_meta(root)? else {
+    // a project.json that can't be read as JSON says nothing of the layout: nothing is moved, and opening
+    // the folder goes on to set the file aside (`read_meta_or_set_aside`)
+    let meta = match read_meta(root) {
+        Err(CoreError::Unreadable { .. }) => None,
+        other => other?,
+    };
+    let Some(mut meta) = meta else {
         return Ok(0);
     };
     if !meta.has_valid_id()

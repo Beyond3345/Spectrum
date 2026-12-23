@@ -115,6 +115,34 @@ pub fn read_meta(root: &Path) -> Result<Option<ProjectMeta>, CoreError> {
     Ok(json::read_object(&file)?.and_then(|map| ProjectMeta::from_value(Value::Object(map))))
 }
 
+/// [`read_meta`] for the steps a person takes to get a project back (Open folder, Locate…): a
+/// `project.json` that isn't JSON is set aside as `project.json.damaged` and read as none, so the step
+/// writes a new one. Never done just to list projects: a sync app may be half-way through writing the file.
+pub(crate) fn read_meta_or_set_aside(root: &Path) -> Result<Option<ProjectMeta>, CoreError> {
+    match read_meta(root) {
+        Err(CoreError::Unreadable { path }) => {
+            fs::rename(&path, path.with_extension("json.damaged"))
+                .map_err(|e| CoreError::io("couldn't move", &path, e))?;
+            Ok(None)
+        }
+        other => other,
+    }
+}
+
+/// What a project whose `project.json` is gone or was set aside starts again with: the list's name, tags
+/// and archived flag, in its author's layout (nothing in it is moved about).
+pub(crate) fn meta_from_entry(entry: &RegistryEntry) -> ProjectMeta {
+    let mut meta = ProjectMeta {
+        name: entry.name.clone(),
+        created_at: entry.added_at.clone(),
+        tags: entry.tags.clone(),
+        archived: entry.archived,
+        ..ProjectMeta::default()
+    };
+    meta.extra.insert("layout".into(), Value::from(2));
+    meta
+}
+
 pub fn write_meta(root: &Path, meta: &ProjectMeta) -> Result<(), CoreError> {
     let file = meta_file(root);
     let lock = json::lock_for(&file);
@@ -337,27 +365,29 @@ pub fn open_folder(
             io::Error::other("not a folder"),
         ));
     }
-    let found = read_meta(&root)?;
+    let found = read_meta_or_set_aside(&root)?;
     let registry = load_registry(registry_file)?;
     let mut id = found
         .as_ref()
         .filter(|m| m.has_valid_id())
         .map(|m| m.id.clone());
+    // a copy, when the listed folder is still there with this id; a folder that was moved or renamed
+    // (the listed one is gone, or is no longer this project) stays the project it was
+    let still_there = |listed: &Path, own: &str| match read_meta(listed) {
+        Ok(Some(meta)) => meta.id == own,
+        Ok(None) => false,
+        Err(_) => true,
+    };
     if let Some(own) = &id
         && registry
             .projects
             .iter()
-            .any(|p| &p.id == own && p.path != root)
+            .any(|p| &p.id == own && p.path != root && still_there(&p.path, own))
     {
         id = None;
     }
-    let id = match id.or_else(|| {
-        registry
-            .projects
-            .iter()
-            .find(|p| p.path == root)
-            .map(|p| p.id.clone())
-    }) {
+    let listed = registry.projects.iter().find(|p| p.path == root);
+    let id = match id.or_else(|| listed.map(|p| p.id.clone())) {
         Some(id) => id,
         None => random::uuid_v4()?,
     };
@@ -365,11 +395,18 @@ pub fn open_folder(
         || "Untitled".to_owned(),
         |n| n.to_string_lossy().into_owned(),
     );
-    let mut meta = found.clone().unwrap_or_else(|| {
-        let mut fresh = ProjectMeta::default();
-        // a folder that was never a project is in its author's layout, as a new project is
-        fresh.extra.insert("layout".into(), Value::from(2));
-        fresh
+    let mut meta = found.clone().unwrap_or_else(|| match listed {
+        // listed here, its project.json gone or set aside: as the list has it
+        Some(entry) => ProjectMeta {
+            id: id.clone(),
+            ..meta_from_entry(entry)
+        },
+        None => {
+            let mut fresh = ProjectMeta::default();
+            // a folder that was never a project is in its author's layout, as a new project is
+            fresh.extra.insert("layout".into(), Value::from(2));
+            fresh
+        }
     });
     if meta.id != id || meta.name.is_empty() {
         meta.name = folder_name;
@@ -495,6 +532,58 @@ mod tests {
         assert_ne!(copied.id, meta.id);
         assert_eq!(copied.name, "paper copy");
         assert_eq!(load_registry(&registry).unwrap().projects.len(), 2);
+    }
+
+    /// core-05: renamed or moved in Finder, then opened again.
+    #[test]
+    fn a_folder_moved_in_finder_is_still_the_same_project() {
+        let dir = tempfile::tempdir().unwrap();
+        let registry = dir.path().join("registry.json");
+        let paper = dir.path().join("thesis");
+        fs::create_dir_all(&paper).unwrap();
+        let (root, mut meta) = open_folder(&registry, &paper).unwrap();
+        meta.name = "PhD thesis".into();
+        write_meta(&root, &meta).unwrap();
+        register(&registry, &root, &meta).unwrap();
+        let moved = dir.path().join("thesis-2026");
+        fs::rename(&root, &moved).unwrap();
+        let (at, again) = open_folder(&registry, &moved).unwrap();
+        assert_eq!(
+            (again.id.as_str(), again.name.as_str()),
+            (meta.id.as_str(), "PhD thesis")
+        );
+        let listed = load_registry(&registry).unwrap().projects;
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].path, at);
+    }
+
+    /// settings-07: the text is fine, only `project.json` can't be read; opening the folder gets it back.
+    #[test]
+    fn a_damaged_project_json_is_set_aside_and_written_from_the_list() {
+        let dir = tempfile::tempdir().unwrap();
+        let registry = dir.path().join("registry.json");
+        let paper = dir.path().join("thesis");
+        fs::create_dir_all(paper.join("figures")).unwrap();
+        let (root, mut meta) = open_folder(&registry, &paper).unwrap();
+        meta.name = "PhD thesis".into();
+        meta.tags = vec!["phd".into()];
+        write_meta(&root, &meta).unwrap();
+        register(&registry, &root, &meta).unwrap();
+        fs::write(meta_file(&root), "{\"id\": \"").unwrap();
+        // Home's Open existing folder looks at the layout first
+        assert_eq!(migrate_21::migrate(&root, || Ok(())).unwrap(), 0);
+        let (_, again) = open_folder(&registry, &root).unwrap();
+        assert_eq!(
+            (again.id.as_str(), again.name.as_str(), again.tags.as_slice()),
+            (meta.id.as_str(), "PhD thesis", &["phd".to_owned()][..])
+        );
+        // nothing of the project is moved about as an old project's would be
+        assert_eq!(again.extra.get("layout"), Some(&Value::from(2)));
+        assert_eq!(
+            fs::read_to_string(meta_file(&root).with_extension("json.damaged")).unwrap(),
+            "{\"id\": \""
+        );
+        assert_eq!(read_meta(&root).unwrap().unwrap(), again);
     }
 
     #[test]
