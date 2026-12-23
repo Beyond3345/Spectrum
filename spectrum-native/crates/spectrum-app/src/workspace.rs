@@ -305,6 +305,9 @@ pub struct WorkspaceView {
     /// The project was just imported: offer to tidy it with the agent (IM11).
     import_offer: bool,
     jyutping: jyutping::Open,
+    /// Files and folders being renamed, moved (with where to) or put in the Bin: until the tabs have
+    /// followed, a save of one would bring the old file back, so it waits (`release`).
+    held: Vec<(PathBuf, Option<PathBuf>)>,
     /// An open file changed on disk while it had unsaved changes here: which to keep.
     /// Files that changed on disk with unsaved text here, each asked about; the sheet shows the first.
     disk_ask: Vec<disk_change::DiskAsk>,
@@ -592,6 +595,7 @@ impl WorkspaceView {
             convert: None,
             import_offer: false,
             jyutping: None,
+            held: Vec::new(),
             disk_ask: Vec::new(),
             grammar: None,
             project_languages: None,
@@ -1321,7 +1325,11 @@ impl WorkspaceView {
 
     fn bin(&mut self, rel: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         let root = self.root.clone();
+        // what goes to the Bin, and what Undo brings back, has the last typing
+        let saved = self.save_all(window, cx);
+        self.held.push((rel.clone(), None));
         let task = cx.spawn_in(window, async move |this, cx| {
+            saved.await;
             let job = rel.clone();
             let done = cx
                 .background_executor()
@@ -1332,6 +1340,11 @@ impl WorkspaceView {
                     .file_name()
                     .map(|n| n.to_string_lossy().into_owned())
                     .unwrap_or_default();
+                this.held.retain(|(held, _)| *held != rel);
+                if done.is_err() {
+                    // still here: what was typed meanwhile is saved
+                    this.save_all(window, cx).detach();
+                }
                 match done {
                     Ok(binned) => {
                         // its tab (and those of files inside a folder) goes with it

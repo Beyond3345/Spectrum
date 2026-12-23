@@ -204,6 +204,9 @@ impl WorkspaceView {
         cx: &mut Context<Self>,
     ) {
         let saved = self.save_all(window, cx);
+        if from != to {
+            self.held.push((from.clone(), Some(to.clone())));
+        }
         let root = self.root.clone();
         let task = cx.spawn_in(window, async move |this, cx| {
             saved.await;
@@ -221,19 +224,26 @@ impl WorkspaceView {
                     Ok(file_order::record_move(&root, &job_from, &job_to, placed))
                 })
                 .await;
-            let _ = this.update_in(cx, |this, window, cx| match done {
-                Ok(order) => {
-                    if from != to {
-                        this.followed_move(&from, &to, cx);
+            let _ = this.update_in(cx, |this, window, cx| {
+                match done {
+                    Ok(order) => {
+                        if from != to {
+                            this.followed_move(&from, &to, cx);
+                        }
+                        if let Err(notice) = order {
+                            show_notice(window, cx, &notice, Tone::Error);
+                        }
+                        this.reveal(&to, cx);
+                        this.selected = Some(to);
+                        this.refresh(window, cx);
                     }
-                    if let Err(notice) = order {
-                        show_notice(window, cx, &notice, Tone::Error);
-                    }
-                    this.reveal(&to, cx);
-                    this.selected = Some(to);
-                    this.refresh(window, cx);
+                    Err(notice) => show_notice(window, cx, &notice, Tone::Error),
                 }
-                Err(notice) => show_notice(window, cx, &notice, Tone::Error),
+                // what was typed meanwhile is saved, under the name the file has now
+                if let Some(at) = this.held.iter().position(|(held, _)| *held == from) {
+                    this.held.remove(at);
+                }
+                this.save_all(window, cx).detach();
             });
         });
         task.detach();

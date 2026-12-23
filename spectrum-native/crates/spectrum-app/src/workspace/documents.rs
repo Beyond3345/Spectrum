@@ -3,7 +3,7 @@
 //! changes or goes away outside the app. Images and other files that aren't text open as a
 //! preview in the editor's place.
 
-use super::files::{FileKind, kind_of};
+use super::files::{FileKind, after_move, kind_of};
 use super::marks::Marks;
 use super::{ViewMode, WorkspaceView};
 use gpui_kit::{
@@ -378,6 +378,10 @@ impl WorkspaceView {
         if self.disk_ask.iter().any(|a| a.rel == doc.rel) || self.moving() {
             return Task::ready(false);
         }
+        // being renamed or put in the Bin: saved once its tab has followed
+        if self.held.iter().any(|(from, _)| doc.rel.starts_with(from)) {
+            return Task::ready(false);
+        }
         let (text, version) = (state.buffer().file_text(), state.document().version());
         let own = state.all_own();
         let (abs, hash) = (self.root.join(&doc.rel), text_hash(&text));
@@ -500,7 +504,16 @@ impl WorkspaceView {
                 continue;
             }
             let (text, version) = (state.buffer().file_text(), state.document().version());
-            let abs = self.root.join(&doc.rel);
+            let mut abs = self.root.join(&doc.rel);
+            // being renamed or put in the Bin, and gone from here already: written under its new
+            // name, or not at all
+            let held = self.held.iter().find(|(from, _)| doc.rel.starts_with(from));
+            if let Some((from, to)) = held.filter(|_| !abs.exists()) {
+                let Some(now) = to.as_ref().and_then(|to| after_move(&doc.rel, from, to)) else {
+                    continue;
+                };
+                abs = self.root.join(now);
+            }
             match write_in_turn(&doc.written, &abs, &text, state.all_own(), version) {
                 Ok(_) => {
                     doc.disk = text_hash(&text);
