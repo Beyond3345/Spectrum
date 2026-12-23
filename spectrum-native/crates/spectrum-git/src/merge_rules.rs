@@ -389,8 +389,26 @@ pub(crate) fn respell_keys(
     (out, clashes)
 }
 
-static BIB_HEAD: LazyLock<Option<Regex>> =
-    LazyLock::new(|| Regex::new(r#"@([A-Za-z]+)\s*[{(]\s*([^,\s{}()"=]+)\s*,"#).ok());
+/// An entry starts its line: `@word{key,` further along is a field's text (a quoted snippet, a comment).
+static BIB_HEAD: LazyLock<Option<Regex>> = LazyLock::new(|| {
+    Regex::new(r#"(?m)^[ \t]*@([A-Za-z]+)\s*[{(]\s*([^,\s{}()"=]+)\s*,"#).ok()
+});
+
+/// Whether every brace in `text` closes and none closes too early, as BibTeX wants of an entry.
+fn braces_pair(text: &str) -> bool {
+    let mut depth = 0_i32;
+    for c in text.chars() {
+        match c {
+            '{' => depth += 1,
+            '}' => depth -= 1,
+            _ => {}
+        }
+        if depth < 0 {
+            return false;
+        }
+    }
+    depth == 0
+}
 
 /// Each .bib entry's key and where it starts.
 fn bib_entries(text: &str) -> Vec<(String, usize)> {
@@ -438,6 +456,11 @@ pub(crate) fn merge_bib_files(base: &[u8], ours: &[u8], theirs: &[u8]) -> Option
         }
         cut.insert(0, text.to_owned());
         rest = format!("{}{}", &rest[..start], &rest[at + text.len()..]);
+    }
+    // a piece that isn't a whole entry (an entry's head at a line start inside a field): no rescue, and
+    // the file gets a conflicted copy as any other does
+    if !cut.iter().all(|piece| braces_pair(piece)) {
+        return None;
     }
     let to_bytes = |s: &str| {
         s.chars()
