@@ -963,3 +963,31 @@ async fn a_tag_stands_where_the_number_would() {
     assert!(back.text.contains("\\tag*{X}"), "{}", back.text);
     assert!(back.result.checks.ok, "{}\n{}", back.notes, back.text);
 }
+
+// B-166, B-167
+#[tokio::test(flavor = "multi_thread")]
+async fn multiplied_units_and_words_after_a_number_stay_what_they_are() {
+    let made = converted!(to_typst(
+        "\\usepackage{siunitx}",
+        "\\qty{2}{\\metre\\second}, \\qty{3}{\\kilo\\watt\\hour}, \\qty{1}{\\kilogram\\metre\\per\\second\\squared}, \\qty{4}{\\tesla\\metre}, \\qty{5}{\\pascal\\cubic\\metre}, $x = \\qty{6}{\\milli\\pascal\\second}$."
+    ));
+    assert!(made.result.checks.ok, "{}\n{}", made.notes, made.text);
+    let typed = "2~m·s, 3~kWh, 1~kg·m/s², 4~T·m, 5~Pa·m³, $x = 6 thin \"mPas\"$.";
+    assert!(made.text.contains(typed), "{}", made.text);
+    let back = converted!(to_latex(&made.text));
+    assert!(back.result.checks.ok, "{}\n{}", back.notes, back.text);
+    for unit in [
+        "\\qty{2}{\\metre\\second}",
+        "\\qty{3}{\\kilo\\watt\\hour}",
+        "\\tesla\\metre}",
+        "\\pascal\\metre\\cubed}",
+        "\\milli\\pascal\\second}",
+    ] {
+        assert!(back.text.contains(unit), "{unit}\n{}", back.text);
+    }
+    let words = converted!(to_latex(
+        "Has 16~bits, 3~mins, 4 cats, 5~mask, 2~m²K, 7~N·m and 8~kHz."
+    ));
+    let made = "Has 16~bits, 3~mins, 4 cats, 5~mask, \\qty{2}{\\metre\\squared\\kelvin}, \\qty{7}{\\newton\\metre} and \\qty{8}{\\kilo\\hertz}.";
+    assert!(words.text.contains(made), "{}", words.text);
+}
