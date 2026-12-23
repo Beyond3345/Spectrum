@@ -501,8 +501,10 @@ fn a_line_changed_by_hand_is_kept_rather_than_rewritten() {
     let read = read_diagram_file(&fixture("figures/diagram-1.tex"));
     let drawing = read.drawing.unwrap();
     // a node with an option this studio doesn't write: the whole line stays the user's
-    let edited =
-        picture(&read.code).replace("\\node[draw, ellipse,", "\\node[draw, ellipse, thick,");
+    let edited = picture(&read.code).replace(
+        "\\node[draw, ellipse,",
+        "\\node[draw, ellipse, opacity=0.5,",
+    );
     let parsed = Graphs
         .parse(&edited, DiagramLanguage::Tikz, Some(&drawing))
         .unwrap();
@@ -513,7 +515,7 @@ fn a_line_changed_by_hand_is_kept_rather_than_rewritten() {
     );
     // and the arrow from it, which has no box to start from now
     let kept: String = parsed.raw.iter().map(|b| b.text.as_str()).collect();
-    assert!(kept.contains("thick,") && kept.contains("(n5.south) -- (n6.north)"));
+    assert!(kept.contains("opacity=0.5,") && kept.contains("(n5.south) -- (n6.north)"));
     let mut again = drawing.clone();
     again.set_model(parsed.model);
     assert_eq!(

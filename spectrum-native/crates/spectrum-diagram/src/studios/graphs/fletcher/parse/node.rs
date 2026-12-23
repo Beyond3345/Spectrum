@@ -4,7 +4,9 @@
 use super::super::super::model::{CM_PER_UNIT, FlowBox, FlowModel, Side, new_shape};
 use super::super::text::unescape_content;
 use super::super::{MATHS_SHAPES, ROUND_SHAPES, node_lines};
-use super::pieces::{colour, length, option, options_of, point, split_top_level, stroke_style};
+use super::pieces::{
+    colour, length, option, options_of, point, settled, split_top_level, stroke_style,
+};
 use super::{as_it_was, element_line, reads_back};
 
 /// The piece between the brackets of a content expression, and what wraps it.
@@ -403,7 +405,7 @@ pub(super) fn read_node(
     version: &str,
     current: Option<&FlowModel>,
 ) -> Option<(FlowBox, usize)> {
-    let line = element_line(group[0]);
+    let line = &settled(element_line(group[0]));
     if !line.starts_with("node(") {
         return None;
     }

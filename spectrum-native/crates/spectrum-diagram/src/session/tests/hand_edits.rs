@@ -1123,6 +1123,87 @@ fn a_fill_typed_in_the_code_is_on_the_canvas() {
     }
 }
 
+/// B-328: names the studio doesn't write itself, in TikZ and in Typst.
+#[test]
+fn a_look_typed_by_name_is_on_the_canvas() {
+    let model = two_boxes().drawing().unwrap().model().clone();
+    let typst = || drawn(DiagramLanguage::Typst, None, &json!({}), &model);
+    let tikz = [
+        (
+            "rectangle, ",
+            "rectangle, fill=RoyalBlue, ",
+            "fill",
+            json!("RoyalBlue"),
+        ),
+        (
+            "draw, ",
+            "draw=OliveGreen!50, ",
+            "stroke",
+            json!("OliveGreen!50"),
+        ),
+        ("rectangle, ", "rectangle, thick, ", "width", json!(0.8)),
+    ];
+    let fletcher = [
+        (
+            "name: <n1>",
+            "fill: yellow, name: <n1>",
+            "fill",
+            json!("#ffdc00"),
+        ),
+        (
+            "name: <n1>",
+            "name: <n1>, fill: red",
+            "fill",
+            json!("#ff4136"),
+        ),
+        (
+            "name: <n1>",
+            "stroke: blue, name: <n1>",
+            "stroke",
+            json!("#0074d9"),
+        ),
+        (
+            "name: <n1>",
+            "stroke: 1pt + blue, name: <n1>",
+            "stroke",
+            json!("#0074d9"),
+        ),
+        ("name: <n1>", "stroke: 2pt, name: <n1>", "width", json!(2.0)),
+        (
+            "name: <n1>",
+            "stroke: (paint: green, dash: \"dashed\"), name: <n1>",
+            "stroke",
+            json!("#2ecc40"),
+        ),
+    ];
+    let cases = tikz.map(|c| (two_boxes(), c));
+    for (mut session, (from, to, field, value)) in
+        cases.into_iter().chain(fletcher.map(|c| (typst(), c)))
+    {
+        let whole = session.scene().items.len();
+        typed(&mut session, from, to);
+        assert_eq!(session.raw_lines(), 0, "{to}");
+        assert_eq!(session.scene().items.len(), whole, "{to}");
+        let model = session.drawing().unwrap().model().clone();
+        assert_eq!(model["boxes"][0][field], value, "{to}");
+        // as typed until its own box changes
+        moved(&mut session, "n2", 0., 4.);
+        assert!(session.code().contains(to), "{}", session.code());
+        moved(&mut session, "n1", 0., 4.);
+        let model = session.drawing().unwrap().model().clone();
+        assert_eq!(model["boxes"][0][field], value, "{to}");
+        assert_eq!(lines_with(&session, "n1"), 2, "{}", session.code());
+    }
+    for (mut session, from, to) in [
+        (two_boxes(), "\\draw[", "\\draw[very thick, "),
+        (typst(), "\"->\")", "\"->\", stroke: 1.2pt)"),
+    ] {
+        typed(&mut session, from, to);
+        assert_eq!(session.raw_lines(), 0, "{to}");
+        assert_eq!(session.drawing().unwrap().model()["links"][0]["width"], 1.2);
+    }
+}
+
 /// diagram-b-28: fill, line colour, dashes and thickness, for one item and for many at once, in
 /// TikZ and in Typst.
 #[test]

@@ -60,6 +60,17 @@ pub(super) fn spaced(line: &str) -> String {
     out
 }
 
+/// TikZ's own names for a line's thickness, as the writer has them.
+const WIDTHS: [(&str, &str); 7] = [
+    ("ultra thin", "line width=0.1pt"),
+    ("very thin", "line width=0.2pt"),
+    ("thin", "line width=0.4pt"),
+    ("semithick", "line width=0.6pt"),
+    ("thick", "line width=0.8pt"),
+    ("very thick", "line width=1.2pt"),
+    ("ultra thick", "line width=1.6pt"),
+];
+
 /// The line in the writer's spacing, with its fill, dashes and thickness where the writer has them.
 pub(in crate::studios::graphs) fn settled(line: &str) -> String {
     let line = spaced(line);
@@ -82,6 +93,11 @@ fn ordered(line: &str) -> Option<String> {
         None
     })?;
     let mut list = options(&rest[..close]);
+    for option in &mut list {
+        if let Some((_, width)) = WIDTHS.iter().find(|(name, _)| name == option) {
+            *option = width;
+        }
+    }
     let look = |o: &str| match o {
         _ if o.starts_with("fill=") => Some(if node { 0 } else { 4 }),
         _ if DASHES.contains(&o) => Some(2),
@@ -115,6 +131,10 @@ mod tests {
             (
                 "\\node[draw, rectangle, minimum width=2cm, align=center, line width=0.8pt, dashed, fill=red!20] (n1) at (1,2) {[a, b]};",
                 "\\node[draw, rectangle, fill=red!20, dashed, line width=0.8pt, minimum width=2cm, align=center] (n1) at (1,2) {[a, b]};",
+            ),
+            (
+                "\\draw[thick, -{Stealth}] (n1) -- (n2);",
+                "\\draw[-{Stealth}, line width=0.8pt] (n1) -- (n2);",
             ),
             (
                 "\\draw[dotted, -{Stealth}, draw=red] (n1) -- (n2);",

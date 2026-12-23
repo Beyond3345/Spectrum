@@ -12,7 +12,7 @@ use super::parse::spacing::settled;
 use crate::draw::colour::from_tikz;
 use crate::format::{DiagramCode, js_number, js_round};
 use crate::studio::{Anchor, RawBlock};
-use crate::studios::kit::{is_colour, label_tex, tikz_colour};
+use crate::studios::kit::{is_typed_colour, label_tex, tikz_colour};
 use crate::units::maths_packages;
 
 /// A length or coordinate for TikZ: at most three decimals, no trailing zeros, never "-0".
@@ -133,9 +133,9 @@ pub(super) fn text_of(written: &str) -> String {
 }
 
 /// A colour written by [`tikz_colour`] back as the drawing keeps it: `#rrggbb`, or xcolor's own
-/// name or mix as typed. A name xcolor alone doesn't have stays code.
+/// name or mix as typed, dvipsnames' among them. A colour the document defines stays code.
 pub(super) fn colour_of(written: &str) -> Option<String> {
-    from_tikz(written).filter(|colour| is_colour(colour))
+    from_tikz(written).filter(|colour| is_typed_colour(colour))
 }
 
 fn at(x: f64, y: f64) -> String {
@@ -643,6 +643,7 @@ mod tests {
             Some("#ffcc00")
         );
         assert_eq!(colour_of("red!20").as_deref(), Some("red!20"));
-        assert_eq!(colour_of("RoyalBlue"), None);
+        assert_eq!(colour_of("RoyalBlue!50").as_deref(), Some("RoyalBlue!50"));
+        assert_eq!(colour_of("mine"), None);
     }
 }

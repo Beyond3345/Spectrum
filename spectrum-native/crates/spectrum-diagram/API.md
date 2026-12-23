@@ -148,7 +148,8 @@ the crate; the ledger links here.
 
 - **`studios::graphs::look`** (B-104): Fill, Line colour, Dashes and Thickness, for one box or arrow or many at once
   (`fields(model, selection)`, `set_field`; ids `fill`, `stroke`, `dash`, `width`; items that differ show "Choose…").
-  `fill` and `stroke` are `#rrggbb` or an xcolor name or mix (`red!20`), worked out to `rgb(…)` for Typst. Width and
+  `fill` and `stroke` are `#rrggbb` or an xcolor name or mix (`red!20`), worked out to `rgb(…)` for Typst. Typed in the
+  code, dvipsnames' colours (`kit::is_typed_colour`), TikZ's `thick` and its kin, and Typst's `yellow`, `1pt + red` are read too. Width and
   Height are in cm. `draw::annotate::colours_of(swatches, id, label, fallback, value)`: the colour field with its own swatches.
 
 - **`studios::graphs::fletcher`** (DC49, 2.8's `modes/fletcher/code.ts` over the backend's `latex/flowchart.js`):

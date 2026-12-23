@@ -277,6 +277,84 @@ const XCOLORS: [(&str, [f64; 3]); 19] = [
     ("violet", [0.5, 0., 0.5]),
 ];
 
+/// The names xcolor's `dvipsnames` option adds, as RGB from 0 to 1. The app never writes one itself, as
+/// a document may not load them; typed in the code, they are read and shown.
+const DVIPS: [(&str, [f64; 3]); 68] = [
+    ("GreenYellow", [0.85, 1., 0.31]),
+    ("Yellow", [1., 1., 0.]),
+    ("Goldenrod", [1., 0.9, 0.16]),
+    ("Dandelion", [1., 0.71, 0.16]),
+    ("Apricot", [1., 0.68, 0.48]),
+    ("Peach", [1., 0.5, 0.3]),
+    ("Melon", [1., 0.54, 0.5]),
+    ("YellowOrange", [1., 0.58, 0.]),
+    ("Orange", [1., 0.39, 0.13]),
+    ("BurntOrange", [1., 0.49, 0.]),
+    ("Bittersweet", [0.76, 0.01, 0.]),
+    ("RedOrange", [1., 0.23, 0.13]),
+    ("Mahogany", [0.65, 0., 0.]),
+    ("Maroon", [0.68, 0., 0.]),
+    ("BrickRed", [0.72, 0., 0.]),
+    ("Red", [1., 0., 0.]),
+    ("OrangeRed", [1., 0., 0.5]),
+    ("RubineRed", [1., 0., 0.87]),
+    ("WildStrawberry", [1., 0.04, 0.61]),
+    ("Salmon", [1., 0.47, 0.62]),
+    ("CarnationPink", [1., 0.37, 1.]),
+    ("Magenta", [1., 0., 1.]),
+    ("VioletRed", [1., 0.19, 1.]),
+    ("Rhodamine", [1., 0.18, 1.]),
+    ("Mulberry", [0.64, 0.08, 0.98]),
+    ("RedViolet", [0.59, 0., 0.66]),
+    ("Fuchsia", [0.45, 0.01, 0.92]),
+    ("Lavender", [1., 0.52, 1.]),
+    ("Thistle", [0.88, 0.41, 1.]),
+    ("Orchid", [0.68, 0.36, 1.]),
+    ("DarkOrchid", [0.6, 0.2, 0.8]),
+    ("Purple", [0.55, 0.14, 1.]),
+    ("Plum", [0.5, 0., 1.]),
+    ("Violet", [0.21, 0.12, 1.]),
+    ("RoyalPurple", [0.25, 0.1, 1.]),
+    ("BlueViolet", [0.1, 0.05, 0.96]),
+    ("Periwinkle", [0.43, 0.45, 1.]),
+    ("CadetBlue", [0.38, 0.43, 0.77]),
+    ("CornflowerBlue", [0.35, 0.87, 1.]),
+    ("MidnightBlue", [0., 0.44, 0.57]),
+    ("NavyBlue", [0.06, 0.46, 1.]),
+    ("RoyalBlue", [0., 0.5, 1.]),
+    ("Blue", [0., 0., 1.]),
+    ("Cerulean", [0.06, 0.89, 1.]),
+    ("Cyan", [0., 1., 1.]),
+    ("ProcessBlue", [0.04, 1., 1.]),
+    ("SkyBlue", [0.38, 1., 0.88]),
+    ("Turquoise", [0.15, 1., 0.8]),
+    ("TealBlue", [0.12, 0.98, 0.64]),
+    ("Aquamarine", [0.18, 1., 0.7]),
+    ("BlueGreen", [0.15, 1., 0.67]),
+    ("Emerald", [0., 1., 0.5]),
+    ("JungleGreen", [0.01, 1., 0.48]),
+    ("SeaGreen", [0.31, 1., 0.5]),
+    ("Green", [0., 1., 0.]),
+    ("ForestGreen", [0., 0.88, 0.]),
+    ("PineGreen", [0., 0.75, 0.16]),
+    ("LimeGreen", [0.5, 1., 0.]),
+    ("YellowGreen", [0.56, 1., 0.26]),
+    ("SpringGreen", [0.74, 1., 0.24]),
+    ("OliveGreen", [0., 0.6, 0.]),
+    ("RawSienna", [0.55, 0., 0.]),
+    ("Sepia", [0.3, 0., 0.]),
+    ("Brown", [0.4, 0., 0.]),
+    ("Tan", [0.86, 0.58, 0.44]),
+    ("Gray", [0.5, 0.5, 0.5]),
+    ("Black", [0., 0., 0.]),
+    ("White", [1., 1., 1.]),
+];
+
+/// A colour by its name as typed: those of dvipsnames start with a capital.
+fn named(name: &str) -> Option<[f64; 3]> {
+    DVIPS.iter().find(|(n, _)| *n == name).map(|(_, c)| *c)
+}
+
 fn xcolor(name: &str) -> Option<[f64; 3]> {
     XCOLORS.iter().find(|(n, _)| *n == name).map(|(_, c)| *c)
 }
@@ -310,11 +388,19 @@ pub(crate) fn spaceless(line: &str) -> String {
 /// A colour the code can write as it is: `#rrggbb`, or xcolor's own names with their mixes
 /// (`blue!15`, `red!30!yellow`); never a name xcolor alone doesn't have, or a word that's no colour.
 pub(crate) fn is_colour(value: &str) -> bool {
+    is_colour_of(value, |name| xcolor(name).is_some())
+}
+
+/// A colour typed in the code: one of [`is_colour`]'s, or one with a dvipsnames name (`RoyalBlue`).
+pub(crate) fn is_typed_colour(value: &str) -> bool {
+    is_colour_of(value, |name| xcolor(name).or(named(name)).is_some())
+}
+
+fn is_colour_of(value: &str, known: impl Fn(&str) -> bool) -> bool {
     if is_hex(value) {
         return true;
     }
-    // ^[a-z]+(?:![0-9]{1,3}(?:\.[0-9]+)?(?:![a-z]+)?)*$ with every name one of xcolor's
-    let name = |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_lowercase());
+    // ^name(?:![0-9]{1,3}(?:\.[0-9]+)?(?:!name)?)*$
     let percent = |part: &str| {
         let (whole, decimals) = part
             .split_once('.')
@@ -327,7 +413,7 @@ pub(crate) fn is_colour(value: &str) -> bool {
         if ix % 2 == 1 {
             percent(part)
         } else {
-            name(part) && xcolor(part).is_some()
+            known(part)
         }
     })
 }
@@ -378,12 +464,12 @@ pub(crate) fn colour_paint(value: &str) -> Paint {
         return paint;
     }
     let grey = [0.5, 0.5, 0.5];
-    let lower = value.to_lowercase();
-    let mut parts = lower.split('!');
+    let known = |name: &str| named(name).or_else(|| xcolor(&name.to_lowercase()));
+    let mut parts = value.split('!');
     let first = parts.next().unwrap_or_default();
     let rest: Vec<&str> = parts.collect();
     // the colour so far, and how much of it there is over white
-    let mut rgb = xcolor(first).unwrap_or(grey);
+    let mut rgb = known(first).unwrap_or(grey);
     let mut strength = if first == "white" { 0. } else { 1. };
     for pair in rest.chunks(2) {
         let p = pair[0].parse::<f64>().unwrap_or(0.).min(100.) / 100.;
@@ -391,7 +477,7 @@ pub(crate) fn colour_paint(value: &str) -> Paint {
         if other == "white" {
             strength *= p;
         } else {
-            let second = xcolor(other).unwrap_or(grey);
+            let second = known(other).unwrap_or(grey);
             for k in 0..3 {
                 rgb[k] = p * (rgb[k] * strength + 1. - strength) + (1. - p) * second[k];
             }

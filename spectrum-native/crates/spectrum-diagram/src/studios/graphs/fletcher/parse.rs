@@ -7,7 +7,7 @@ mod node;
 mod pieces;
 
 use self::node::read_node;
-use self::pieces::{option, options_of, point, split_top_level, stroke_style};
+use self::pieces::{option, options_of, point, settled, split_top_level, stroke_style};
 use super::super::kept::keep_indent;
 use super::super::model::{FlowModel, Link, Side, next_id};
 use super::text::unescape_content;
@@ -167,8 +167,10 @@ pub(super) fn reads_back(lines: &[String], group: &[&str]) -> bool {
     !lines.is_empty()
         && lines.len() <= group.len()
         && lines.iter().enumerate().all(|(i, line)| {
-            let written = spaceless(group[i]);
-            written.strip_suffix(',').unwrap_or(&written) == spaceless(line)
+            let typed = element_line(group[i]);
+            let typed = typed.strip_suffix(',').unwrap_or(typed);
+            let [typed, own] = [typed, line].map(|l| spaceless(&settled(&format!("{l},"))));
+            typed == own
         })
 }
 
@@ -316,7 +318,7 @@ fn read_edge(
     model: &FlowModel,
     current: Option<&FlowModel>,
 ) -> Option<(Link, usize)> {
-    let line = element_line(group[0]);
+    let line = &settled(element_line(group[0]));
     if !line.starts_with("edge(") {
         return None;
     }
