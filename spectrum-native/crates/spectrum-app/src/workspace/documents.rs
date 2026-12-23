@@ -562,7 +562,14 @@ impl WorkspaceView {
                 };
                 abs = self.root.join(now);
             }
-            match write_in_turn(&doc.written, &abs, &text, state.all_own(), version, doc.disk) {
+            match write_in_turn(
+                &doc.written,
+                &abs,
+                &text,
+                state.all_own(),
+                version,
+                doc.disk,
+            ) {
                 // it changed again this instant: not written over
                 Ok(Wrote::Changed(_)) => {
                     let why = tr_fill(cx, K::ChangedOnDisk, &[("name", &name_of(&doc.rel))]);

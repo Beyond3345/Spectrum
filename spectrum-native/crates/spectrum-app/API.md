@@ -498,3 +498,9 @@ the crate; the ledger links here.
   the workspace that opens `root` next shows the banner once. `WorkspaceView::{import_offered, take_import_offer,
   dismiss_import_offer}`; `workspace::IMPORT_SKILL` (`spectrum-import-refine`). `AgentPanel::{picked_skill, message(cx)}`.
   `told::pick_skill` now reads the project inside its task, so a workspace update may call it (Research's tasks, the offer).
+- Audit fixes (app lane, 23 Dec 2026): an open file's writes take turns (`documents::write_in_turn`): never an older text after a
+  newer one, and never over a text on disk that wasn't read or written here (the save asks, as for a watcher's change; `flush_now`
+  asks before its checkpoint). `WorkspaceView::held`: no save of a file while it is renamed, moved or put in the Bin. `floats()` is
+  the Insert panel while it shows; closed, it is kept until something is inserted. `save_template_draft`, `template_done`: a working
+  copy's Save template and Done, which save the open files first. `settings::rows::forget_keys`: Forget and Disconnect take the key
+  out of the keychain (`KeyStore::forget`).

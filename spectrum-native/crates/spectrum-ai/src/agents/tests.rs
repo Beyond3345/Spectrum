@@ -381,7 +381,9 @@ fn an_agent_with_normal_access_is_not_said_to_start_in_isolation() {
         let normal = words::next_step(&e, locale).unwrap().text;
         assert_ne!(isolated, normal, "{locale:?}");
         assert!(
-            !["isolation", "隔離", "隔离"].iter().any(|w| normal.contains(w)),
+            !["isolation", "隔離", "隔离"]
+                .iter()
+                .any(|w| normal.contains(w)),
             "{normal}"
         );
     }

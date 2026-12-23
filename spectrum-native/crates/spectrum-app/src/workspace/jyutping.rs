@@ -149,7 +149,8 @@ impl WorkspaceView {
             self.docs[ix].editor.update(cx, |e, cx| {
                 e.edit(Transaction::new(vec![Edit::new(range, &insert)]), cx);
             });
-        } else if let Err(err) = spectrum_core::write_atomic(&self.root.join(&main), after.as_bytes())
+        } else if let Err(err) =
+            spectrum_core::write_atomic(&self.root.join(&main), after.as_bytes())
         {
             let notice =
                 UserNotice::new(tr(cx, Key::JyutpingCouldntChangePreamble), err.to_string());

@@ -365,24 +365,17 @@ impl WorkspaceView {
                     let title = tr(cx, K::CloseTemplateUnsaved).into();
                     let detail = tr(cx, K::CloseTemplateUnsavedDetail).into();
                     let button = tr(cx, K::Close).into();
-                    spectrum_ui::confirm(
-                        window,
-                        cx,
-                        title,
-                        detail,
-                        button,
-                        move |_, cx| {
-                            let (root, paths) = (root.clone(), paths.clone());
-                            cx.background_executor()
-                                .spawn(async move {
-                                    crate::home::templates(&paths).close_draft(&root, true)
-                                })
-                                .detach();
-                            let _ = entity.update(cx, |_, cx| {
-                                cx.emit(WorkspaceEvent::ShowProjects);
-                            });
-                        },
-                    );
+                    spectrum_ui::confirm(window, cx, title, detail, button, move |_, cx| {
+                        let (root, paths) = (root.clone(), paths.clone());
+                        cx.background_executor()
+                            .spawn(async move {
+                                crate::home::templates(&paths).close_draft(&root, true)
+                            })
+                            .detach();
+                        let _ = entity.update(cx, |_, cx| {
+                            cx.emit(WorkspaceEvent::ShowProjects);
+                        });
+                    });
                 }
                 Err(err) => show_notice(window, cx, &err.notice(), Tone::Error),
             });

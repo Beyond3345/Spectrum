@@ -233,7 +233,9 @@ impl ConvertView {
         let files = review.files.iter().enumerate();
         let plan: Vec<Settled> = files
             .map(|(ix, change)| {
-                let settled = picked.contains(&ix).then(|| settle_change(change, hunk, accept));
+                let settled = picked
+                    .contains(&ix)
+                    .then(|| settle_change(change, hunk, accept));
                 (change.clone(), settled)
             })
             .collect();
@@ -565,8 +567,15 @@ mod tests {
         let (left, done) = accept_all(&files);
         locked(0o755, 0o644);
         assert!(done.is_err(), "the second file couldn't be written");
-        assert_eq!((read("a.tex"), read("sub/b.tex")), ("a new\n".into(), "b old\n".into()));
-        assert_eq!(left, files[1..], "the first is settled, the second still waits");
+        assert_eq!(
+            (read("a.tex"), read("sub/b.tex")),
+            ("a new\n".into(), "b old\n".into())
+        );
+        assert_eq!(
+            left,
+            files[1..],
+            "the first is settled, the second still waits"
+        );
         let (left, done) = accept_all(&left);
         assert_eq!(done, Ok(()), "accepting again");
         assert_eq!(read("sub/b.tex"), "b new\n");

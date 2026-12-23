@@ -348,7 +348,10 @@ fn a_change_settled_during_a_save_stays_settled(cx: &mut TestAppContext) {
     let saved =
         spectrum_app::agent::thread::load(&s.root, &id, spectrum_i18n::Locale::EnAu).unwrap();
     let open = spectrum_app::agent::thread::open_changes(&saved.messages);
-    assert!(open.is_empty(), "the rejected change is open again: {open:?}");
+    assert!(
+        open.is_empty(),
+        "the rejected change is open again: {open:?}"
+    );
 }
 
 /// AX3: the review from the keyboard. E opens the edit, Escape puts it away with the review's keys

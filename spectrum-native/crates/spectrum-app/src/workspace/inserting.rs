@@ -578,7 +578,10 @@ mod tests {
         );
         insert(&mut t, "new.png");
         assert!(t.text("one.tex").contains("begin{table}"), "inserted");
-        assert!(t.update(|w, _, _| w.floats().is_none()), "closed once it is in");
+        assert!(
+            t.update(|w, _, _| w.floats().is_none()),
+            "closed once it is in"
+        );
         assert_ne!(reopened(&mut t), first, "the next one starts afresh");
     }
 

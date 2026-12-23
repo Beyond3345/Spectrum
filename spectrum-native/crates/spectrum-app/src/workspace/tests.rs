@@ -436,7 +436,7 @@ fn a_save_asks_about_a_change_the_watcher_missed(cx: &mut TestAppContext) {
     let mut t = open(&[("one.tex", "one\n"), ("two.tex", "two\n")], cx);
     std::fs::write(t.root.join("one.tex"), "theirs\n").unwrap();
     t.type_in("one.tex", "typed ");
-    t.update(|w, window, cx| w.save_all(window, cx)).detach();
+    t.update(WorkspaceView::save_all).detach();
     t.cx.run_until_parked();
     assert_eq!(t.disk("one.tex"), "theirs\n", "written over");
     assert!(t.update(|w, _, _| !w.disk_ask.is_empty()), "asked");
@@ -486,9 +486,8 @@ fn save_template_and_done_take_the_last_typing(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn an_agents_change_to_agents_md_is_not_approved_as_typed(cx: &mut TestAppContext) {
     let mut t = open(&[("AGENTS.md", "mine\n")], cx);
-    let approved = |t: &mut Loop| {
-        t.update(|w, _, _| w.project_link().instructions().status().approved)
-    };
+    let approved =
+        |t: &mut Loop| t.update(|w, _, _| w.project_link().instructions().status().approved);
     t.type_in("AGENTS.md", "typed ");
     t.pause();
     assert!(approved(&mut t), "typed and saved here: the user's own");

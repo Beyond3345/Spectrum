@@ -921,7 +921,11 @@ mod reset_tests {
         };
         list.insert(0, mine.clone());
         let reset = reset_snippets(list);
-        assert_eq!(reset[..starters], default_snippets()[..], "the starters, as shipped");
+        assert_eq!(
+            reset[..starters],
+            default_snippets()[..],
+            "the starters, as shipped"
+        );
         assert_eq!(reset[starters..], [mine], "the user's own snippet is gone");
     }
 }
