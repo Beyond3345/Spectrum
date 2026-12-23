@@ -814,6 +814,10 @@ crate::area! {
         /// Closes the panel.
         Close,
         Latest,
+        FieldRequired,
+        FieldNumber,
+        FieldWholeNumber,
+        FieldOneOf,
         /// The Assistant's quick action menu.
         Translate,
         /// The Translate menu's heading.

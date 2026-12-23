@@ -5,13 +5,13 @@
 use std::collections::{BTreeMap, HashMap};
 
 use gpui_kit::{
-    AnyElement, AppContext as _, Context, Entity, IntoElement, ParentElement, SharedString, Styled,
-    Window, div, prelude::*, px,
+    AnyElement, App, AppContext as _, Context, Entity, IntoElement, ParentElement, SharedString,
+    Styled, Window, div, prelude::*, px,
 };
 use serde_json::{Map, Value, json};
 use spectrum_theme::SpectrumTheme;
 use spectrum_ui::i18n::agents::Key as T;
-use spectrum_ui::input::{Input, InputState};
+use spectrum_ui::input::{Input, InputEvent, InputState};
 use spectrum_ui::{tr, tr_fill};
 
 use super::local::Waiting;
@@ -28,6 +28,22 @@ pub enum FieldKind {
         values: Vec<String>,
         open: bool,
     },
+    /// Any of these: a tick for each, under [`pick`]'s key.
+    Many(Vec<String>),
+    Number {
+        whole: bool,
+    },
+}
+
+/// What goes back for a field left empty.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Blank {
+    /// Empty words: a question's answer.
+    Sent,
+    /// Nothing: a field the form can do without.
+    LeftOut,
+    /// It must be filled in first.
+    Refused,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,6 +52,27 @@ pub struct Field {
     pub label: String,
     pub hint: Option<String>,
     pub kind: FieldKind,
+    pub blank: Blank,
+}
+
+/// The tick for one of a pick-several field's values.
+fn pick(key: &str, value: &str) -> String {
+    format!("{key}\n{value}")
+}
+
+/// The values a schema lists, as `enum` or as constants with titles.
+fn listed(schema: &Value) -> Vec<String> {
+    ["enum", "oneOf", "anyOf"]
+        .iter()
+        .find_map(|k| schema[*k].as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(|v| {
+            v.as_str()
+                .or_else(|| v["const"].as_str())
+                .map(str::to_owned)
+        })
+        .collect()
 }
 
 /// The form's fields, in the order the agent gave them.
@@ -43,27 +80,24 @@ pub fn fields(params: &Value) -> Vec<Field> {
     if let Some(props) = params["requestedSchema"]["properties"].as_object()
         && !props.is_empty()
     {
+        let required = params["requestedSchema"]["required"].as_array();
         return props
             .iter()
             .map(|(key, schema)| {
-                let choices: Vec<String> = schema["enum"]
-                    .as_array()
-                    .or_else(|| schema["oneOf"].as_array())
-                    .or_else(|| schema["anyOf"].as_array())
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|v| {
-                        v.as_str()
-                            .or_else(|| v["const"].as_str())
-                            .map(str::to_owned)
-                    })
-                    .collect();
+                let choices = listed(schema);
+                let several = listed(&schema["items"]);
                 Field {
                     key: key.clone(),
                     label: schema["title"].as_str().unwrap_or(key).to_owned(),
                     hint: schema["description"].as_str().map(str::to_owned),
                     kind: if schema["type"] == "boolean" {
                         FieldKind::Bool
+                    } else if schema["type"] == "array" && !several.is_empty() {
+                        FieldKind::Many(several)
+                    } else if schema["type"] == "integer" || schema["type"] == "number" {
+                        FieldKind::Number {
+                            whole: schema["type"] == "integer",
+                        }
                     } else if choices.is_empty() {
                         FieldKind::Text
                     } else {
@@ -71,6 +105,11 @@ pub fn fields(params: &Value) -> Vec<Field> {
                             values: choices,
                             open: schema["enum"].is_null(),
                         }
+                    },
+                    blank: if required.is_some_and(|r| r.iter().any(|k| k == key)) {
+                        Blank::Refused
+                    } else {
+                        Blank::LeftOut
                     },
                 }
             })
@@ -94,11 +133,52 @@ pub fn fields(params: &Value) -> Vec<Field> {
                 .to_owned(),
             hint: None,
             kind: FieldKind::Text,
+            blank: Blank::Sent,
         })
         .collect()
 }
 
-/// Submit's answer: each field's words, or its tick.
+/// `words` as the number they are, whole when it has to be.
+fn number(words: &str, whole: bool) -> Option<Value> {
+    if let Ok(n) = words.parse::<i64>() {
+        return Some(json!(n));
+    }
+    let n = words.parse::<f64>().ok().filter(|n| n.is_finite())?;
+    (!whole).then(|| json!(n))
+}
+
+/// Why `f` can't be sent as it is filled in; `None` when it can.
+pub fn trouble(
+    f: &Field,
+    text: &HashMap<String, String>,
+    ticks: &BTreeMap<String, bool>,
+) -> Option<T> {
+    let words = text.get(&f.key).map_or("", String::as_str);
+    let empty = match &f.kind {
+        FieldKind::Bool => return None,
+        FieldKind::Many(values) => !values
+            .iter()
+            .any(|v| ticks.get(&pick(&f.key, v)).copied().unwrap_or(false)),
+        _ => words.is_empty(),
+    };
+    if empty {
+        return (f.blank == Blank::Refused).then_some(T::FieldRequired);
+    }
+    match &f.kind {
+        FieldKind::Number { whole } if number(words, *whole).is_none() => Some(if *whole {
+            T::FieldWholeNumber
+        } else {
+            T::FieldNumber
+        }),
+        FieldKind::Choice {
+            values,
+            open: false,
+        } if !values.iter().any(|v| v == words) => Some(T::FieldOneOf),
+        _ => None,
+    }
+}
+
+/// Submit's answer: each field's words, number, picks or tick, for fields with no [`trouble`].
 pub fn accept(
     fields: &[Field],
     text: &HashMap<String, String>,
@@ -106,9 +186,22 @@ pub fn accept(
 ) -> Value {
     let mut content = Map::new();
     for f in fields {
-        let value = match f.kind {
+        let words = text.get(&f.key).map_or("", String::as_str);
+        let value = match &f.kind {
             FieldKind::Bool => json!(ticks.get(&f.key).copied().unwrap_or(false)),
-            _ => json!(text.get(&f.key).cloned().unwrap_or_default()),
+            FieldKind::Many(values) => {
+                let picked: Vec<&String> = values
+                    .iter()
+                    .filter(|v| ticks.get(&pick(&f.key, v)).copied().unwrap_or(false))
+                    .collect();
+                if picked.is_empty() && f.blank != Blank::Sent {
+                    continue;
+                }
+                json!(picked)
+            }
+            _ if words.is_empty() && f.blank != Blank::Sent => continue,
+            FieldKind::Number { whole } => number(words, *whole).unwrap_or_else(|| json!(words)),
+            _ => json!(words),
         };
         content.insert(f.key.clone(), value);
     }
@@ -127,7 +220,7 @@ impl AgentPanel {
     pub(super) fn local_form_inputs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         for w in self.local.waiting.iter().filter(|w| w.kind == "question") {
             for f in fields(&w.params) {
-                if f.kind == FieldKind::Bool {
+                if matches!(f.kind, FieldKind::Bool | FieldKind::Many(_)) {
                     continue;
                 }
                 let key = (w.id.clone(), f.key.clone());
@@ -142,6 +235,9 @@ impl AgentPanel {
                         };
                         InputState::new(window, cx).placeholder(hint)
                     });
+                    // Submit waits for the fields
+                    cx.subscribe(&input, |_, _, _: &InputEvent, cx| cx.notify())
+                        .detach();
                     slot.insert(input);
                 }
             }
@@ -153,9 +249,9 @@ impl AgentPanel {
             .retain(|(id, _), _| waiting.contains(&id.as_str()));
     }
 
-    fn local_submit(&mut self, w: &Waiting, cx: &mut Context<Self>) {
-        let fields = fields(&w.params);
-        let text: HashMap<String, String> = fields
+    /// What is typed in a form's fields.
+    fn local_form_text(&self, w: &Waiting, fields: &[Field], cx: &App) -> HashMap<String, String> {
+        fields
             .iter()
             .filter_map(|f| {
                 let input = self
@@ -165,8 +261,18 @@ impl AgentPanel {
                     .get(&(w.id.clone(), f.key.clone()))?;
                 Some((f.key.clone(), input.read(cx).value().trim().to_owned()))
             })
-            .collect();
-        let ticks = self.local.forms.ticks.remove(&w.id).unwrap_or_default();
+            .collect()
+    }
+
+    fn local_submit(&mut self, w: &Waiting, cx: &mut Context<Self>) {
+        let fields = fields(&w.params);
+        let text = self.local_form_text(w, &fields, cx);
+        let ticks = self.local.forms.ticks.get(&w.id).cloned();
+        let ticks = ticks.unwrap_or_default();
+        if w.params["mode"] != "url" && fields.iter().any(|f| trouble(f, &text, &ticks).is_some()) {
+            return;
+        }
+        self.local.forms.ticks.remove(&w.id);
         let answer = accept(&fields, &text, &ticks);
         self.local_answer(w, &answer, cx);
     }
@@ -185,6 +291,7 @@ impl AgentPanel {
         let p = &w.params;
         let url = (p["mode"] == "url").then(|| p["url"].as_str().unwrap_or_default().to_owned());
         let mut body = div().flex().flex_col().gap(px(6.));
+        let mut held = false;
         if let Some(url) = &url {
             let open = url.clone();
             body = body.child(
@@ -200,7 +307,13 @@ impl AgentPanel {
                     }),
             );
         } else {
-            for f in fields(p) {
+            let fields = fields(p);
+            let text = self.local_form_text(w, &fields, cx);
+            let none = BTreeMap::new();
+            let ticks = self.local.forms.ticks.get(&w.id).unwrap_or(&none);
+            for f in fields {
+                let trouble = trouble(&f, &text, ticks);
+                held |= trouble.is_some();
                 let mut row = div()
                     .flex()
                     .flex_col()
@@ -216,34 +329,29 @@ impl AgentPanel {
                             .text_size(px(10.5))
                             .text_color(theme.text_tertiary)
                             .child(h)
+                    }))
+                    .children(trouble.map(|why| {
+                        div()
+                            .text_size(px(10.5))
+                            .text_color(theme.text_tertiary)
+                            .child(tr(cx, why))
                     }));
                 match &f.kind {
                     FieldKind::Bool => {
-                        let on = self
-                            .local
-                            .forms
-                            .ticks
-                            .get(&w.id)
-                            .and_then(|t| t.get(&f.key))
-                            .copied()
-                            .unwrap_or(false);
-                        let (id, key) = (w.id.clone(), f.key.clone());
-                        row = row.child(
-                            super::composer::chip(
-                                format!("agent-form-{}-{}", w.id, f.key),
-                                on,
-                                theme,
-                            )
-                            .child(tr(cx, if on { T::Yes } else { T::No }))
-                            .on_click(cx.listener(
-                                move |this, _, _, cx| {
-                                    let t = this.local.forms.ticks.entry(id.clone()).or_default();
-                                    let now = !t.get(&key).copied().unwrap_or(false);
-                                    t.insert(key.clone(), now);
-                                    cx.notify();
-                                },
-                            )),
-                        );
+                        let on = ticks.get(&f.key).copied().unwrap_or(false);
+                        let name = format!("agent-form-{}-{}", w.id, f.key);
+                        let label = tr(cx, if on { T::Yes } else { T::No }).to_owned();
+                        row = row.child(tick(name, label, on, &w.id, f.key.clone(), theme, cx));
+                    }
+                    FieldKind::Many(values) => {
+                        row = row.child(div().flex().flex_wrap().gap(px(4.)).children(
+                            values.iter().enumerate().map(|(i, v)| {
+                                let key = pick(&f.key, v);
+                                let on = ticks.get(&key).copied().unwrap_or(false);
+                                let name = format!("agent-form-{}-{}-{i}", w.id, f.key);
+                                tick(name, v.clone(), on, &w.id, key, theme, cx)
+                            }),
+                        ));
                     }
                     kind => {
                         if let Some(input) =
@@ -298,6 +406,7 @@ impl AgentPanel {
                         Tone::Apply,
                         theme,
                     )
+                    .when(held, |d| d.opacity(0.5).cursor_default())
                     .on_click(cx.listener(move |this, _, _, cx| this.local_submit(&w1, cx))),
                 )
                 .child(
@@ -325,6 +434,27 @@ impl AgentPanel {
         )
         .into_any_element()
     }
+}
+
+/// A chip that turns the form's tick `key` on and off.
+fn tick(
+    name: String,
+    label: String,
+    on: bool,
+    form: &str,
+    key: String,
+    theme: &SpectrumTheme,
+    cx: &Context<AgentPanel>,
+) -> impl IntoElement + use<> {
+    let form = form.to_owned();
+    super::composer::chip(name, on, theme)
+        .child(label)
+        .on_click(cx.listener(move |this, _, _, cx| {
+            let ticks = this.local.forms.ticks.entry(form.clone()).or_default();
+            let on = ticks.entry(key.clone()).or_default();
+            *on = !*on;
+            cx.notify();
+        }))
 }
 
 #[cfg(test)]
@@ -372,6 +502,43 @@ mod tests {
         assert_eq!(
             fields(&json!({ "questions": [{ "id": "q1", "text": "A?" }] }))[0].key,
             "q1"
+        );
+    }
+
+    /// panels-30
+    #[test]
+    fn a_strict_form_gets_the_types_it_asked_for() {
+        let f = fields(&json!({ "requestedSchema": {
+            "properties": {
+                "pages": { "type": "integer" },
+                "width": { "type": "number" },
+                "langs": { "type": "array", "items": { "enum": ["en", "zh", "fr"] } },
+                "note": { "type": "string" },
+                "size": { "type": "string", "enum": ["S", "M"] }
+            },
+            "required": ["pages", "langs"]
+        }}));
+        let why = |key: &str, words: &str| {
+            let f = f.iter().find(|f| f.key == key).unwrap();
+            let text = HashMap::from([(key.to_owned(), words.to_owned())]);
+            trouble(f, &text, &BTreeMap::new())
+        };
+        assert_eq!(why("pages", ""), Some(T::FieldRequired));
+        assert_eq!(why("pages", "2.5"), Some(T::FieldWholeNumber));
+        assert_eq!(why("width", "wide"), Some(T::FieldNumber));
+        assert_eq!(why("langs", ""), Some(T::FieldRequired));
+        assert_eq!(why("size", "XL"), Some(T::FieldOneOf));
+        assert_eq!((why("width", ""), why("note", "")), (None, None));
+
+        let text = HashMap::from([
+            ("pages".to_owned(), "12".to_owned()),
+            ("width".to_owned(), "2.5".to_owned()),
+        ]);
+        let ticks = BTreeMap::from([(pick("langs", "en"), true), (pick("langs", "fr"), true)]);
+        assert!(f.iter().all(|f| trouble(f, &text, &ticks).is_none()));
+        assert_eq!(
+            accept(&f, &text, &ticks)["content"],
+            json!({ "pages": 12, "width": 2.5, "langs": ["en", "fr"] })
         );
     }
 }
