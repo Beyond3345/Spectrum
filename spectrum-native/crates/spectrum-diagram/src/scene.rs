@@ -642,7 +642,8 @@ const MIN_MAJOR: f32 = 24.;
 /// How far apart the grid's dots (minor) and its larger marks (major) are drawn, in screen pixels
 /// (2.8's `gridSpacing`). `step`: one dot step on screen now; `every`: Settings' "every N".
 ///
-/// Without `major`, the marks fall every `every` dots. With `major` (the screen size of the
+/// Without `major`, the marks fall every `every` dots, and zoomed out every 2nd, 4th, 8th… step
+/// has a dot, so they stay 8 px apart. With `major` (the screen size of the
 /// studio's own interval: a metre, a centimetre), the marks keep to that interval whatever `every`
 /// says. Zoomed out, they go to every 2nd, 5th, 10th… interval so they stay 24 px apart, and the
 /// dots to the fewest steps that are 8 px apart and still land on every mark.
@@ -650,7 +651,11 @@ pub fn grid_spacing(step: f32, every: u32, major: Option<f32>) -> (f32, f32) {
     #[allow(clippy::cast_precision_loss, reason = "2 to 20")]
     let every = every as f32;
     let Some(major) = major.filter(|m| *m > 0. && step > 0.) else {
-        return (step, step * every);
+        let mut minor = step;
+        while minor > 0. && minor < MIN_MINOR {
+            minor *= 2.;
+        }
+        return (minor, minor * every);
     };
     // 1, 2, 5, 10, 20, 50…
     let mut reach = 1.;
@@ -798,6 +803,7 @@ mod tests {
     fn the_grid_thins_as_it_zooms_out() {
         // no interval of the studio's own: Settings' every N, nothing thinned
         assert_eq!(grid_spacing(20., 5, None), (20., 100.));
+        assert_eq!(grid_spacing(3., 5, None), (12., 60.));
         // a centimetre of 40 px in steps of 10 px: every step is far enough apart
         assert_eq!(grid_spacing(10., 5, Some(40.)), (10., 40.));
         // zoomed out to 4 px a step: marks at every second centimetre, dots at 8 px

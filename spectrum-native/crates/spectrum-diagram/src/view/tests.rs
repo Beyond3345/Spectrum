@@ -1278,3 +1278,28 @@ fn the_canvas_is_used_from_the_keyboard_alone(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("enter");
     assert_eq!(state(cx).1.len(), items.len() + 1);
 }
+
+#[gpui_kit::test]
+fn a_save_asked_for_during_another_waits_and_takes_what_is_new(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("diagrams/ladder.tex");
+    let (view, resistors, cx) = ladder(cx, dir.path());
+    let second = cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.select(&resistors[..1], cx);
+            view.run_command("turn", window, cx);
+            // nobody waits for this one
+            drop(view.save(false, window, cx));
+            view.select(&resistors[1..], cx);
+            view.run_command("turn", window, cx);
+            view.save(false, window, cx)
+        })
+    });
+    cx.run_until_parked();
+    assert!(cx.foreground_executor().block_test(second));
+    let session = cx.read(|cx| {
+        let session = view.read(cx).session().unwrap();
+        (session.file_text(), session.is_changed())
+    });
+    assert_eq!(session, (std::fs::read_to_string(&file).unwrap(), false));
+}

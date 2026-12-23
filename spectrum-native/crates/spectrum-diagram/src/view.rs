@@ -22,6 +22,7 @@ use crate::preview::{Preview, PreviewCompiler};
 use crate::scene::{Pt, Scene, Viewport};
 use crate::session::{Session, Tab};
 use crate::studio::{ComposerDefaults, Studios};
+use futures::future::Shared;
 use gallery::Gallery;
 use gpui_kit::{
     App, Bounds, Context, Entity, EventEmitter, FocusHandle, Focusable, IntoElement, KeyBinding,
@@ -273,7 +274,8 @@ pub(crate) struct Editor {
     pub edited_note: bool,
     /// Deleted here: nothing saves it back.
     pub gone: bool,
-    pub saving: bool,
+    /// The save being written, until it is done.
+    pub saving: Option<Shared<Task<bool>>>,
     pub reparse_task: Option<Task<()>>,
     pub commit_task: Option<Task<()>>,
     pub refresh_task: Option<Task<()>>,

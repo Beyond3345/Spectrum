@@ -40,7 +40,7 @@ impl Editor {
     fn status(&self) -> &'static str {
         if self.disk != Disk::InStep {
             t(Key::NotSaved)
-        } else if self.session.is_changed() || self.saving {
+        } else if self.session.is_changed() || self.saving.is_some() {
             t(Key::Saving)
         } else {
             t(Key::Saved)

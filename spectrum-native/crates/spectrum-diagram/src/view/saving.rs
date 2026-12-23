@@ -7,6 +7,7 @@ use crate::format::DiagramLanguage;
 use crate::i18n::{t, tf};
 use crate::preview::{PreviewJob, PreviewStatus, draw_mermaid, draw_page, page_png};
 use crate::studios::graphs::mermaid::Picture;
+use futures::FutureExt as _;
 use gpui_kit::{AppContext as _, Context, Task, Window};
 use spectrum_core::{UserNotice, write_atomic};
 use spectrum_ui::i18n::diagram::Key;
@@ -47,9 +48,17 @@ impl ComposerView {
         if editor.gone {
             return Task::ready(true);
         }
-        if !overwrite
-            && (!editor.session.is_changed() || editor.disk != Disk::InStep || editor.saving)
-        {
+        // one at a time: this one starts from what that one leaves on disk
+        if let Some(running) = editor.saving.clone() {
+            return cx.spawn_in(window, async move |this, cx| {
+                running.await;
+                match this.update_in(cx, |this, window, cx| this.save(overwrite, window, cx)) {
+                    Ok(saving) => saving.await,
+                    Err(_) => false,
+                }
+            });
+        }
+        if !overwrite && (!editor.session.is_changed() || editor.disk != Disk::InStep) {
             return Task::ready(!editor.session.is_changed());
         }
         let text = editor.session.file_text();
@@ -57,7 +66,6 @@ impl ComposerView {
             editor.session.mark_saved();
             return Task::ready(true);
         }
-        editor.saving = true;
         let rel = editor.rel.clone();
         let base = (!overwrite).then(|| editor.on_disk.clone());
         let write = {
@@ -65,46 +73,60 @@ impl ComposerView {
             cx.background_spawn(async move { files::save(&root, &rel, &text, base.as_deref()) })
         };
         cx.notify();
-        cx.spawn_in(window, async move |this, cx| {
-            let written = write.await;
-            this.update_in(cx, |this, window, cx| {
-                let Some(editor) = this.editor_mut().filter(|e| e.rel == rel) else {
-                    return false;
-                };
-                editor.saving = false;
-                let saved = match written {
-                    Ok(Saved::Written) => {
-                        editor.disk = Disk::InStep;
-                        // typed on while it was being written: the next save takes that
-                        if editor.session.file_text() == text {
-                            editor.session.mark_saved();
+        let saving = cx
+            .spawn_in(window, async move |this, cx| {
+                let written = write.await;
+                this.update_in(cx, |this, window, cx| {
+                    let Some(editor) = this.editor_mut().filter(|e| e.rel == rel) else {
+                        return false;
+                    };
+                    editor.saving = None;
+                    let saved = match written {
+                        Ok(Saved::Written) => {
+                            editor.disk = Disk::InStep;
+                            // typed on while it was being written: the next save takes that
+                            if editor.session.file_text() == text {
+                                editor.session.mark_saved();
+                            }
+                            editor.on_disk = text;
+                            cx.emit(ComposerEvent::Saved(rel));
+                            true
                         }
-                        editor.on_disk = text;
-                        cx.emit(ComposerEvent::Saved(rel));
-                        true
-                    }
-                    Ok(Saved::ChangedOutside) => {
-                        editor.disk = Disk::ChangedOutside;
-                        false
-                    }
-                    Ok(Saved::DeletedOutside) => {
-                        editor.disk = Disk::DeletedOutside;
-                        false
-                    }
-                    Err(why) => {
-                        let notice = UserNotice::new(
-                            tf(Key::CouldntSave, &[("name", &files::name_of(&rel))]),
-                            why,
-                        );
-                        show_notice(window, cx, &notice, Tone::Error);
-                        false
-                    }
-                };
-                cx.notify();
-                saved
+                        Ok(Saved::ChangedOutside) => {
+                            editor.disk = Disk::ChangedOutside;
+                            false
+                        }
+                        Ok(Saved::DeletedOutside) => {
+                            editor.disk = Disk::DeletedOutside;
+                            false
+                        }
+                        Err(why) => {
+                            let notice = UserNotice::new(
+                                tf(Key::CouldntSave, &[("name", &files::name_of(&rel))]),
+                                why,
+                            );
+                            show_notice(window, cx, &notice, Tone::Error);
+                            false
+                        }
+                    };
+                    cx.notify();
+                    saved
+                })
+                .unwrap_or(false)
             })
-            .unwrap_or(false)
+            .shared();
+        // it ends on its own, whoever asked for it stops waiting (a newer compile)
+        cx.spawn({
+            let saving = saving.clone();
+            async move |_, _| {
+                saving.await;
+            }
         })
+        .detach();
+        if let Some(editor) = self.editor_mut() {
+            editor.saving = Some(saving.clone());
+        }
+        cx.spawn(async move |_, _| saving.await)
     }
 
     /// Save and compile the preview.
@@ -124,7 +146,7 @@ impl ComposerView {
         };
         let mermaid = editor.session.language() == DiagramLanguage::Mermaid;
         // The in-flight Mermaid save renders when it finishes and picks up edits made meanwhile.
-        if editor.gone || (mermaid && editor.saving) {
+        if editor.gone || (mermaid && editor.saving.is_some()) {
             return;
         }
         editor.compile_run += 1;

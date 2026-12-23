@@ -235,6 +235,10 @@ pub(super) fn scan_project_tables(
         if !listed.insert(file.clone()) {
             continue;
         }
+        // a dump that size isn't a table for a figure, and every one of them is read here
+        if std::fs::metadata(&path).is_ok_and(|about| about.len() > MOST_BYTES) {
+            continue;
+        }
         let Ok(text) = std::fs::read_to_string(&path) else {
             continue;
         };

@@ -184,7 +184,6 @@ pub(crate) fn delete_plan(root: &Path, rel: &str) -> DeletePlan {
                 .any(|ext| lower.ends_with(ext))
                 && (folder.is_empty() || !path.starts_with(&inside))
         })
-        .take(60)
         .filter(|path| fs::read_to_string(abs(root, path)).is_ok_and(|text| names(&text, &stem)))
         .collect();
     DeletePlan {
@@ -328,6 +327,10 @@ mod tests {
     #[test]
     fn delete_takes_the_picture_and_names_who_still_uses_it() {
         let dir = project();
+        // a long project: the documents before the one that uses it don't hide it
+        for n in 0..70 {
+            fs::write(dir.path().join(format!("a{n}.tex")), "x").unwrap();
+        }
         let plan = delete_plan(dir.path(), "diagrams/amp.tex");
         assert_eq!(plan.files, ["diagrams/amp.tex", "diagrams/amp.pdf"]);
         assert_eq!(plan.folder, None, "amp-2 is still there");
