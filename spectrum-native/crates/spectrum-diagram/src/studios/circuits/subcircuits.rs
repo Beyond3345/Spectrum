@@ -27,7 +27,7 @@ struct Edge {
     at: P,
 }
 
-/// The picked elements, the blocks and annotations left out.
+/// The picked elements, the annotations left out.
 fn picked<'a>(model: &'a CircuitModel, ids: &Ids) -> Vec<&'a Element> {
     model
         .elements
@@ -175,8 +175,14 @@ pub fn group(model: &mut CircuitModel, ids: &Ids, shape_of: ShapeOf) -> Option<S
         junctions,
         other: serde_json::Map::new(),
     };
-    // the picked ones leave the drawing, what held them left where they were
-    edit::remove(model, ids, shape_of);
+    // the picked ones leave the drawing, what held them left where they were; an annotation isn't
+    // in the block, so it stays
+    let taken: Vec<String> = selection.iter().map(|el| el.id().to_owned()).collect();
+    edit::remove(
+        model,
+        &taken.iter().map(String::as_str).collect(),
+        shape_of,
+    );
     model.subcircuits.push(definition);
     let id = model.new_id();
     let mut part = SubCircuitPart::new(id.clone(), &name, origin);
