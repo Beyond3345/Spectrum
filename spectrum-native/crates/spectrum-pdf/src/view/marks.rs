@@ -344,7 +344,12 @@ impl PdfPanel {
         clippy::too_many_lines,
         reason = "the list, its rows and its two buttons"
     )]
-    pub(super) fn notes_list(&self, theme: &SpectrumTheme, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn notes_list(
+        &self,
+        narrow: bool,
+        theme: &SpectrumTheme,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let hover = theme.bg_hover;
         let locale = spectrum_ui::locale(cx);
         let (send_one, remove) = (T::SendNoteToAgent.text(locale), T::RemoveNote.text(locale));
@@ -359,59 +364,71 @@ impl PdfPanel {
                     y: Some((n.y - 36.).max(0.)),
                 },
             );
+            let page = div()
+                .font_family(spectrum_theme::editor_font_family())
+                .text_size(px(10.))
+                .text_color(theme.text_tertiary)
+                .whitespace_nowrap()
+                .child(T::PageShort.fill(locale, &[("page", &(n.page + 1))]));
+            let words = div()
+                .min_w_0()
+                .text_size(px(11.5))
+                .text_color(theme.text)
+                .child(n.text.clone());
+            let send = div()
+                .id(SharedString::from(format!("pdf-note-agent-{}", n.id)))
+                .flex_none()
+                .px(px(2.))
+                .icon_label(send_one)
+                .child(icon(SpectrumIcon::Agent, 11., theme.text_tertiary))
+                .on_click(cx.listener(move |_, _, _, cx| {
+                    cx.stop_propagation();
+                    cx.emit(PdfPanelEvent::SendNotesToAgent(vec![one.clone()]));
+                }));
+            let remove = div()
+                .id(SharedString::from(format!("pdf-note-x-{}", n.id)))
+                .flex_none()
+                .px(px(3.))
+                .text_size(px(12.))
+                .text_color(theme.text_tertiary)
+                .icon_label(remove)
+                .child("×")
+                .on_click(cx.listener(move |_, _, _, cx| {
+                    cx.stop_propagation();
+                    cx.emit(PdfPanelEvent::RemoveNotes(vec![id.clone()]));
+                }));
             div()
                 .id(SharedString::from(format!("pdf-note-row-{}", n.id)))
                 .flex()
-                .items_start()
-                .gap(px(6.))
+                .gap(px(if narrow { 2. } else { 6. }))
                 .px(px(6.))
                 .py(px(4.))
                 .rounded(px(8.))
                 .hover(move |s| s.bg(hover))
                 .cursor_pointer()
-                .child(
-                    div()
-                        .flex_none()
-                        .font_family(spectrum_theme::editor_font_family())
-                        .text_size(px(10.))
-                        .text_color(theme.text_tertiary)
-                        .whitespace_nowrap()
-                        .child(T::PageShort.fill(locale, &[("page", &(n.page + 1))])),
-                )
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .text_size(px(11.5))
-                        .text_color(theme.text)
-                        .child(n.text.clone()),
-                )
-                .child(
-                    div()
-                        .id(SharedString::from(format!("pdf-note-agent-{}", n.id)))
-                        .flex_none()
-                        .px(px(2.))
-                        .icon_label(send_one)
-                        .child(icon(SpectrumIcon::Agent, 11., theme.text_tertiary))
-                        .on_click(cx.listener(move |_, _, _, cx| {
-                            cx.stop_propagation();
-                            cx.emit(PdfPanelEvent::SendNotesToAgent(vec![one.clone()]));
-                        })),
-                )
-                .child(
-                    div()
-                        .id(SharedString::from(format!("pdf-note-x-{}", n.id)))
-                        .flex_none()
-                        .px(px(3.))
-                        .text_size(px(12.))
-                        .text_color(theme.text_tertiary)
-                        .icon_label(remove)
-                        .child("×")
-                        .on_click(cx.listener(move |_, _, _, cx| {
-                            cx.stop_propagation();
-                            cx.emit(PdfPanelEvent::RemoveNotes(vec![id.clone()]));
-                        })),
-                )
+                // a narrow sidebar gives the words the whole width, under the page and the buttons
+                .map(|d| {
+                    if narrow {
+                        d.flex_col()
+                            .child(
+                                div()
+                                    .w_full()
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(6.))
+                                    .child(page.flex_1())
+                                    .child(send)
+                                    .child(remove),
+                            )
+                            .child(words.w_full())
+                    } else {
+                        d.items_start()
+                            .child(page.flex_none())
+                            .child(words.flex_1())
+                            .child(send)
+                            .child(remove)
+                    }
+                })
                 .on_click(cx.listener(move |p, _, _, cx| p.go_to(target, cx)))
         });
         let all: Vec<String> = notes.iter().map(|n| n.id.clone()).collect();

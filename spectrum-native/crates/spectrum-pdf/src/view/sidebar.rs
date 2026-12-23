@@ -110,7 +110,7 @@ impl PdfPanel {
         let list = match tab {
             SidebarTab::Contents => self.contents(theme, cx),
             SidebarTab::Pages => self.thumbnails(width, window, theme, cx),
-            SidebarTab::Notes => self.notes_list(theme, cx),
+            SidebarTab::Notes => self.notes_list(width < TAB_WORDS_FROM, theme, cx),
         };
         div()
             .flex_none()
