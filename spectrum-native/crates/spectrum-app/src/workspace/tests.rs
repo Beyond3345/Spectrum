@@ -576,6 +576,27 @@ fn a_save_during_a_rename_goes_to_the_new_name(cx: &mut TestAppContext) {
 }
 
 /// workspace-27
+/// B-106's other half, in a folder that stands in for the Bin.
+#[gpui_kit::test]
+fn a_file_in_the_bin_has_the_last_typing_and_no_copy_comes_back(cx: &mut TestAppContext) {
+    let bin = tempfile::tempdir().unwrap().keep();
+    crate::file_ops::bin_into(bin.clone());
+    let mut t = open(&[("one.tex", "one\n"), ("two.tex", "two\n")], cx);
+    t.type_in("one.tex", "typed ");
+    t.update(|w, window, cx| w.bin("one.tex".into(), window, cx));
+    t.wait("the tab to go", |w, _| {
+        w.doc_index(Path::new("one.tex")).is_none()
+    });
+    t.pause();
+    assert!(!t.root.join("one.tex").exists());
+    let binned: Vec<_> = std::fs::read_dir(&bin)
+        .unwrap()
+        .map(|place| std::fs::read_to_string(place.unwrap().path().join("one.tex")).unwrap())
+        .collect();
+    assert_eq!(binned, ["typed one\n"]);
+    std::fs::remove_dir_all(bin).unwrap();
+}
+
 #[gpui_kit::test]
 fn text_typed_while_apply_makes_its_checkpoint_stays(cx: &mut TestAppContext) {
     let mut t = open(&[("one.tex", "one\ntwo\n")], cx);

@@ -541,7 +541,7 @@ impl HomeView {
                         window,
                         cx,
                         move || {
-                            trash::delete(&root).map_err(|e| CoreError::Refused {
+                            crate::file_ops::to_bin(&root).map_err(|e| CoreError::Refused {
                                 title: failed.to_owned(),
                                 detail: e.to_string(),
                             })?;

@@ -13,6 +13,7 @@ use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io;
 use std::path::{Component, Path, PathBuf};
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -236,6 +237,29 @@ pub(crate) fn migrate_project_layout(root: &Path) -> Result<usize, CoreError> {
     migrate_21::migrate(root, || checkpoint(root, migrate_21::CHECKPOINT))
 }
 
+static TEST_BIN: OnceLock<PathBuf> = OnceLock::new();
+
+/// For tests: what this process bins goes to `folder` from now on, never to the user's own Bin.
+#[doc(hidden)]
+pub fn bin_into(folder: PathBuf) {
+    let _ = TEST_BIN.set(folder);
+}
+
+/// Sends `path` to the system Bin, or to the tests' folder.
+pub(crate) fn to_bin(path: &Path) -> Result<(), trash::Error> {
+    let refused = |description: String| trash::Error::Unknown { description };
+    match TEST_BIN.get() {
+        Some(folder) => {
+            let place = folder.join(NEXT_BACKUP.fetch_add(1, Ordering::Relaxed).to_string());
+            fs::create_dir_all(&place)
+                .and_then(|()| fs::rename(path, place.join(path.file_name().unwrap_or_default())))
+                .map_err(|e| refused(e.to_string()))
+        }
+        None if cfg!(test) => Err(refused("a test must call bin_into first".into())),
+        None => trash::delete(path),
+    }
+}
+
 /// Moves a file or folder to the system Bin. A link goes for good (only the link is lost).
 pub fn move_to_bin(root: &Path, rel: &Path) -> Result<(), UserNotice> {
     let abs = editable(root, rel)?;
@@ -252,7 +276,7 @@ pub fn move_to_bin(root: &Path, rel: &Path) -> Result<(), UserNotice> {
     if meta.file_type().is_symlink() {
         return fs::remove_file(&abs).map_err(|e| io_notice(title(), &e));
     }
-    trash::delete(&abs).map_err(|e| UserNotice::new(title(), e.to_string()))?;
+    to_bin(&abs).map_err(|e| UserNotice::new(title(), e.to_string()))?;
     // the Bin's tools can report success and leave it where it was
     if fs::symlink_metadata(&abs).is_ok() {
         return Err(UserNotice::new(title(), t(K::StillInProject)));
@@ -452,7 +476,7 @@ pub fn move_to_bin_with_undo(root: &Path, rel: &Path) -> Result<Binned, BinFailu
             None
         }
     };
-    if let Err(err) = trash::delete(&abs) {
+    if let Err(err) = to_bin(&abs) {
         // the copy goes with the failure: the item is still in the project
         return Err(BinFailure::no_bin(UserNotice::new(
             title(),
