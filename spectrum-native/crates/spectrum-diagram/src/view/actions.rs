@@ -155,6 +155,7 @@ impl ComposerView {
             find,
             fields: Vec::new(),
             fields_for: String::new(),
+            fields_of: Vec::new(),
             field_subscriptions: Vec::new(),
             folds: std::collections::BTreeMap::new(),
             clipboard: None,
@@ -247,9 +248,13 @@ impl ComposerView {
         editor.reparse_task = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(REPARSE_PAUSE).await;
             let _ = this.update(cx, |this, cx| {
-                if let Some(editor) = this.editor_mut()
-                    && editor.session.reparse()
-                {
+                let Some(editor) = this.editor_mut() else {
+                    return;
+                };
+                // what the canvas did just before is a step of its own, and so is the typing
+                editor.session.commit();
+                if editor.session.reparse() {
+                    editor.session.commit();
                     editor.scene = editor.session.scene();
                     editor.fields_for.clear();
                     this.ask_sheets(cx);

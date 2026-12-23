@@ -11,7 +11,7 @@ use super::writer::{
     min_of, picture_of, pressure, results, results_field,
 };
 use crate::studios::kit::labels::ShapeItem;
-use crate::studios::kit::{P, at, escape_tex};
+use crate::studios::kit::{P, at, label_tex};
 use serde_json::{Map, Value, json};
 use std::sync::Arc;
 
@@ -187,7 +187,7 @@ pub(crate) fn manometer_drawing(values: &Values, style: &Map<String, Value>) -> 
         }
     }
     // an open end: the tube carried on, with air in it, past the fluid's free surface
-    let name = |key: &str| escape_tex(js_trim(&values.text(key)), "%");
+    let name = |key: &str| label_tex(js_trim(&values.text(key)));
     let ends = [
         End {
             name: name("startName"),

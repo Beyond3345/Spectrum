@@ -28,7 +28,12 @@ the crate; the ledger links here.
   Vec<PaletteGroup { label, parts: Vec<Part { tool, label, glyph, aliases }> }>`, `gesture(&mut drawing, &Gesture)`,
   `inspector(drawing, selection) -> Option<Inspector { title, fields }>`, `set_field`, `style_fields` / `set_style`
   (the header's Style; shown in the inspector while nothing is selected), `status(drawing) -> Option<String>` (a line at
-  the inspector's foot: Structures' "Live solver: …"), `copy` / `paste` / `remove`. Every method is pure; the frame does the rest.
+  the inspector's foot: Structures' "Live solver: …"), `copy` / `paste` / `remove`, `keeps_differences()` (`true`
+  when its raw blocks are `kit::handwork`'s difference from the picture the drawing writes: the frame then moves them
+  onto the new picture at every canvas change, so a line changed by hand follows the drawing's line and keeps what
+  was typed into it), `settle(before, &mut after, &mut raw) -> Vec<(old id, new id)>` (called after every canvas change
+  while there are raw blocks, for a studio whose blocks follow its own anchors: Graphs gives a new box a name the kept
+  lines don't use and drops their arrows to a box that has gone). Every method is pure; the frame does the rest.
   `Field { id, label, kind: FieldKind::{Text, Value, Number, Choice, Toggle}, value: FieldValue }`: names and letters
   are `Text` fields (editable, their defaults from `ComposerDefaults::from_settings`), typed values are `Value`
   (siunitx by default). `Studios::{new, get, for_drawing, recognise}`, `frame_version(drawing)`, `StudioId::{name,
@@ -42,6 +47,9 @@ the crate; the ledger links here.
   `edited_by_hand()`, `paused()`, `raw_lines()`, `is_changed()` / `mark_saved()`, `gesture`, `set_field`, `set_style`,
   `copy` / `paste` / `remove`, `type_code(text)` then `reparse()`, `redraw()` (Redraw from the canvas), `commit()`,
   `undo()` / `redo()`. Lines the studio doesn't read are kept verbatim (N21); nothing is written unless something changed.
+  An undo step is the drawing with the lines kept then, and `redraw()` takes a step first. The text is held with `\n`
+  line breaks (a CRLF file reads as the same text, `type_code` too) and `file_text()` writes the file's own back.
+  `StudioId::for_mode`: a Typst drawing whose model has `elements` is a Zap circuit's (Circuits), any other is Graphs'.
 - Preview: `PreviewCompiler` (`compile(PreviewJob { root, rel, language, typst_version }) -> BoxFuture<PreviewOutcome {
   pdf, errors: Vec<PreviewError { line, message }>, log, failure, stopped }>`, `stop()`): the app's is
   `workspace::composer`'s over `Runner`; tests use a stub.
@@ -57,7 +65,7 @@ the crate; the ledger links here.
   presets `mohr`, `gate`, `manometer`, `tank`, `floating` on its Mohr's Circle and Fluid Statics sub-tabs) and
   `studios::maths::Maths` (2.8's `vectors` mode, and the Form presets `conic`, `transformation` on Conics & Warp; Venn
   and `tikz-cd` are 9e's). Shared, crate-private: `studios::kit` (numbers as 2.8's JavaScript wrote them, `jsmath`'s
-  V8 `hypot` and `atan2`, colours, `labels` kept clear of the drawing, `handwork`: typed code kept as a diff from a
+  V8 `hypot` and `atan2`, colours, `label_tex` / `label_text`: every label written into TeX and read back, `typst_colour`: a colour as typed, for Typst, `spaceless`: two lines compared without their spacing, `labels` kept clear of the drawing, `handwork`: typed code kept as a diff from a
   computed picture) and `studios::form` (the Form frame a studio hands a `form` drawing to). 9c may reuse `kit`.
 - `Session::file_text()` of a file nothing has changed since it was opened is that file's own text.
 - 9d's fixtures, written by 2.8's own code (`tests/fixtures/dump/*.ts`, `node build.mjs <name>` there):
@@ -109,14 +117,16 @@ the crate; the ledger links here.
     shape_of) -> Option<Vec<String>>`, `flattened(model, shape_of) -> Option<CircuitModel>` (blocks taken apart,
     depth first), `next_name(model)`. CircuiTikZ writes a block as `\tikzset{spectrum/subcircuit/<name>/.pic={`
     with `\coordinate (-pin)` for each pin, and an instance as `\pic (S1) at (x,y) {spectrum/subcircuit/<name>};`;
-    its pins are `(S1-pin)`.
+    its pins are `(S1-pin)`. A turned or flipped instance is that line in a scope that defines the block's pic again
+    from its turned parts, so labels stay readable.
   - `studios::circuits::typst`: the drawing as Zap (`@preview/zap`) + CeTZ Typst code, and its reader.
     `zap_for(typst_version) -> "0.6.0" | "0.4.0"` (from each release's `typst.toml` compiler; 0.6 needs Typst 0.14,
     0.4 Typst 0.13), `code(model, raw, typst_version) -> Result<DiagramCode, StudioError>` (the whole Typst picture,
     its import line, `i`/`u`/`f` decorations, `siunitx`-style values as Typst maths, blocks flattened), `parse(
     picture, current) -> Result<Parsed, ParseError>`, `looks_like_zap(picture)`. Wires, resistors, capacitors,
     inductors, sources, diodes, transistors, op-amps, gates, ground and supplies, nodes and text map to Zap symbols;
-    a part Zap hasn't is a labelled CeTZ box; an annotation is left out. A line the reader doesn't know is kept as a
+    a part Zap hasn't is a labelled CeTZ box; an annotation is left out, and a Zap drawing's palette has no
+    Annotate. Labels are TeX in the drawing and Typst maths in the code (`typst::maths`, both ways). A line the reader doesn't know is kept as a
     raw block (`Anchor::In("")` inside the picture, `"<"` before it, `">"` after) and put back where it was.
     `Circuits::to_code`/`parse`/`output` ("Typst (Zap)")/`draws` follow `DiagramLanguage::Typst`.
 - Tests: `cargo test -p spectrum-diagram circuits` (writer, reader, edits, label layout, no overlapping labels,

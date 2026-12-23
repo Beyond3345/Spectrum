@@ -8,15 +8,17 @@
 
 use crate::format::{
     DiagramCode, DiagramLanguage, Drawing, diagram_file_text, drawn_text, js_json,
-    read_diagram_file, tikz_document,
+    read_diagram_file, tikz_document, unix,
 };
 use crate::scene::{Gesture, Scene};
 use crate::studio::{
     Anchor, CodeContext, FieldKind, FieldValue, ParseError, RawBlock, Studio, Studios,
     frame_version, raw_lines,
 };
+use crate::studios::kit::handwork::{carried, picture_of};
 use crate::units::UnitWriter;
 use serde_json::{Value, json};
+use spectrum_editor::LineEnding;
 use std::sync::Arc;
 
 /// The composer's two views of a diagram.
@@ -41,11 +43,15 @@ pub enum Opened {
 
 const UNDO_STEPS: usize = 200;
 
+/// An undo step: the drawing's style and model, and the hand-written lines kept with them (a
+/// part whose line was changed by hand is in those lines, not in the drawing).
+type Step = (String, Vec<RawBlock>);
+
 #[derive(Default)]
 struct History {
-    past: Vec<String>,
-    future: Vec<String>,
-    now: String,
+    past: Vec<Step>,
+    future: Vec<Step>,
+    now: Step,
 }
 
 pub struct Session {
@@ -67,6 +73,9 @@ pub struct Session {
     /// (2.0's siunitx) or a writer's change (labels kept clear) is written back as it was.
     as_opened: Option<String>,
     opened: Opened,
+    /// The file's own line break. Here the text has `\n` only, so a file checked out with CRLF
+    /// reads and draws like any other; it is written back with its own.
+    ending: LineEnding,
     history: History,
 }
 
@@ -110,7 +119,8 @@ impl Session {
         studios: &Studios,
         context: CodeContext,
     ) -> Self {
-        let read = read_diagram_file(text);
+        // Git for Windows checks a file out with CRLF line ends: still the text the drawing wrote
+        let read = read_diagram_file(&unix(text));
         let mut session = Self {
             language,
             studios: studios.clone(),
@@ -125,6 +135,7 @@ impl Session {
             changed: false,
             as_opened: Some(text.to_owned()),
             opened: Opened::Code,
+            ending: LineEnding::detect(text),
             history: History::default(),
         };
         let mark = read.mark.map(|m| format!("{m}\n")).unwrap_or_default();
@@ -159,7 +170,7 @@ impl Session {
             }
         }
         session.changed = rewritten;
-        session.history.now = session.drawing.as_ref().map(snapshot).unwrap_or_default();
+        session.history.now = session.step_now().unwrap_or_default();
         session
     }
 
@@ -257,6 +268,13 @@ impl Session {
         if let Some(text) = self.as_opened.as_ref().filter(|_| !self.changed) {
             return text.clone();
         }
+        match self.ending {
+            LineEnding::Lf => self.written(),
+            LineEnding::CrLf => self.written().replace('\n', "\r\n"),
+        }
+    }
+
+    fn written(&self) -> String {
         let with_tail = || {
             if !self.tail.is_empty() && !self.code.ends_with('\n') {
                 format!("{}\n{}", self.code, self.tail)
@@ -293,31 +311,79 @@ impl Session {
         self.changed = true;
     }
 
+    /// Before the drawing becomes `next`: lines kept as the difference from the picture it writes
+    /// by itself are moved onto the picture `next` writes, so a line changed by hand follows the
+    /// drawing's line and isn't written beside it.
+    fn carry(&mut self, studio: &dyn Studio, next: &Drawing) {
+        let kept = |block: &RawBlock| matches!(block.anchor, Anchor::In(_));
+        if !studio.keeps_differences() || !self.raw.iter().any(kept) {
+            return;
+        }
+        // ponytail: the picture is written three times a change while hand edits are kept; keep
+        // the last own picture beside `raw` if a drag over a large structure ever stutters
+        let own = |drawing: &Drawing| {
+            let code = studio.to_code(drawing, &[], &self.context).ok()?;
+            Some(picture_of(&code.body))
+        };
+        if let (Some(before), Some(after)) = (self.drawing.as_ref().and_then(own), own(next)) {
+            self.raw = carried(&before, &after, &self.raw);
+        }
+    }
+
     /// A change to the drawing from the canvas, the inspector or a menu: `change` says whether it
     /// changed anything. Refused while the code doesn't read back.
     fn edit<R>(
         &mut self,
         change: impl FnOnce(&dyn Studio, &mut Drawing) -> Option<R>,
     ) -> Option<R> {
+        self.edit_and_settle(change).map(|(done, _)| done)
+    }
+
+    /// [`Session::edit`] for a change that says what to select next.
+    fn edit_ids(
+        &mut self,
+        change: impl FnOnce(&dyn Studio, &mut Drawing) -> Option<Vec<String>>,
+    ) -> Option<Vec<String>> {
+        let (mut ids, renamed) = self.edit_and_settle(change)?;
+        for id in &mut ids {
+            if let Some((_, new)) = renamed.iter().find(|(old, _)| old == id) {
+                id.clone_from(new);
+            }
+        }
+        Some(ids)
+    }
+
+    /// The change made, with the ids [`Studio::settle`] had to give new names.
+    fn edit_and_settle<R>(
+        &mut self,
+        change: impl FnOnce(&dyn Studio, &mut Drawing) -> Option<R>,
+    ) -> Option<(R, Vec<(String, String)>)> {
         if !self.can_draw() {
             return None;
         }
         let studio = self.studio.clone()?;
         let mut drawing = self.drawing.clone()?;
         let done = change(studio.as_ref(), &mut drawing)?;
+        self.carry(studio.as_ref(), &drawing);
+        let renamed = match &self.drawing {
+            Some(before) if !self.raw.is_empty() => {
+                studio.settle(before, &mut drawing, &mut self.raw)
+            }
+            _ => Vec::new(),
+        };
         self.drawing = Some(drawing);
         self.rewrite();
-        Some(done)
+        Some((done, renamed))
     }
 
     /// A canvas gesture; the ids to select next.
     pub fn gesture(&mut self, gesture: &Gesture) -> Option<Vec<String>> {
-        self.edit(|studio, drawing| studio.gesture(drawing, gesture))
+        self.edit_ids(|studio, drawing| studio.gesture(drawing, gesture))
     }
 
     /// Runs one of the studio's commands on the selection (Turn, Flip): the ids to select next.
     pub fn run(&mut self, selection: &[String], command: &str) -> Option<Vec<String>> {
-        self.edit(|studio, drawing| studio.run(drawing, selection, command))
+        self.edit_ids(|studio, drawing| studio.run(drawing, selection, command))
     }
 
     /// An inspector field set. A typed value goes in as siunitx unless the drawing has it off.
@@ -351,8 +417,10 @@ impl Session {
 
     /// Copied items put back as new ones: their ids.
     pub fn paste(&mut self, clip: &Value) -> Vec<String> {
-        self.edit(|studio, drawing| Some(studio.paste(drawing, clip)).filter(|ids| !ids.is_empty()))
-            .unwrap_or_default()
+        self.edit_ids(|studio, drawing| {
+            Some(studio.paste(drawing, clip)).filter(|ids| !ids.is_empty())
+        })
+        .unwrap_or_default()
     }
 
     pub fn remove(&mut self, ids: &[String]) -> bool {
@@ -364,10 +432,11 @@ impl Session {
 
     /// Text typed or pasted in the Code tab. Call [`Session::reparse`] once the typing rests.
     pub fn type_code(&mut self, text: &str) {
+        let text = unix(text);
         if text == self.code {
             return;
         }
-        text.clone_into(&mut self.code);
+        self.code = text.into_owned();
         self.hand = true;
         self.changed = true;
     }
@@ -476,10 +545,10 @@ impl Session {
             return false;
         }
         self.hand = self.compose_pure(studio.as_ref(), &drawing) != Some(self.code.clone());
-        self.history.now = snapshot(&drawing);
         self.studio = Some(studio);
         self.drawing = Some(drawing);
         self.raw = raw;
+        self.history.now = self.step_now().unwrap_or_default();
         true
     }
 
@@ -488,21 +557,27 @@ impl Session {
         Some(self.compose(&code, &[]))
     }
 
-    /// Redraw from the canvas: the code as the drawing alone writes it, hand-written lines gone.
+    /// Redraw from the canvas: the code as the drawing alone writes it, hand-written lines gone
+    /// (Undo brings them back as they were last read).
     pub fn redraw(&mut self) {
         if !self.drawable() {
             return;
         }
+        self.commit();
         self.raw.clear();
         self.rewrite();
     }
 
     // ─── undo: snapshots of the drawing, taken once a change has rested ───
 
+    fn step_now(&self) -> Option<Step> {
+        Some((snapshot(self.drawing.as_ref()?), self.raw.clone()))
+    }
+
     /// Keeps the drawing as an undo step if it changed since the last one. The view calls this
     /// 400 ms after the last change, as 2.8 did, so a drag is one step.
     pub fn commit(&mut self) {
-        let Some(now) = self.drawing.as_ref().map(snapshot) else {
+        let Some(now) = self.step_now() else {
             return;
         };
         if now == self.history.now {
@@ -519,11 +594,7 @@ impl Session {
     pub fn can_undo(&self) -> bool {
         self.can_draw()
             && (!self.history.past.is_empty()
-                || self
-                    .drawing
-                    .as_ref()
-                    .map(snapshot)
-                    .is_some_and(|s| s != self.history.now))
+                || self.step_now().is_some_and(|s| s != self.history.now))
     }
 
     pub fn can_redo(&self) -> bool {
@@ -545,9 +616,11 @@ impl Session {
             return false;
         };
         onto.push(std::mem::replace(&mut history.now, to.clone()));
+        let (to, raw) = to;
         let Ok(Value::Object(mut kept)) = serde_json::from_str::<Value>(&to) else {
             return false;
         };
+        self.raw = raw;
         if let Some(drawing) = &mut self.drawing {
             if let Some(Value::Object(style)) = kept.remove("style") {
                 drawing.set_style(style);

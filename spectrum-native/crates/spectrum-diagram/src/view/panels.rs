@@ -36,6 +36,24 @@ impl Editor {
         }
         studio.inspector(drawing, &self.selection)
     }
+
+    /// Takes the values typed into the inspector that Return or leaving the box hasn't taken
+    /// yet, for what the boxes were made for. `true` when the drawing changed.
+    pub(super) fn take_typed(&mut self) -> bool {
+        let mut changed = false;
+        for at in 0..self.fields.len() {
+            let Some(text) = self.fields[at].typed.take() else {
+                continue;
+            };
+            let (id, value) = (self.fields[at].id.clone(), FieldValue::Text(text));
+            changed |= if self.fields_of.is_empty() {
+                self.session.set_style(&id, &value)
+            } else {
+                self.session.set_field(&self.fields_of, &id, &value)
+            };
+        }
+        changed
+    }
 }
 
 /// A fold is as the user left it, else open when something in it is set.
@@ -76,6 +94,12 @@ impl ComposerView {
         if key == editor.fields_for {
             return;
         }
+        // a click on the canvas moves the selection before the box hears it lost the focus:
+        // what was typed in the old boxes is taken before they go
+        if editor.fields.iter().any(|f| f.typed.is_some()) {
+            self.take_typed(window, cx);
+            return self.sync_fields(window, cx);
+        }
         let mut inputs = Vec::new();
         let mut subscriptions = Vec::new();
         for field in fields {
@@ -99,6 +123,14 @@ impl ComposerView {
                         (FieldKind::Value, InputEvent::PressEnter { .. } | InputEvent::Blur) => {
                             FieldValue::Text(text)
                         }
+                        // until then it waits for whatever reads the drawing first (a save)
+                        (FieldKind::Value, InputEvent::Change) => {
+                            let fields = this.editor_mut().map(|e| e.fields.iter_mut());
+                            if let Some(field) = fields.and_then(|mut f| f.find(|f| f.id == id)) {
+                                field.typed = Some(text);
+                            }
+                            return;
+                        }
                         _ => return,
                     };
                     this.field_typed(&id, &value, window, cx);
@@ -107,12 +139,21 @@ impl ComposerView {
             inputs.push(FieldInput {
                 id: field.id.clone(),
                 input,
+                typed: None,
             });
         }
         if let Some(editor) = self.editor_mut() {
             editor.fields = inputs;
+            editor.fields_of.clone_from(&editor.selection);
             editor.fields_for = key;
             editor.field_subscriptions = subscriptions;
+        }
+    }
+
+    /// Before anything reads the drawing: a value still being typed in the inspector is in it.
+    pub(super) fn take_typed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.editor_mut().is_some_and(Editor::take_typed) {
+            self.changed(window, cx);
         }
     }
 
@@ -123,9 +164,12 @@ impl ComposerView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(editor) = self.editor() else {
+        let Some(editor) = self.editor_mut() else {
             return;
         };
+        if let Some(taken) = editor.fields.iter_mut().find(|f| f.id == field) {
+            taken.typed = None;
+        }
         if editor.selection.is_empty() {
             self.set_style(field, value, window, cx);
         } else {

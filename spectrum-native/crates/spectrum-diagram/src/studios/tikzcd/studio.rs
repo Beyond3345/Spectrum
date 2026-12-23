@@ -732,18 +732,15 @@ pub(crate) fn set_field(
                 cell.text.clone_from(text);
                 changed = true;
             }
-            ("row", FieldValue::Number(n)) if n.is_finite() => {
-                #[allow(clippy::cast_possible_truncation)]
-                {
-                    cell.row = n.round() as i64;
-                }
-                changed = true;
-            }
-            ("col", FieldValue::Number(n)) if n.is_finite() => {
-                #[allow(clippy::cast_possible_truncation)]
-                {
-                    cell.col = n.round() as i64;
-                }
+            ("row" | "col", FieldValue::Number(n)) if n.is_finite() => {
+                #[allow(clippy::cast_possible_truncation, reason = "`place` keeps it near")]
+                let n = n.round() as i64;
+                let (row, col) = if field == "row" {
+                    (n, cell.col)
+                } else {
+                    (cell.row, n)
+                };
+                model.place(id, row, col);
                 changed = true;
             }
             _ => {}

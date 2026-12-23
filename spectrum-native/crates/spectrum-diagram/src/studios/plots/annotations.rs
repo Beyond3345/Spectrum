@@ -1,11 +1,12 @@
 use std::collections::HashMap;
 
-use crate::studios::kit::{escape_tex, num, tikz_colour};
+use crate::studios::kit::{label_tex, tikz_colour};
 
+use super::canvas::compute_bounds;
 use super::code::{fallback, or};
 use super::eval::Expression;
 use super::model::{Annotation, AnnotationKind, PlotModel, Source};
-use super::series::exact;
+use super::series::{exact, near, range};
 
 #[allow(
     clippy::too_many_lines,
@@ -18,7 +19,7 @@ pub(crate) fn annotation_lines(
 ) -> Vec<String> {
     let name = format!("spx-{}", a.id);
     let f = functions.get(a.series.as_str());
-    let text = escape_tex(a.text.trim(), "%");
+    let text = label_tex(a.text.trim());
     let colour = if a.colour.is_empty() {
         String::new()
     } else {
@@ -53,12 +54,27 @@ pub(crate) fn annotation_lines(
     let Some(x0) = start else {
         return Vec::new();
     };
-    let x = num(x0);
+    // the size of the curve's own range is what a place on it is read against
+    let width = model
+        .series
+        .iter()
+        .find(|s| s.id == a.series)
+        .map(|s| (fallback(&s.to, 2.) - fallback(&s.from, -2.)).abs())
+        .filter(|w| *w != 0.);
+    let scale = if a.kind == AnnotationKind::Line {
+        compute_bounds(model).span(a.axis == "y")
+    } else {
+        width
+    };
+    let place = |v| near(v, scale.unwrap_or(v));
+    let x = place(x0);
     if a.kind == AnnotationKind::Line {
+        // only where the line is counts; the other number must be one TeX can reach
+        let other = compute_bounds(model).one_or_near(a.axis != "y");
         let (at, projection, place) = if a.axis == "y" {
-            (format!("1,{x}"), "-|", "above left")
+            (format!("{other},{x}"), "-|", "above left")
         } else {
-            (format!("{x},1"), "|-", "below right")
+            (format!("{x},{other}"), "|-", "below right")
         };
         let note = if text.is_empty() {
             String::new()
@@ -79,7 +95,11 @@ pub(crate) fn annotation_lines(
         return Vec::new();
     };
     let mark = |points: &[f64]| {
-        let locations = points.iter().map(|&v| num(v)).collect::<Vec<_>>().join(",");
+        let locations = points
+            .iter()
+            .map(|&v| place(v))
+            .collect::<Vec<_>>()
+            .join(",");
         format!(
             r"\addplot[{}, samples at={{{locations}}}] {{{f}(x)}};",
             opts(&["only marks", "mark=*", "forget plot"])
@@ -97,7 +117,7 @@ pub(crate) fn annotation_lines(
         )
     };
     let line = |lo, hi, slope: &str| {
-        let domain = format!("domain={}:{}", num(lo), num(hi));
+        let domain = format!("domain={}", range(lo, hi));
         format!(
             r"\addplot[{}] {{{f}({x})+{slope}*(x-({x}))}};",
             opts(&["forget plot", &domain, "samples=2"])
@@ -128,15 +148,9 @@ pub(crate) fn annotation_lines(
             lines
         }
         AnnotationKind::Tangent => {
-            let half = model
-                .series
-                .iter()
-                .find(|s| s.id == a.series)
-                .map_or(1., |s| {
-                    (fallback(&s.to, 2.) - fallback(&s.from, -2.)).abs() / 4.
-                });
-            let half = if half == 0. { 1. } else { half };
-            let h = num(1e-3 * x0.abs().max(1.));
+            let half = width.unwrap_or(4.) / 4.;
+            let h = slope_step(x0, 4. * half);
+            let h = near(h, h);
             let slope = format!("({f}({x}+{h})-{f}({x}-{h}))/(2*{h})");
             vec![line(x0 - half, x0 + half, &slope), mark(&[x0])]
         }
@@ -145,7 +159,7 @@ pub(crate) fn annotation_lines(
                 return Vec::new();
             };
             let over = (x1 - x0).abs() / 4.;
-            let slope = format!("({f}({})-{f}({x}))/({})", num(x1), num(x1 - x0));
+            let slope = format!("({f}({})-{f}({x}))/({})", place(x1), near(x1 - x0, x1 - x0));
             vec![
                 line(x0.min(x1) - over, x0.max(x1) + over, &slope),
                 mark(&[x0, x1]),
@@ -155,7 +169,7 @@ pub(crate) fn annotation_lines(
             let Some(x1) = end else {
                 return Vec::new();
             };
-            let range = format!("{}:{}", num(x0.min(x1)), num(x0.max(x1)));
+            let range = range(x0.min(x1), x0.max(x1));
             let fill = fill(a);
             if let Some(g) = functions.get(a.series2.as_str()) {
                 vec![
@@ -173,6 +187,17 @@ pub(crate) fn annotation_lines(
         }
         AnnotationKind::Label => vec![point(), node("above")],
         AnnotationKind::Line => Vec::new(),
+    }
+}
+
+/// How far to each side a tangent looks for its slope: a thousandth of where it is, or of the
+/// curve's `width` when that would be a good part of it.
+pub(crate) fn slope_step(x: f64, width: f64) -> f64 {
+    let step = 1e-3 * x.abs().max(1.);
+    if step > width / 100. {
+        1e-3 * width
+    } else {
+        step
     }
 }
 

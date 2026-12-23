@@ -540,6 +540,46 @@ fn a_value_typed_in_the_inspector_is_kept_when_the_canvas_is_clicked(cx: &mut Te
     });
 }
 
+/// The first resistor picked and a value typed into its box, Return not pressed.
+fn typing_a_value(
+    view: &Entity<ComposerView>,
+    resistor: &[String],
+    value: &str,
+    cx: &mut VisualTestContext,
+) {
+    cx.update(|_, cx| view.update(cx, |v, cx| v.select(resistor, cx)));
+    cx.run_until_parked();
+    cx.update(|window, cx| {
+        let editor = view.read(cx).editor().unwrap();
+        let field = editor.fields.iter().find(|f| f.id == "value").unwrap();
+        field.input.read(cx).focus_handle(cx).focus(window, cx);
+    });
+    cx.run_until_parked();
+    cx.simulate_input(value);
+}
+
+/// diagram-a-02: Save, and closing the window, don't leave the box.
+#[gpui_kit::test]
+fn a_value_typed_in_the_inspector_is_saved_without_return(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("diagrams/ladder.tex");
+    let (view, resistors, cx) = ladder(cx, dir.path());
+    typing_a_value(&view, &resistors[..1], "10", cx);
+    let saving = cx.update(|window, cx| view.update(cx, |v, cx| v.save(false, window, cx)));
+    cx.run_until_parked();
+    assert!(cx.foreground_executor().block_test(saving));
+    let saved = std::fs::read_to_string(&file).unwrap();
+    assert!(saved.contains("a={$10$}"), "{saved}");
+
+    // typed on, then the window closes
+    cx.simulate_input(" kΩ");
+    cx.update(|_, cx| view.update(cx, |v, _| v.flush()));
+    let saved = std::fs::read_to_string(&file).unwrap();
+    assert!(saved.contains("\\qty{10}{\\kilo\\ohm}"), "{saved}");
+    // the value is the picked resistor's alone
+    assert_eq!(saved.matches(", a={").count(), 1, "{saved}");
+}
+
 /// diagram-a-03: the audit of 3.1.
 #[gpui_kit::test]
 fn undoing_a_canvas_change_keeps_what_was_typed_in_code_before_it(cx: &mut TestAppContext) {

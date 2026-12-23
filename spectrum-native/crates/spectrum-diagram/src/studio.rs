@@ -69,6 +69,8 @@ impl StudioId {
             "structures" => Self::Structures,
             "vectors" | "tikz-cd" => Self::Maths,
             "pgfplots" => Self::Plots,
+            // every Typst drawing has fletcher's mode: a circuit's model (Zap) is told by its parts
+            "fletcher" if model.get("elements").is_some_and(Value::is_array) => Self::Circuits,
             "tikz" | "fletcher" | "mermaid" => Self::Graphs,
             "form" => match model.get("preset").and_then(Value::as_str)? {
                 "mohr" | "gate" | "manometer" | "tank" | "floating" => Self::Structures,
@@ -383,6 +385,25 @@ pub trait Studio: Send + Sync {
         raw: &[RawBlock],
         context: &CodeContext,
     ) -> Result<DiagramCode, StudioError>;
+
+    /// Hand-written lines are kept as the difference from the picture the drawing writes by itself
+    /// (`studios::kit::handwork`), so the frame moves them onto the new picture when the drawing
+    /// changes. `false` for a studio whose raw blocks follow its own anchors.
+    fn keeps_differences(&self) -> bool {
+        false
+    }
+
+    /// For a studio whose raw blocks follow its own anchors: `after` and the lines kept beside it
+    /// put in order after a change (a name the lines already use, a line that names what has
+    /// gone). Returns the ids it had to change, the old and the new.
+    fn settle(
+        &self,
+        _before: &Drawing,
+        _after: &mut Drawing,
+        _raw: &mut Vec<RawBlock>,
+    ) -> Vec<(String, String)> {
+        Vec::new()
+    }
 
     /// Code back onto the canvas. `picture` is the standalone document's body for TikZ (between
     /// `\begin{document}` and `\end{document}`) and the whole text for Typst and Mermaid.

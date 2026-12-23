@@ -161,7 +161,7 @@ fn every_case_2_8_solved_is_solved_the_same() {
 }
 
 /// Joints, members and supports with these loads.
-fn structure(nodes: &[(&str, f64, f64)], parts: Value) -> Value {
+fn structure(nodes: &[(&str, f64, f64)], parts: &Value) -> Value {
     let nodes: Vec<Value> = nodes
         .iter()
         .map(|(id, x, y)| serde_json::json!({ "id": id, "x": x, "y": y, "name": id }))
@@ -175,7 +175,7 @@ fn a_support_settling_under_a_beam_with_no_load_is_solved() {
     for length in [4., 5., 6., 7., 8., 10.] {
         let model = structure(
             &[("A", 0., 0.), ("B", length, 0.)],
-            serde_json::json!([
+            &serde_json::json!([
                 { "id": "m1", "kind": "member", "a": "A", "b": "B" },
                 { "id": "s1", "kind": "support", "node": "A", "type": "pin" },
                 { "id": "s2", "kind": "support", "node": "B", "type": "roller", "settle": 0.01 }
@@ -196,7 +196,7 @@ fn a_shear_or_moment_of_nothing_is_drawn_as_nothing() {
     let released = |id: &str, a: &str, b: &str, last: bool| serde_json::json!({ "id": id, "kind": "member", "a": a, "b": b, "release": [true, last] });
     let model = structure(
         &[("A", 0., 0.), ("B", 4., 0.), ("C", 2., 3.)],
-        serde_json::json!([
+        &serde_json::json!([
             released("m1", "A", "B", true),
             released("m2", "B", "C", true),
             released("m3", "A", "C", false),
@@ -246,7 +246,7 @@ fn a_shear_or_moment_of_nothing_is_drawn_as_nothing() {
 fn converting_units_keeps_the_answer_of_a_spring_left_at_its_default() {
     let model = structure(
         &[("A", 0., 0.), ("B", 2., 0.)],
-        serde_json::json!([
+        &serde_json::json!([
             { "id": "m1", "kind": "member", "a": "A", "b": "B" },
             { "id": "s1", "kind": "support", "node": "A", "type": "fixed" },
             { "id": "s2", "kind": "support", "node": "B", "type": "spring" },

@@ -3,8 +3,9 @@
 //! line back into the model. What is typed is kept instead as the difference from the picture the
 //! drawing writes by itself: lines added stay after the line they followed, and a line changed
 //! or removed stays so for as long as the drawing still writes the line it replaced. Putting the
-//! difference back gives the typed text exactly, and after the drawing changes no kept line is
-//! lost: one whose place is gone goes just above the picture's last line.
+//! difference back gives the typed text exactly. When the drawing changes, the frame moves the
+//! difference onto the new picture ([`carried`]): an added line stays where it was, and a line
+//! the hand changed follows the drawing's line, keeping what was typed into it.
 
 use crate::format::js_trim_end;
 use crate::studio::{Anchor, RawBlock};
@@ -145,6 +146,103 @@ pub(crate) fn with_hand_edits(own: &str, raw: &[RawBlock]) -> String {
     out
 }
 
+/// A word or number, or one other character: what a changed line is merged by.
+fn tokens(text: &str) -> Vec<&str> {
+    let word = |c: char| c.is_alphanumeric() || c == '.';
+    let (mut out, mut start, mut in_word) = (Vec::new(), 0, false);
+    for (at, c) in text.char_indices() {
+        if at > start && !(in_word && word(c)) {
+            out.push(&text[start..at]);
+            start = at;
+        }
+        in_word = word(c);
+    }
+    if start < text.len() {
+        out.push(&text[start..]);
+    }
+    out
+}
+
+/// A three-way merge: what `ours` and `theirs` each changed in `base`, with `both` asked for a
+/// stretch they changed differently.
+fn merge3(
+    base: &[&str],
+    ours: &[&str],
+    theirs: &[&str],
+    both: impl Fn(&[&str], &[&str], &[&str]) -> String,
+) -> String {
+    let in_theirs: HashMap<usize, usize> = common(base, theirs).into_iter().collect();
+    // a stretch ends at a piece all three share
+    let ends = common(base, ours)
+        .into_iter()
+        .filter_map(|(i, j)| Some((i, j, *in_theirs.get(&i)?)))
+        .chain([(base.len(), ours.len(), theirs.len())]);
+    let mut out = String::new();
+    let (mut b, mut o, mut t) = (0, 0, 0);
+    for (i, j, k) in ends {
+        let (was, mine, new) = (&base[b..i], &ours[o..j], &theirs[t..k]);
+        if mine == was || mine == new {
+            out.push_str(&new.concat());
+        } else if new == was {
+            out.push_str(&mine.concat());
+        } else {
+            out.push_str(&both(was, mine, new));
+        }
+        out.push_str(base.get(i).copied().unwrap_or_default());
+        (b, o, t) = (i + 1, j + 1, k + 1);
+    }
+    out
+}
+
+/// More pieces than this in a stretch and it isn't merged word by word (the diff is quadratic).
+const MERGE_LIMIT: usize = 4_000_000;
+
+/// Lines the hand and the drawing both changed. While the hand's are still the drawing's old
+/// lines with something typed into them, the two are merged word by word, and the drawing's word
+/// wins where both changed it (a point moved on the canvas after its number was typed). Lines
+/// typed in place of the drawing's, or removed, stay as they are.
+fn both_changed(was: &[&str], mine: &[&str], new: &[&str]) -> String {
+    let (was, mine, new) = (was.concat(), mine.concat(), new.concat());
+    let (was_words, mine_words, new_words) = (tokens(&was), tokens(&mine), tokens(&new));
+    if was_words.len() * mine_words.len().max(new_words.len()) > MERGE_LIMIT {
+        return mine;
+    }
+    let word = |token: &str| token.starts_with(|c: char| c.is_alphanumeric() || c == '.');
+    let kept = common(&was_words, &mine_words)
+        .iter()
+        .filter(|(i, _)| word(was_words[*i]))
+        .count();
+    if kept * 2 < was_words.iter().filter(|token| word(token)).count() {
+        return mine;
+    }
+    merge3(&was_words, &mine_words, &new_words, |_, _, new| {
+        new.concat()
+    })
+}
+
+/// The hand edits kept against the picture the drawing wrote (`before`), moved onto the one it
+/// writes now: nothing typed is written twice, and nothing the drawing took away comes back.
+pub(crate) fn carried(before: &str, after: &str, raw: &[RawBlock]) -> Vec<RawBlock> {
+    let ours = |block: &RawBlock| match &block.anchor {
+        Anchor::In(key) => Some(key.is_empty() || key.starts_with(['=', '+'])),
+        _ => None,
+    };
+    // a block that isn't a difference (a plot's whole pasted source) is left alone
+    if before == after || raw.iter().any(|block| ours(block) == Some(false)) {
+        return raw.to_vec();
+    }
+    let typed = with_hand_edits(before, raw);
+    let lines = |text| str::split_inclusive(text, '\n').collect::<Vec<_>>();
+    let merged = merge3(&lines(before), &lines(&typed), &lines(after), both_changed);
+    let mut kept: Vec<RawBlock> = raw
+        .iter()
+        .filter(|block| ours(block).is_none())
+        .cloned()
+        .collect();
+    kept.extend(hand_edits(after, &merged));
+    kept
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -195,6 +293,59 @@ mod tests {
         assert!(again.contains("% a note\n\\draw"));
         assert!(again.ends_with("\\node at (0,0) {B};\n\\end{tikzpicture}\n"));
         assert!(again.contains("\\node at (5,5) {A};\n"));
+    }
+
+    /// The typed picture after the drawing's own went from `OWN` to `after`.
+    fn carried_text(typed: &str, after: &str) -> String {
+        let raw = carried(OWN, after, &hand_edits(OWN, typed));
+        with_hand_edits(after, &raw)
+    }
+
+    #[test]
+    fn a_line_changed_by_hand_follows_the_drawings_line() {
+        let red = OWN.replace("\\draw (0,0)", "\\draw[red] (0,0)");
+        // the drawing changes another word of the line: both changes are there, once
+        assert_eq!(
+            carried_text(&red, &OWN.replace("(1,0)", "(3,0)")),
+            OWN.replace("\\draw (0,0) -- (1,0)", "\\draw[red] (0,0) -- (3,0)")
+        );
+        // the drawing takes the line away: the hand's goes with it
+        let gone = OWN.replace("\\draw (0,0) -- (1,0);\n", "");
+        assert_eq!(carried_text(&red, &gone), gone);
+        // both changed the same number: the drawing's is the later one
+        let typed = OWN.replace("(1,0)", "(1, 0)").replace("{A}", "{B}");
+        assert_eq!(
+            carried_text(&typed, &OWN.replace("(1,0)", "(1,7)")),
+            OWN.replace("(1,0)", "(1,7)").replace("{A}", "{B}")
+        );
+    }
+
+    #[test]
+    fn lines_typed_or_removed_by_hand_stay_so_when_the_drawing_changes() {
+        let moved = OWN.replace("(1,0)", "(3,0)");
+        // a note beside the line that changed, and a line of the hand's own in its place
+        let note = OWN.replace("\\draw", "% a note\n\\draw");
+        assert_eq!(
+            carried_text(&note, &moved),
+            moved.replace("\\draw", "% a note\n\\draw")
+        );
+        for typed in [
+            OWN.replace("\\draw (0,0) -- (1,0);", "\\fill circle (2pt);"),
+            OWN.replace("\\draw (0,0) -- (1,0);\n", ""),
+            "something else entirely".to_owned(),
+        ] {
+            assert_eq!(carried_text(&typed, &moved), typed);
+        }
+        // the same line twice: the drawing adds a third, and the note stays after the second
+        let after_second = OWN.replace(
+            "\\end{scope}\n\\end{tikzpicture}",
+            "\\end{scope}\n% after the second\n\\end{tikzpicture}",
+        );
+        let more = OWN.replace("\\draw", "\\end{scope}\n\\draw");
+        assert_eq!(
+            carried_text(&after_second, &more),
+            after_second.replace("\\draw", "\\end{scope}\n\\draw")
+        );
     }
 
     #[test]

@@ -13,6 +13,7 @@ use super::geometry::{
 use super::{Annotation, material_tint};
 use crate::draw::colour::tikz_colour;
 use crate::draw::{GRID_CM, P, coordinate as at, num};
+use crate::studios::kit::label_tex;
 use std::fmt::Write as _;
 
 /// arrows.meta's tip, by the model's name for it, with its length.
@@ -99,7 +100,7 @@ fn line(a: &Annotation) -> String {
     if a.shape == "leader"
         && let Some(start) = coords.first_mut()
     {
-        let text = a.text.as_deref().unwrap_or_default().trim();
+        let text = label_tex(a.text.as_deref().unwrap_or_default().trim());
         *start = format!(
             "{start} node[anchor={}] {{{text}}}",
             anchor_for(leader_way(a))

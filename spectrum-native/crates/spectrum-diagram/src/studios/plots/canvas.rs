@@ -10,10 +10,11 @@
 use super::code::fallback;
 use super::eval::{Expression, Variables, number};
 use super::model::{Annotation, AnnotationKind, PlotModel, Series, Source};
-use super::series::{fit_points, least_squares, waveform_points};
+use super::series::{fit_points, least_squares, near, waveform_points};
 use super::typst_data::sample_series;
 use crate::draw::text::plain;
 use crate::scene::{Dash, GridSpec, Item, Paint, Pt, Rect, Scene, Shape, Stroke};
+use crate::studios::kit::to_precision;
 
 pub(crate) const PANEL_W: f32 = 8.0;
 pub(crate) const PANEL_H: f32 = 5.4;
@@ -48,7 +49,57 @@ pub(crate) struct Bounds {
     pub xrev: bool,
 }
 
+/// A value on an axis `span` long, to two decimals, or to as many as show a two-hundredth of a
+/// shorter one.
+fn rounded(value: f64, span: f64) -> f64 {
+    let places = (200. / span.abs()).log10().ceil().clamp(2., 300.);
+    let step = 10_f64.powf(places);
+    if (value * step).is_finite() {
+        to_precision((value * step).round() / step, 10)
+    } else {
+        value
+    }
+}
+
 impl Bounds {
+    /// The x a click at `pt` means.
+    pub(crate) fn x_at(self, rect: Rect, pt: Pt) -> f64 {
+        let x = self.x_from_scene(rect, pt);
+        rounded(x, if self.xlog { x } else { self.x1 - self.x0 })
+    }
+
+    /// The length of the x axis, or of the y axis; `None` where it counts in powers of ten.
+    pub(crate) fn span(self, y: bool) -> Option<f64> {
+        let (log, span) = if y {
+            (self.ylog, self.y1 - self.y0)
+        } else {
+            (self.xlog, self.x1 - self.x0)
+        };
+        (!log).then_some(span)
+    }
+
+    /// 1, or on an axis so short that 1 is more than TeX's largest length away, its middle.
+    pub(crate) fn one_or_near(self, y: bool) -> String {
+        let Some(span) = self.span(y) else {
+            return "1".into();
+        };
+        let from = if y { self.y0 } else { self.x0 };
+        if (1. - from).abs() <= 50. * span {
+            return "1".into();
+        }
+        near(from + span / 2., span)
+    }
+
+    /// How far a secant or area reaches before its end is set: 1, or part of a shorter axis.
+    pub(crate) fn reach(self) -> f64 {
+        let span = self.x1 - self.x0;
+        if self.xlog || span >= 2. {
+            1.
+        } else {
+            rounded(span / 4., span)
+        }
+    }
+
     fn map_x(self, raw: f64) -> Option<f64> {
         if !raw.is_finite() {
             return None;
@@ -74,8 +125,8 @@ impl Bounds {
     fn to_scene(self, rect: Rect, raw_x: f64, raw_y: f64) -> Option<Pt> {
         let mx = self.map_x(raw_x)?;
         let my = self.map_y(raw_y)?;
-        let dx = (self.x1 - self.x0).abs().max(1e-9);
-        let dy = (self.y1 - self.y0).abs().max(1e-9);
+        let dx = (self.x1 - self.x0).abs().max(f64::MIN_POSITIVE);
+        let dy = (self.y1 - self.y0).abs().max(f64::MIN_POSITIVE);
         let mut nx = ((mx - self.x0) / dx).clamp(-0.05, 1.05);
         if self.xrev {
             nx = 1.0 - nx;
@@ -87,7 +138,7 @@ impl Bounds {
         ))
     }
 
-    pub(crate) fn x_from_scene(self, rect: Rect, pt: Pt) -> f64 {
+    fn x_from_scene(self, rect: Rect, pt: Pt) -> f64 {
         let mut nx = f64::from((pt.x - rect.x) / rect.w.max(1e-4)).clamp(0.0, 1.0);
         if self.xrev {
             nx = 1.0 - nx;
@@ -167,11 +218,12 @@ pub(crate) fn compute_bounds(model: &PlotModel) -> Bounds {
     if !min_y.is_finite() || !max_y.is_finite() {
         (min_y, max_y) = if ylog { (0., 2.) } else { (0., 4.) };
     }
-    if (max_x - min_x).abs() < 1e-6 {
+    let flat = |lo: f64, hi: f64| hi - lo <= 1e-9 * lo.abs().max(hi.abs());
+    if flat(min_x, max_x) {
         min_x -= 1.;
         max_x += 1.;
     }
-    if (max_y - min_y).abs() < 1e-6 {
+    if flat(min_y, max_y) {
         min_y -= 1.;
         max_y += 1.;
     }
@@ -264,34 +316,44 @@ fn axis_item(id: &str, model: &PlotModel, rect: Rect, bounds: Bounds) -> Item {
         });
     }
     // Corner tick values
-    let fmt_tick = |v: f64, log: bool| {
+    let (width, height) = (bounds.x1 - bounds.x0, bounds.y1 - bounds.y0);
+    let fmt_tick = |v: f64, span: f64, log: bool| {
         let val = if log { 10_f64.powf(v) } else { v };
-        crate::format::js_number((val * 100.).round() / 100.)
+        let span = if log { val } else { span };
+        crate::format::js_number(rounded(val, span))
     };
     shapes.push(Shape::Text {
         at: Pt::new(rect.x, rect.y + rect.h + 0.22),
-        text: fmt_tick(if bounds.xrev { bounds.x1 } else { bounds.x0 }, bounds.xlog),
+        text: fmt_tick(
+            if bounds.xrev { bounds.x1 } else { bounds.x0 },
+            width,
+            bounds.xlog,
+        ),
         size: 9.5,
         paint: Paint::Muted,
         backed: false,
     });
     shapes.push(Shape::Text {
         at: Pt::new(rect.x + rect.w, rect.y + rect.h + 0.22),
-        text: fmt_tick(if bounds.xrev { bounds.x0 } else { bounds.x1 }, bounds.xlog),
+        text: fmt_tick(
+            if bounds.xrev { bounds.x0 } else { bounds.x1 },
+            width,
+            bounds.xlog,
+        ),
         size: 9.5,
         paint: Paint::Muted,
         backed: false,
     });
     shapes.push(Shape::Text {
         at: Pt::new(rect.x - 0.3, rect.y + rect.h),
-        text: fmt_tick(bounds.y0, bounds.ylog),
+        text: fmt_tick(bounds.y0, height, bounds.ylog),
         size: 9.5,
         paint: Paint::Muted,
         backed: false,
     });
     shapes.push(Shape::Text {
         at: Pt::new(rect.x - 0.3, rect.y),
-        text: fmt_tick(bounds.y1, bounds.ylog),
+        text: fmt_tick(bounds.y1, height, bounds.ylog),
         size: 9.5,
         paint: Paint::Muted,
         backed: false,

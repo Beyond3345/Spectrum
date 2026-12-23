@@ -9,11 +9,30 @@ use super::model::{Arrow, Cell, Loop, Model, direction, js_trim};
 use crate::format::DiagramCode;
 use crate::studio::RawBlock;
 use crate::studios::kit::handwork::with_hand_edits;
+use crate::studios::kit::label_tex;
 use crate::units::maths_packages;
+
+/// TeX with rows or columns of its own (a small matrix), which the grid would take for its own.
+fn has_cells(text: &str) -> bool {
+    text.contains("\\begin{") && (text.contains('&') || text.contains("\\\\"))
+}
+
+/// An object as its cell has it: in braces where tikz-cd would read its start as options
+/// (`[X,Y]` after `\\` or `&`, `|G|`) or what is in it as cells.
+pub(super) fn object_tex(text: &str) -> String {
+    let tex = label_tex(text);
+    // `|[draw]| A` is a cell's options typed on purpose
+    let options = tex.starts_with(['[', '|']) && !tex.starts_with("|[");
+    if options || has_cells(&tex) {
+        format!("{{{tex}}}")
+    } else {
+        tex
+    }
+}
 
 /// A label with these in it goes in braces, so tikz-cd doesn't read them as its own.
 fn quoted(label: &str) -> String {
-    if label.chars().any(|c| matches!(c, '"' | ',' | '=' | ']')) {
+    if label.chars().any(|c| matches!(c, '"' | ',' | '=' | ']')) || has_cells(label) {
         format!("\"{{{label}}}\"")
     } else {
         format!("\"{label}\"")
@@ -43,7 +62,7 @@ fn arrow_code(arrow: &Arrow, from: &Cell, to: &Cell) -> String {
     }
     if let Some(label) = label {
         let swap = if arrow.swap { "'" } else { "" };
-        options.push(format!("{}{swap}", quoted(label)));
+        options.push(format!("{}{swap}", quoted(&label_tex(label))));
     }
     if arrow.hook {
         options.push("hook".to_owned());
@@ -71,7 +90,7 @@ fn entry(model: &Model, row: i64, col: i64) -> String {
     let mut parts: Vec<String> = Vec::new();
     let text = js_trim(&cell.text);
     if !text.is_empty() {
-        parts.push(text.to_owned());
+        parts.push(object_tex(text));
     }
     for arrow in &model.arrows {
         if arrow.from != cell.id {

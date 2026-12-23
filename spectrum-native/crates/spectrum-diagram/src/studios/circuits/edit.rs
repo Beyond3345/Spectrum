@@ -363,9 +363,7 @@ pub fn rotate(model: &mut CircuitModel, ids: &Ids, step: f64, shape_of: ShapeOf)
                 if let Some(c) = centre {
                     sub.at = turn(sub.at, c);
                 }
-                if centre.is_none() {
-                    sub.rotate = Some((sub.rotate.unwrap_or(0.) + step).rem_euclid(360.));
-                }
+                sub.rotate = Some((sub.rotate.unwrap_or(0.) + step).rem_euclid(360.));
             }
             Element::Wire(wire) => {
                 let Some(c) = centre else { continue };

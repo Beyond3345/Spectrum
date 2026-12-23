@@ -9,7 +9,7 @@ use super::presets::{Drawn, FormField, Preset, Values, own};
 use super::writer::{
     Sc, fmt, js_trim, min_of, name_field, name_of, picture_of, results, results_field, sign,
 };
-use crate::studios::kit::{P, at, escape_tex};
+use crate::studios::kit::{P, at, label_tex};
 use serde_json::{Map, Value, json};
 
 /// [[a, b], [c, d]]
@@ -223,7 +223,7 @@ pub(crate) fn transformation_drawing(values: &Values, _style: &Map<String, Value
         d: values.num("a22"),
     };
     let r = linear_map(m);
-    let name = or_else(&escape_tex(js_trim(&values.text("name")), "%"), "A");
+    let name = or_else(&label_tex(js_trim(&values.text("name"))), "A");
     // the vectors' names, the user's; an empty one leaves those arrows unnamed, and the working
     // with e and v
     let (basis, vector) = (name_of(values, "basisName"), name_of(values, "eigenName"));

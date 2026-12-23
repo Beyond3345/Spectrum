@@ -485,9 +485,12 @@ pub(crate) fn convert_units(model: &Value, from: &str, to: &str) -> Value {
             }
             "support" => {
                 let mut sets = Vec::new();
-                if p.get("k").is_some() {
-                    let turning = text(p, "type") == "rotspring";
-                    sets.push(of(p, "k", if turning { f * l } else { f / l }));
+                let turning = text(p, "type") == "rotspring";
+                if p.get("k").is_some() || turning || text(p, "type") == "spring" {
+                    // a stiffness left out is 1 of the units it was drawn in
+                    let k = p["k"].as_f64().filter(|k| *k > 0.).unwrap_or(1.);
+                    let k = c(k, if turning { f * l } else { f / l });
+                    sets.push(("k".to_owned(), Some(json!(k))));
                 }
                 if p.get("settle").is_some() {
                     sets.push(of(p, "settle", l));

@@ -209,6 +209,8 @@ pub(crate) enum Disk {
 pub(crate) struct FieldInput {
     pub id: String,
     pub input: Entity<InputState>,
+    /// A value typed here that Return or leaving the box hasn't taken yet.
+    pub typed: Option<String>,
 }
 
 /// One open diagram.
@@ -239,6 +241,8 @@ pub(crate) struct Editor {
     /// The inspector's text boxes, and what they were made for (the selection and its fields).
     pub fields: Vec<FieldInput>,
     pub fields_for: String,
+    /// The selection the boxes were made for: a value still in one of them is its.
+    pub fields_of: Vec<String>,
     pub field_subscriptions: Vec<Subscription>,
     /// The inspector's folds the user opened or closed, by name; the others open when something
     /// in them is set.

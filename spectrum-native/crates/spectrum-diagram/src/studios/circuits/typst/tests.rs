@@ -9,6 +9,7 @@ use crate::studios::circuits::Circuits;
 use crate::studios::circuits::model::CircuitModel;
 use serde_json::{Map, json};
 use std::collections::HashSet;
+use std::fmt::Write as _;
 
 fn model() -> CircuitModel {
     CircuitModel::read(&json!({
@@ -93,7 +94,7 @@ fn every_kind_is_written_as_a_zap_circuit() {
         "diode(\"D1\", (7, 0), (9, 0), label: [$D_1$])",
         "opamp(\"U1\", (12.5, 0), label: [U1])",
         "ground(\"G1\", (0, 5))",
-        "cetz.draw.content((7.5, 5), [$V_{CC}$], anchor: \"center\", name: \"T1\")",
+        "cetz.draw.content((7.5, 5), [$V_\"CC\"$], anchor: \"center\", name: \"T1\")",
         "wire((0, 0), (2, 0))",
         "cetz.draw.circle((2, 0), radius: 0.06, fill: black)",
         "capacitor(\"C2\", (10, 7.5), (12, 7.5), polarized: true)",
@@ -261,6 +262,12 @@ fn the_studio_writes_typst_when_the_drawing_is_typst() {
         [] as [crate::studio::Field; 0]
     );
     assert_eq!(studio.sheets(&drawing).len(), 0);
+    // nor its annotations, which its code couldn't keep
+    let mut offered = studio
+        .palette(&drawing, 0)
+        .into_iter()
+        .flat_map(|g| g.parts);
+    assert!(offered.all(|part| part.tool.starts_with("part:")));
     let code = studio
         .to_code(&drawing, &[], &CodeContext::default())
         .unwrap_or_default();
@@ -295,4 +302,122 @@ fn the_studio_writes_typst_when_the_drawing_is_typst() {
         studio.recognises("\\begin{circuitikz}", DiagramLanguage::Tikz),
         Some("circuitikz")
     );
+}
+
+/// diagram-a-14: labels, values, texts, and parts Zap hasn't, as Typst takes them.
+fn everyday_labels() -> CircuitModel {
+    let parts = [
+        ("resistor", "V_{out}", "4.7<\\kilo\\ohm>"),
+        ("resistor", "Rin", "10 kΩ"),
+        ("resistor", "R_{10}", "1e3 V"),
+        ("capacitor", "\\frac{C_1}{2}", "5<\\volt\\per\\metre>"),
+        ("inductor", "a // b", "10k"),
+        ("switch-closed", "S_1 (on", "- 5"),
+        ("diode", "$D_{on}$ // $", "50 %"),
+        ("lamp", "$D_{on}$ is // on", "C:\\temp"),
+        ("thermistor", "R_{th}", "http://x"),
+        ("memristor", "", ""),
+    ];
+    let mut elements: Vec<_> = (0_i32..)
+        .zip(parts)
+        .map(|(i, (kind, label, value))| {
+            json!({ "id": format!("e{i}"), "kind": "path", "type": kind,
+                "a": { "x": 0, "y": 4 * i }, "b": { "x": 8, "y": 4 * i },
+                "label": { "text": label }, "value": value,
+                "voltage": { "text": "v_{in}" }, "current": { "text": "$i_{L}$ // $x$" } })
+        })
+        .collect();
+    let texts = ["see // here", "- V_{CC} at $V_{CC}$", "$5 a_b", "= C:\\x"];
+    for (i, text) in (20_i32..).zip(texts) {
+        elements.push(
+            json!({ "id": format!("e{i}"), "kind": "node", "type": "text",
+            "at": { "x": 0, "y": 4 * i }, "text": text, "colour": "red!50" }),
+        );
+    }
+    for (i, kind) in (30_i32..).zip(["transformer", "npn", "op-amp"]) {
+        elements.push(json!({ "id": format!("e{i}"), "kind": "node", "type": kind,
+            "at": { "x": 0, "y": 4 * i }, "name": "T/1_a" }));
+    }
+    CircuitModel::read(&json!({ "elements": elements, "junctions": [] })).unwrap_or_default()
+}
+
+#[test]
+fn labels_and_parts_zap_has_not_are_written_as_typst_reads_them() {
+    let body = written(&everyday_labels(), &[], "");
+    for needle in [
+        "label: [$V_\"out\"$ \\ $4.7 \"k\"Omega$], u: $v_\"in\"$",
+        "label: [$\"Rin\"$ \\ $10 \"kΩ\"$]",
+        "label: [$R_10$ \\ $\"1e3\" \"V\"$]",
+        "switch(\"e5\", (0, 5), (2, 5), closed: true, ",
+        "cetz.draw.content(\"e8.center\", [$R_\"th\"$ \\ http:\\/\\/x])",
+        "[see \\/\\/ here]",
+        "cetz.draw.content(\"T_1_a.center\", [T\\/1\\_a])",
+    ] {
+        assert!(body.contains(needle), "{needle}\n{body}");
+    }
+    // and what the canvas writes, it reads back
+    let parsed = parse(&body, None).unwrap_or_else(|e| panic!("{e}"));
+    let read = CircuitModel::read(&parsed.model).unwrap_or_default();
+    let typed = |id: &str| match read.elements.iter().find(|el| el.name() == Some(id)) {
+        Some(Element::Path(path)) => {
+            let label = path.label.as_ref().map(|l| l.text.clone());
+            (
+                label.unwrap_or_default(),
+                path.value.clone().unwrap_or_default(),
+            )
+        }
+        _ => panic!("{id} isn't read: {:?}", parsed.raw),
+    };
+    let pair = |label: &str, value: &str| (label.to_owned(), value.to_owned());
+    assert_eq!(typed("e0"), pair("V_{out}", "4.7<\\kilo\\ohm>"));
+    assert_eq!(typed("e1"), pair("Rin", "10 kΩ"));
+    assert_eq!(typed("e4"), pair("a//b", "10k"));
+    assert_eq!(typed("e5"), pair("S_1(on", "- 5"));
+}
+
+/// The same through Typst itself, with stand-ins for Zap's and CeTZ's functions that only set
+/// what they are given.
+#[test]
+fn typst_compiles_everyday_labels() {
+    let body = written(&everyday_labels(), &[], "")
+        .replace("@preview/zap:0.6.0", "zap.typ")
+        .replace("import zap: *", "import \"zap.typ\": *");
+    let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+    let names = [
+        "resistor",
+        "capacitor",
+        "inductor",
+        "switch",
+        "diode",
+        "lamp",
+        "npn",
+        "opamp",
+    ];
+    let mut zap = "#import \"cetz.typ\"\n#let circuit(body) = body\n".to_owned();
+    for name in names {
+        let _ = writeln!(
+            zap,
+            "#let {name}(..a) = a.named().values().filter(v => type(v) == content).join()"
+        );
+    }
+    let draw = "#let rect(..a) = none\n#let content(at, body, ..a) = \
+        { if type(at) == str { assert(at.ends-with(\".center\")) }; body }\n";
+    for (name, text) in [
+        ("zap.typ", zap.as_str()),
+        ("cetz.typ", "#import \"draw.typ\"\n"),
+        ("draw.typ", draw),
+        ("t.typ", &body),
+    ] {
+        std::fs::write(dir.path().join(name), text).unwrap_or_else(|e| panic!("{e}"));
+    }
+    let run = std::process::Command::new("typst")
+        .args(["compile", "t.typ", "t.pdf"])
+        .current_dir(dir.path())
+        .output();
+    let Ok(run) = run else {
+        eprintln!("skipped: needs typst");
+        return;
+    };
+    let said = String::from_utf8_lossy(&run.stderr);
+    assert!(run.status.success(), "{said}\n{body}");
 }

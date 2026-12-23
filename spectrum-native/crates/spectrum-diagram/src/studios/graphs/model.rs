@@ -381,11 +381,11 @@ pub(super) fn along(points: &[(f64, f64)], t: f64) -> (usize, f64) {
 
 // ─── edits, on the drawing's own JSON ───
 
-fn list<'a>(model: &'a mut Value, key: &str) -> Option<&'a mut Vec<Value>> {
+pub(super) fn list<'a>(model: &'a mut Value, key: &str) -> Option<&'a mut Vec<Value>> {
     model.get_mut(key)?.as_array_mut()
 }
 
-fn id_of(value: &Value) -> &str {
+pub(super) fn id_of(value: &Value) -> &str {
     value.get("id").and_then(Value::as_str).unwrap_or("")
 }
 

@@ -14,6 +14,7 @@ use super::code::code;
 use super::geometry::{DIMENSION_GAP_CM, anchor_for, compass, leader_way, mark_pt, unit};
 use crate::draw::colour::from_tikz;
 use crate::draw::{GRID_CM, P};
+use crate::studios::kit::label_text;
 use read::{Body, Cursor, Keys, Node, body, grid, keys};
 
 /// A dimension's or mark's text back as typed: `$h$` is `h`.
@@ -23,7 +24,7 @@ fn unmaths(text: &str) -> Option<String> {
         .and_then(|t| t.strip_suffix('$'))
         .filter(|t| !t.is_empty() && !t.contains('$') && !t.contains(char::is_whitespace));
     let typed = inner.unwrap_or(text);
-    (!typed.is_empty()).then(|| typed.to_owned())
+    (!typed.is_empty()).then(|| label_text(typed))
 }
 
 fn place(options: &str) -> Option<&str> {
@@ -213,7 +214,7 @@ fn shaped(k: &Keys, b: Body, bare: bool) -> Option<Annotation> {
         if let Some(anchor) = node.options.strip_prefix("anchor=") {
             let mut a = k.annotation("leader", runs.remove(0));
             a.bend = bend;
-            a.text = Some(node.text.trim().to_owned()).filter(|t| !t.is_empty());
+            a.text = Some(label_text(node.text.trim())).filter(|t| !t.is_empty());
             let fits = node.at == (0, 0) && runs.is_empty() && anchor == anchor_for(leader_way(&a));
             return fits.then_some(a);
         }

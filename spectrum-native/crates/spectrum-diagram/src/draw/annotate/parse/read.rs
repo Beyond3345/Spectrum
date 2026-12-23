@@ -39,8 +39,13 @@ impl<'a> Cursor<'a> {
     pub(crate) fn group(&mut self, open: char, close: char) -> Option<&'a str> {
         let rest = self.0.strip_prefix(open)?;
         let mut depth = 1;
+        let mut escaped = false;
         for (i, ch) in rest.char_indices() {
-            if ch == open {
+            if escaped {
+                escaped = false;
+            } else if ch == '\\' {
+                escaped = true;
+            } else if ch == open {
                 depth += 1;
             } else if ch == close {
                 depth -= 1;
@@ -62,9 +67,11 @@ pub(crate) fn grid(cm: f64) -> f64 {
 /// The options, split at the commas outside braces and brackets.
 pub(crate) fn split(options: &str) -> Vec<&str> {
     let mut parts = Vec::new();
-    let (mut depth, mut start) = (0_i32, 0);
+    let (mut depth, mut start, mut escaped) = (0_i32, 0, false);
     for (i, ch) in options.char_indices() {
         match ch {
+            _ if escaped => escaped = false,
+            '\\' => escaped = true,
             '{' | '[' => depth += 1,
             '}' | ']' => depth -= 1,
             ',' if depth == 0 => {

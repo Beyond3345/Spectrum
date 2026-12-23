@@ -3,6 +3,7 @@
 
 use super::super::model::{Arrow, Bend, Kind, Loop, Shift, js_trim};
 use super::syntax::{matching, split_top};
+use crate::studios::kit::label_text;
 
 /// One `\arrow[…]` as read, before its ends are known.
 #[derive(Default)]
@@ -147,7 +148,7 @@ fn braced(rest: &str) -> Option<(&str, &str)> {
 /// A label as the model keeps it: trimmed, and nothing at all when it's only spacing.
 fn stored_label(label: &str) -> Option<String> {
     let label = js_trim(label);
-    (!label.is_empty()).then(|| label.to_owned())
+    (!label.is_empty()).then(|| label_text(label))
 }
 
 /// Whether a label's modifiers put it on the arrow's other side (`'` or `swap`).

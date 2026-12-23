@@ -11,7 +11,7 @@ use super::writer::{
 };
 use crate::format::DiagramCode;
 use crate::studios::kit::labels::{Label, ShapeItem, anchor_for, place_labels, shapes_of};
-use crate::studios::kit::{P, at, escape_tex, format_value, num};
+use crate::studios::kit::{P, at, format_value, label_tex, num};
 use regex::Regex;
 use serde_json::{Map, Value, json};
 use std::f64::consts::PI;
@@ -201,7 +201,7 @@ pub(crate) fn mohr_drawing(values: &Values, style: &Map<String, Value>) -> Drawn
     );
     let (theta, sz) = (values.num("theta"), values.num("sigmaZ"));
     let three_d = values.on("threeD");
-    let unit_tex = escape_tex(js_trim(&values.text("unit")), "%");
+    let unit_tex = label_tex(js_trim(&values.text("unit")));
     let convention = style
         .get("mohrShear")
         .and_then(Value::as_str)
