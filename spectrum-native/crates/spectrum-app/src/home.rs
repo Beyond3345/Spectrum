@@ -323,6 +323,11 @@ impl HomeView {
         self.open_existing(window, cx);
     }
 
+    #[cfg(test)]
+    pub(crate) fn has_sheet(&self) -> bool {
+        self.sheet.is_some()
+    }
+
     fn on_new(&mut self, _: &NewProject, window: &mut Window, cx: &mut Context<Self>) {
         self.begin_blank(window, cx);
     }

@@ -357,7 +357,8 @@ impl TodosPanel {
                 d.child(
                     div()
                         .flex_none()
-                        .invisible()
+                        // shown on the row the keys or the pointer are on
+                        .when(!selected, Styled::invisible)
                         .group_hover(SharedString::from(format!("todo-row-{id}")), |s| {
                             s.visible()
                         })

@@ -723,16 +723,145 @@ fn a_report_about_an_older_text_is_dropped(cx: &mut TestAppContext) {
     };
     let marked = |w: &super::WorkspaceView| {
         let marks = w.docs[0].marks.lsp.iter();
-        marks.map(|m| m.squiggle.range.clone()).collect::<Vec<_>>()
+        marks
+            .map(|m| (m.squiggle.range.start, m.squiggle.range.end))
+            .collect::<Vec<_>>()
     };
     t.update(|w, _, cx| {
         w.docs[0].lsp_version = 2;
         w.lsp_diagnostics(&report(Some(2), 4, 7), cx);
-        assert_eq!(marked(w), [4..7]);
+        assert_eq!(marked(w), [(4, 7)]);
         w.lsp_diagnostics(&report(Some(1), 0, 3), cx);
-        assert_eq!(marked(w), [4..7], "from the text before the edit");
+        assert_eq!(marked(w), [(4, 7)], "from the text before the edit");
         // a server that gives no version is taken at its word
         w.lsp_diagnostics(&report(None, 8, 13), cx);
-        assert_eq!(marked(w), [8..13]);
+        assert_eq!(marked(w), [(8, 13)]);
     });
+}
+
+/// workspace-34, from the 3.1 audit: Compile's menu answers the keys as the app's other menus do.
+#[gpui_kit::test]
+fn the_compile_menu_answers_the_keyboard(cx: &mut TestAppContext) {
+    let mut t = open(&[("main.tex", "Text.\n")], cx);
+    let before = t.cx.update(|window, cx| window.focused(cx));
+    let auto = |t: &mut Loop<'_>| t.update(|w, _, _| w.project_compile.clone());
+    let show = |t: &mut Loop<'_>| {
+        t.update(|w, window, cx| {
+            w.toggle_compile_menu(cx);
+            w.focus_compile_menu(window, cx);
+        });
+        t.cx.run_until_parked();
+    };
+    show(&mut t);
+    t.cx.simulate_keystrokes("escape");
+    t.cx.run_until_parked();
+    assert!(!t.update(|w, _, _| w.is_compile_menu_open()));
+    assert_eq!(t.cx.update(|window, cx| window.focused(cx)), before);
+
+    show(&mut t);
+    let was = auto(&mut t);
+    // down from the first item, choosing nothing that compiles: the second engine
+    t.cx.simulate_keystrokes("home down enter");
+    t.cx.run_until_parked();
+    assert_ne!(auto(&mut t), was, "Enter chose the highlighted line");
+    t.cx.simulate_keystrokes("escape");
+    t.cx.run_until_parked();
+    assert_eq!(t.cx.update(|window, cx| window.focused(cx)), before);
+}
+
+/// workspace-34, from the 3.1 audit: ⌃Tab and ⌃⇧Tab go round the tabs.
+#[gpui_kit::test]
+fn control_tab_goes_round_the_tabs(cx: &mut TestAppContext) {
+    let files = [("a.tex", "a\n"), ("b.tex", "b\n"), ("c.tex", "c\n")];
+    let mut t = open(&files, cx);
+    let tabs = t.update(|w, _, _| w.tabs());
+    let at = |t: &mut Loop<'_>| {
+        let shown = t
+            .update(|w, _, _| w.open_file().map(Path::to_path_buf))
+            .unwrap();
+        tabs.iter().position(|f| *f == shown).unwrap()
+    };
+    let start = at(&mut t);
+    for step in 1..=3 {
+        t.cx.simulate_keystrokes("ctrl-tab");
+        t.cx.run_until_parked();
+        assert_eq!(at(&mut t), (start + step) % 3);
+    }
+    t.cx.simulate_keystrokes("ctrl-shift-tab");
+    t.cx.run_until_parked();
+    assert_eq!(at(&mut t), (start + 2) % 3);
+}
+
+/// workspace-34, from the 3.1 audit: File › New Project in a project goes Home with the sheet open.
+#[gpui_kit::test]
+fn new_project_in_a_project_opens_homes_sheet(cx: &mut TestAppContext) {
+    let t = open(&[("main.tex", "Text.\n")], cx);
+    t.cx.dispatch_action(crate::actions::NewProject);
+    t.cx.run_until_parked();
+    let home = t.cx.read(|cx| t.shell.read(cx).home()).expect("Home shows");
+    assert!(t.cx.read(|cx| home.read(cx).has_sheet()));
+}
+
+/// panels-32, from the 3.1 audit: the grammar panel without a mouse.
+#[gpui_kit::test]
+fn grammar_issues_are_walked_and_fixed_by_key(cx: &mut TestAppContext) {
+    let text = "This is an test. We saw the the cat. It was an dog.\n";
+    let mut t = open(&[("main.tex", text)], cx);
+    t.update(|w, window, cx| w.set_grammar_open(true, window, cx));
+    t.wait("the check", |w, cx| {
+        w.grammar().is_some_and(|g| g.read(cx).issues().len() >= 2)
+    });
+    let panel = t.update(|w, _, _| w.grammar().cloned().unwrap());
+    let left = |t: &mut Loop<'_>| t.cx.read(|cx| panel.read(cx).issues().len());
+    let at = |t: &mut Loop<'_>| t.cx.update(|window, cx| panel.read(cx).rows.at(window));
+    let count = left(&mut t);
+    t.cx.update(|window, cx| {
+        let focus = gpui_kit::Focusable::focus_handle(panel.read(cx), cx);
+        focus.focus(window, cx);
+    });
+    t.cx.run_until_parked();
+    t.cx.simulate_keystrokes("down");
+    assert_eq!(at(&mut t), Some(0));
+    t.cx.simulate_keystrokes("end down");
+    assert_eq!(at(&mut t), Some(count - 1), "stops at the last");
+    t.cx.simulate_keystrokes("1");
+    t.cx.run_until_parked();
+    assert_eq!(left(&mut t), count - 1, "1 made the first fix");
+    assert_ne!(t.text("main.tex"), text);
+    assert_eq!(
+        at(&mut t),
+        Some(count - 2),
+        "and the keys are still in the list"
+    );
+    // Enter goes to the issue's place in the text
+    t.cx.simulate_keystrokes("home");
+    crate::rows::press_enter(t.cx);
+    assert_eq!(at(&mut t), None);
+}
+
+/// panels-32, from the 3.1 audit: a row of Insights goes to its place by key too.
+#[gpui_kit::test]
+fn an_insights_row_opens_its_place_by_key(cx: &mut TestAppContext) {
+    let files = [
+        ("main.tex", "\\section{One}\nWords.\n\\input{two}\n"),
+        ("two.tex", "\\section{Two}\nMore words.\n"),
+    ];
+    let mut t = open(&files, cx);
+    t.update(|w, window, cx| w.set_insights_open(true, window, cx));
+    t.wait("the report", |w, cx| {
+        w.insights().is_some_and(|p| {
+            let report = p.read(cx).report();
+            report.is_some_and(|r| r.insights.sections.len() == 2)
+        })
+    });
+    t.cx.update(|window, cx| {
+        let panel = t.workspace.read(cx).insights().cloned().unwrap();
+        let focus = gpui_kit::Focusable::focus_handle(panel.read(cx), cx);
+        focus.focus(window, cx);
+    });
+    t.cx.run_until_parked();
+    t.cx.simulate_keystrokes("down down");
+    crate::rows::press_enter(t.cx);
+    let shown = t.update(|w, _, _| w.open_file().map(Path::to_path_buf));
+    assert_eq!(shown, Some(PathBuf::from("two.tex")));
 }

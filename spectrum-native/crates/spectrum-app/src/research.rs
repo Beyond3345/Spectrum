@@ -16,8 +16,8 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use gpui_kit::{
-    App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable, ScrollHandle,
-    Subscription, Task, Window,
+    App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable, Subscription,
+    Task, Window,
 };
 use spectrum_core::{AppPaths, UserNotice};
 use spectrum_i18n::research::Key as R;
@@ -29,6 +29,7 @@ use spectrum_references::{ClaimRow, LibraryItem, Suggested, Zotero, ZoteroStatus
 use spectrum_ui::input::{InputEvent, InputState};
 use spectrum_ui::{Tone, show_notice, tr, tr_fill};
 
+use crate::rows::RowKeys;
 use crate::runtime::spawn_tokio;
 
 /// The Research tab's "Pin in Settings": Settings opens on Search & Web, where "Research sources" picks
@@ -147,7 +148,8 @@ pub struct ResearchPanel {
     /// A decided result's reason box, by result id, with the decision it was made for.
     pub(crate) reasons: HashMap<String, (String, Entity<InputState>, Subscription)>,
     selection: SelectionFn,
-    scroll: ScrollHandle,
+    /// The keys of the results, or of the sessions and suggestions, top to bottom; and the scroll.
+    rows: RowKeys,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -233,7 +235,7 @@ impl ResearchPanel {
             suggestions: None,
             reasons: HashMap::new(),
             selection,
-            scroll: ScrollHandle::new(),
+            rows: RowKeys::default(),
             _subscriptions: subscriptions,
         };
         this.reload(cx);

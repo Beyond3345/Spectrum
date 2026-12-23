@@ -6,7 +6,8 @@
 
 mod view;
 
-use gpui_kit::{Context, Entity, EventEmitter, FocusHandle, Focusable};
+use crate::rows::RowKeys;
+use gpui_kit::{Context, Entity, EventEmitter, FocusHandle, Focusable, KeyDownEvent, Window};
 use spectrum_checkers::catalogue::language_name;
 use spectrum_checkers::{Fix, Lint};
 use spectrum_core::settings::OxfordComma;
@@ -279,6 +280,8 @@ pub enum GrammarEvent {
 
 pub struct GrammarPanel {
     focus_handle: FocusHandle,
+    /// The issues' keys, top to bottom.
+    pub(crate) rows: RowKeys,
     state: State,
     /// The file checked, as the header names it.
     file: String,
@@ -309,6 +312,7 @@ impl GrammarPanel {
     pub fn new(cx: &mut Context<Self>) -> Self {
         Self {
             focus_handle: cx.focus_handle(),
+            rows: RowKeys::default(),
             state: State::Unsupported,
             file: String::new(),
             languages: Vec::new(),
@@ -333,6 +337,36 @@ impl GrammarPanel {
 
     pub fn coverage(&self) -> &[Coverage] {
         &self.coverage
+    }
+
+    /// The issues in the order the panel lists them, that of the text.
+    fn listed(&self) -> Vec<&Issue> {
+        let mut listed: Vec<&Issue> = self.issues.iter().collect();
+        listed.sort_by_key(|i| i.lint.range.start);
+        listed
+    }
+
+    /// ↑ ↓ Home and End go through the issues, Enter goes to one's place in the text, 1 to 3 make its fixes.
+    fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if self.rows.on_key(event, &self.focus_handle, window, cx)
+            || event.keystroke.modifiers.modified()
+        {
+            return;
+        }
+        let k = match event.keystroke.key.as_str() {
+            "1" => 0,
+            "2" => 1,
+            "3" => 2,
+            _ => return,
+        };
+        let listed = self.listed();
+        let Some(issue) = self.rows.at(window).and_then(|ix| listed.get(ix)) else {
+            return;
+        };
+        if issue.lint.fixable && k < issue.lint.suggestions.len() {
+            cx.stop_propagation();
+            cx.emit(GrammarEvent::Apply(issue.id, k));
+        }
     }
 
     pub fn issue(&self, id: usize) -> Option<&Issue> {

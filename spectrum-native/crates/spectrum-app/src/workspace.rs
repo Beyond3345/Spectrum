@@ -57,7 +57,7 @@ use crate::actions::{MoveFileToBin, NewFile, NewFolder, RefreshFiles, RenameFile
 use crate::file_ops;
 use crate::locale::per_os;
 use documents::OpenDoc;
-use files::{FileItem, TreeKey, TreeMove, ancestors, file_items, tree_key, visible};
+use files::{FileItem, TreeKey, TreeMove, ancestors, file_items, tree_key};
 use gpui_kit::{
     App, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, Global, KeyDownEvent,
     ScrollHandle, Subscription, Task, Window,
@@ -211,6 +211,7 @@ pub struct WorkspaceView {
     review: review::Review,
     /// Compile's menu is showing.
     compile_menu: bool,
+    compile_menu_keys: compile_menu::MenuKeys,
     /// What the compile menu read from disk when it opened.
     menu_info: compile_settings::MenuInfo,
     /// How often the folder was scanned, for tests.
@@ -527,6 +528,7 @@ impl WorkspaceView {
             tools_tab: spectrum_theme::ToolsTab::Logs,
             review: review::Review::default(),
             compile_menu: false,
+            compile_menu_keys: compile_menu::MenuKeys::new(cx),
             menu_info: compile_settings::MenuInfo::default(),
             #[cfg(test)]
             scans: 0,
@@ -1108,8 +1110,8 @@ impl WorkspaceView {
     }
 
     /// The paths of the rows the Files tree shows, top to bottom.
-    pub fn visible_rows(&self) -> Vec<PathBuf> {
-        visible(&self.items, &self.expanded)
+    pub fn visible_rows(&self, cx: &App) -> Vec<PathBuf> {
+        files::filter_visible(&self.items, &self.expanded, &self.filter.read(cx).value())
             .into_iter()
             .map(|ix| self.items[ix].rel.clone())
             .collect()
@@ -1135,13 +1137,18 @@ impl WorkspaceView {
             return;
         };
         cx.stop_propagation();
-        let Some(step) = tree_key(&self.items, &self.expanded, self.selected.as_deref(), key)
-        else {
+        let Some(step) = tree_key(
+            &self.items,
+            &self.expanded,
+            &self.filter.read(cx).value(),
+            self.selected.as_deref(),
+            key,
+        ) else {
             return;
         };
         match step {
             TreeMove::Select(rel) => {
-                if let Some(row) = self.visible_rows().iter().position(|r| *r == rel) {
+                if let Some(row) = self.visible_rows(cx).iter().position(|r| *r == rel) {
                     self.tree_scroll.scroll_to_item(row);
                 }
                 self.selected = Some(rel);

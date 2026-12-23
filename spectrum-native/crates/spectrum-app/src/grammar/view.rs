@@ -7,8 +7,8 @@ use super::{
     rule_label,
 };
 use gpui_kit::{
-    AnyElement, Context, FontWeight, HighlightStyle, Hsla, IntoElement, ParentElement, Render,
-    SharedString, Styled, StyledText, Window, div, prelude::*, px,
+    AnyElement, Context, Div, FontWeight, HighlightStyle, Hsla, IntoElement, ParentElement, Render,
+    SharedString, Stateful, Styled, StyledText, Window, div, prelude::*, px,
 };
 use spectrum_checkers::catalogue::{language_name, names_list};
 use spectrum_core::settings::OxfordComma;
@@ -249,10 +249,9 @@ impl GrammarPanel {
                     .into_any_element(),
             );
         }
-        let mut sorted: Vec<&super::Issue> = self.issues.iter().collect();
-        sorted.sort_by_key(|i| i.lint.range.start);
-        for issue in sorted {
-            out.push(self.card(issue, many, theme, cx).into_any_element());
+        for issue in self.listed() {
+            let card = self.card(issue, many, theme, cx);
+            out.push(self.rows.row(card, theme, cx).into_any_element());
         }
         for (k, note) in coverage_notes(&self.coverage, locale(cx))
             .into_iter()
@@ -295,7 +294,7 @@ impl GrammarPanel {
         many: bool,
         theme: &SpectrumTheme,
         cx: &mut Context<Self>,
-    ) -> impl IntoElement + use<> {
+    ) -> Stateful<Div> {
         let calm = theme.toolbar(ToolbarSlot::Grammar);
         let id = issue.id;
         let active = self.active == Some(id);
@@ -486,19 +485,23 @@ impl GrammarPanel {
 }
 
 impl Render for GrammarPanel {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.global::<SpectrumTheme>().clone();
+        self.rows.begin(window);
         let body = self.body(&theme, cx);
+        self.rows.end(&self.focus_handle, window, cx);
         panel(&theme)
             .size_full()
             .flex()
             .flex_col()
             .track_focus(&self.focus_handle)
             .key_context("Grammar")
+            .on_key_down(cx.listener(Self::on_key))
             .child(self.header(&theme, cx))
             .child(
                 div()
                     .id("grammar-body")
+                    .track_scroll(&self.rows.scroll)
                     .flex_1()
                     .min_h_0()
                     .overflow_y_scroll()

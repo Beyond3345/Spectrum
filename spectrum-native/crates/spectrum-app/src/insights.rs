@@ -21,6 +21,7 @@ pub use scan::{
     metadata_text, read_minutes, scan, with_numbers,
 };
 
+use crate::rows::RowKeys;
 use gpui_kit::{
     App, AppContext, Context, EventEmitter, FocusHandle, Focusable, ScrollHandle, Task,
 };
@@ -168,6 +169,8 @@ pub enum InsightsEvent {
 
 pub struct InsightsPanel {
     focus_handle: FocusHandle,
+    /// The keys of the rows that go to a place, top to bottom.
+    rows: RowKeys,
     root: PathBuf,
     cache_dir: PathBuf,
     tab: Tab,
@@ -218,6 +221,7 @@ impl InsightsPanel {
     pub fn new(root: PathBuf, cache_dir: PathBuf, cx: &mut Context<Self>) -> Self {
         Self {
             focus_handle: cx.focus_handle(),
+            rows: RowKeys::default(),
             root,
             cache_dir,
             tab: Tab::Overview,

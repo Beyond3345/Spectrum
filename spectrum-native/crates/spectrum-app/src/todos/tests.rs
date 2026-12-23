@@ -279,3 +279,22 @@ fn a_new_to_do_that_cant_be_saved_goes(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert_eq!(h.store.read_with(cx, |s, _| s.mine().len()), 0);
 }
+
+/// panels-32: E edits the row's text and N its note; Escape gives the keys back to the list.
+#[gpui_kit::test]
+fn a_row_is_edited_by_key(cx: &mut TestAppContext) {
+    let (h, _dir, cx) = panel(cx, vec![todo("u1", None, 1.)], groups(&[]));
+    cx.simulate_resize(size(px(400.), px(600.)));
+    let editing = |cx: &mut VisualTestContext| {
+        cx.read(|cx| {
+            let editing = h.panel.read(cx).editing.as_ref();
+            editing.map(|e| e.note.is_some())
+        })
+    };
+    keys(cx, "down e");
+    assert_eq!(editing(cx), Some(false));
+    keys(cx, "escape");
+    assert_eq!(editing(cx), None);
+    keys(cx, "n");
+    assert_eq!(editing(cx), Some(true));
+}

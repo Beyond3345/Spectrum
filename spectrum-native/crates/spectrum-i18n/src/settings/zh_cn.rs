@@ -528,6 +528,8 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::FixReferences => "查找引用",
         Key::FixRename => "重命名标签、引用键或命令",
         Key::FixFormatTypst => "格式化 Typst 文件",
+        Key::FixNextTab => "下一个标签页",
+        Key::FixPreviousTab => "上一个标签页",
         Key::RestoreAll => "全部还原为默认值",
         Key::PressKeys => "请按下按键…",
         Key::AlsoUsedFor => "也用于“{other}”",

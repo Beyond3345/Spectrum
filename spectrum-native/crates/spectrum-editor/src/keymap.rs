@@ -147,7 +147,7 @@ pub fn shortcut_key(overrides: &BTreeMap<String, String>, id: &str, mac: bool) -
 }
 
 /// Shortcuts that can't be changed, `(label, key)`: listed in Settings so new ones don't clash.
-pub fn fixed_shortcuts(mac: bool) -> [(&'static str, &'static str); 11] {
+pub fn fixed_shortcuts(mac: bool) -> [(&'static str, &'static str); 13] {
     [
         ("Find and replace", "Mod-f"),
         ("Find next", if mac { "Mod-g" } else { "F3" }),
@@ -164,6 +164,8 @@ pub fn fixed_shortcuts(mac: bool) -> [(&'static str, &'static str); 11] {
         ("Find references", "Shift-F12"),
         ("Rename label, citation key or command", "F2"),
         ("Format Typst document", "Shift-Alt-f"),
+        ("Next tab", "Ctrl-Tab"),
+        ("Previous tab", "Ctrl-Shift-Tab"),
     ]
 }
 
@@ -219,7 +221,7 @@ pub fn shortcut_words(id: &str) -> Option<S> {
 }
 
 /// `keymap::fixed_shortcuts`' labels, in its order.
-pub const FIXED_WORDS: [S; 11] = [
+pub const FIXED_WORDS: [S; 13] = [
     S::FixFind,
     S::FixFindNext,
     S::FixFindPrevious,
@@ -231,6 +233,8 @@ pub const FIXED_WORDS: [S; 11] = [
     S::FixReferences,
     S::FixRename,
     S::FixFormatTypst,
+    S::FixNextTab,
+    S::FixPreviousTab,
 ];
 
 /// A shortcut's label in the UI's language (its own words where it has none here).

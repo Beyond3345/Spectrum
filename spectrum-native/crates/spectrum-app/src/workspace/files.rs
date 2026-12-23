@@ -254,14 +254,17 @@ pub enum TreeMove {
 
 /// 2.8's tree keys: Up and Down move through the rows shown, Home and End jump to the ends; Right
 /// opens a folder, then enters it; Left closes it, or goes to the folder above; Enter opens a file
-/// or opens and closes a folder.
+/// or opens and closes a folder. With a filter typed (`query`) the rows are the matches, and every folder
+/// shown is open and stays open.
 pub fn tree_key(
     items: &[FileItem],
     expanded: &HashSet<PathBuf>,
+    query: &str,
     selected: Option<&Path>,
     key: TreeKey,
 ) -> Option<TreeMove> {
-    let rows = visible(items, expanded);
+    let filtering = !query.trim().is_empty();
+    let rows = filter_visible(items, expanded, query);
     let at = selected.and_then(|s| rows.iter().position(|&ix| items[ix].rel == s));
     let row = |pos: usize| TreeMove::Select(items[rows[pos]].rel.clone());
     let last = rows.len().checked_sub(1)?;
@@ -273,17 +276,21 @@ pub fn tree_key(
         };
     };
     let item = &items[rows[at]];
-    let open = item.is_dir() && expanded.contains(&item.rel);
+    let open = item.is_dir() && (filtering || expanded.contains(&item.rel));
+    let has_child = rows
+        .get(at + 1)
+        .is_some_and(|&ix| items[ix].rel.parent() == Some(&item.rel));
     match key {
         TreeKey::Up => at.checked_sub(1).map(row),
         TreeKey::Down => (at < last).then(|| row(at + 1)),
         TreeKey::Home => Some(row(0)),
         TreeKey::End => Some(row(last)),
         TreeKey::Right if item.is_dir() && !open => Some(TreeMove::Expand(item.rel.clone())),
-        TreeKey::Right if open && item.children > 0 => Some(row(at + 1)),
+        TreeKey::Right if open && has_child => Some(row(at + 1)),
         TreeKey::Right => None,
-        TreeKey::Left if open => Some(TreeMove::Collapse(item.rel.clone())),
+        TreeKey::Left if open && !filtering => Some(TreeMove::Collapse(item.rel.clone())),
         TreeKey::Left => ancestors(&item.rel).next().map(TreeMove::Select),
+        TreeKey::Enter if item.is_dir() && filtering => None,
         TreeKey::Enter if item.is_dir() => Some(if open {
             TreeMove::Collapse(item.rel.clone())
         } else {
@@ -518,7 +525,7 @@ mod tests {
     fn arrow_keys_walk_the_rows_shown() {
         let items = mockup();
         let open = set(&["diagrams"]);
-        let key = |sel: Option<&str>, k| tree_key(&items, &open, sel.map(Path::new), k);
+        let key = |sel: Option<&str>, k| tree_key(&items, &open, "", sel.map(Path::new), k);
         let to = |p: &str| Some(TreeMove::Select(PathBuf::from(p)));
         assert_eq!(key(None, TreeKey::Down), to("main.tex"));
         assert_eq!(key(None, TreeKey::Up), to("figures"));
@@ -535,11 +542,31 @@ mod tests {
         assert_eq!(key(Some("main.tex"), TreeKey::End), to("figures"));
     }
 
+    /// workspace-34, from the 3.1 audit: the keys walk the matches a filter shows, not the rows it hides.
+    #[test]
+    fn arrow_keys_walk_the_rows_a_filter_shows() {
+        let items = mockup();
+        // nothing open, but a filter draws the folders above a match open
+        let shut = set(&[]);
+        let key = |sel: &str, k| tree_key(&items, &shut, ".tex", Some(Path::new(sel)), k);
+        let to = |p: &str| Some(TreeMove::Select(PathBuf::from(p)));
+        assert_eq!(key("main.tex", TreeKey::Down), to("diagrams"));
+        assert_eq!(key("diagrams", TreeKey::Down), to("diagrams/circuit.tex"));
+        assert_eq!(key("main.tex", TreeKey::End), to("diagrams/parts/r.tex"));
+        assert_eq!(key("diagrams", TreeKey::Right), to("diagrams/circuit.tex"));
+        // a folder can't be shut or opened under a filter: Left climbs, Enter leaves it
+        assert_eq!(key("diagrams/parts", TreeKey::Left), to("diagrams"));
+        assert_eq!(key("diagrams", TreeKey::Left), None);
+        assert_eq!(key("diagrams", TreeKey::Enter), None);
+        // a selection the filter hides: the first match
+        assert_eq!(key("refs.bib", TreeKey::Down), to("main.tex"));
+    }
+
     #[test]
     fn right_and_left_open_enter_close_and_climb() {
         let items = mockup();
         let open = set(&["diagrams"]);
-        let key = |sel: &str, k| tree_key(&items, &open, Some(Path::new(sel)), k);
+        let key = |sel: &str, k| tree_key(&items, &open, "", Some(Path::new(sel)), k);
         let p = PathBuf::from;
         assert_eq!(
             key("figures", TreeKey::Right),

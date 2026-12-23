@@ -306,6 +306,7 @@ impl TodosPanel {
             return;
         };
         let text = cx.new(|cx| InputState::new(window, cx).default_value(todo.text.clone()));
+        let focus_note = note;
         let note = (note || todo.note.is_some()).then(|| {
             cx.new(|cx| {
                 TextareaState::new(window, cx)
@@ -314,7 +315,6 @@ impl TodosPanel {
                     .default_value(todo.note.clone().unwrap_or_default())
             })
         });
-        let focus_note = note.is_some() && todo.note.is_none();
         let mut subs = vec![cx.subscribe_in(
             &text,
             window,

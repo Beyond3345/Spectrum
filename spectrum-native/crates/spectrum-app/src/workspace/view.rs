@@ -5,9 +5,9 @@ use super::documents::Preview;
 use super::tools::TOOLS_HEIGHT;
 use super::{ViewMode, WorkspaceEvent, WorkspaceView};
 use crate::actions::{
-    CloseTab, CompileOpenDocument, CompileProject, RecompileAll, RecompileFromScratch,
-    SaveCheckpoint, SaveFile, ShowCommandPalette, ShowEditorAndPdf, ShowEditorOnly, ShowPdfOnly,
-    StopCompile, ToggleAssistant, ToggleSidebar, ToggleTools,
+    CloseTab, CompileOpenDocument, CompileProject, NextTab, PreviousTab, RecompileAll,
+    RecompileFromScratch, SaveCheckpoint, SaveFile, ShowCommandPalette, ShowEditorAndPdf,
+    ShowEditorOnly, ShowPdfOnly, StopCompile, ToggleAssistant, ToggleSidebar, ToggleTools,
 };
 use gpui_kit::{
     AnyElement, App, Context, FontWeight, Image, ImageFormat, IntoElement, MouseButton,
@@ -268,7 +268,10 @@ impl WorkspaceView {
                         }
                     }
                 })
-                .on_menu(cx.listener(|this, _, _, cx| this.toggle_compile_menu(cx))),
+                .on_menu(cx.listener(|this, _, window, cx| {
+                    this.toggle_compile_menu(cx);
+                    this.focus_compile_menu(window, cx);
+                })),
             );
         TitleBar::new()
             .h(px(TITLE_BAR_HEIGHT))
@@ -901,6 +904,7 @@ impl Render for WorkspaceView {
         }
         let sidebar = self.sidebar(&theme, cx);
         self.restore_split(window, cx);
+        self.leave_compile_menu(window, cx);
         let panes = h_resizable("editor-pdf")
             .with_state(&self.split)
             .child(
@@ -1004,6 +1008,10 @@ impl Render for WorkspaceView {
                 if let Some(rel) = this.open_file.clone() {
                     this.close_tab(&rel, window, cx);
                 }
+            }))
+            .on_action(cx.listener(|this, _: &NextTab, window, cx| this.step_tab(1, window, cx)))
+            .on_action(cx.listener(|this, _: &PreviousTab, window, cx| {
+                this.step_tab(-1, window, cx);
             }))
             .on_action(cx.listener(|this, _: &ShowEditorOnly, window, cx| {
                 this.set_view_mode(ViewMode::Editor, window, cx);

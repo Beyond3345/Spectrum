@@ -33,6 +33,8 @@ gpui_kit::actions!(
         SaveFile,
         SaveCheckpoint,
         CloseTab,
+        NextTab,
+        PreviousTab,
         ShowEditorOnly,
         ShowEditorAndPdf,
         ShowPdfOnly,
@@ -121,6 +123,9 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new(keys!("s"), SaveFile, Some("Workspace")),
         // 2.8's Save checkpoint (the shortcut table's saveVersion)
         KeyBinding::new(keys!("shift-s"), SaveCheckpoint, Some("Workspace")),
+        // as browsers and editors do on both systems (fixed: `fixed_shortcuts` lists them)
+        KeyBinding::new("ctrl-tab", NextTab, Some("Workspace")),
+        KeyBinding::new("ctrl-shift-tab", PreviousTab, Some("Workspace")),
         KeyBinding::new(keys!("1"), ShowEditorOnly, Some("Workspace")),
         KeyBinding::new(keys!("2"), ShowEditorAndPdf, Some("Workspace")),
         KeyBinding::new(keys!("3"), ShowPdfOnly, Some("Workspace")),

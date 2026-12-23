@@ -232,6 +232,24 @@ impl WorkspaceView {
         self.docs.iter().map(|d| d.rel.clone()).collect()
     }
 
+    /// Shows the tab `by` places along, round the ends; from a file with no tab, the first or the last.
+    pub(super) fn step_tab(&mut self, by: isize, window: &mut Window, cx: &mut Context<Self>) {
+        let count = self.docs.len().cast_signed();
+        if count == 0 {
+            return;
+        }
+        let shown = self.open_file.as_deref().and_then(|f| self.doc_index(f));
+        let next = match shown {
+            Some(ix) => ix.cast_signed() + by,
+            None if by > 0 => 0,
+            None => -1,
+        };
+        let rel = self.docs[next.rem_euclid(count).cast_unsigned()]
+            .rel
+            .clone();
+        self.open(&rel, window, cx);
+    }
+
     /// Whether an open file has changes that aren't saved.
     pub fn is_dirty(&self, rel: &Path, cx: &gpui_kit::App) -> bool {
         self.doc_index(rel)

@@ -1046,6 +1046,10 @@ crate::area! {
         FixRename,
         /// Shortcuts › Fixed: a shortcut that can't be changed.
         FixFormatTypst,
+        /// Shortcuts: a fixed one, in the workspace.
+        FixNextTab,
+        /// Shortcuts: a fixed one, in the workspace.
+        FixPreviousTab,
         /// Shortcuts: the button that undoes every change.
         RestoreAll,
         /// Shortcuts: a shortcut waiting for its keys.

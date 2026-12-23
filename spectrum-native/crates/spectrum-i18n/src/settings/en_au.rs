@@ -579,6 +579,8 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::FixReferences => "Find references",
         Key::FixRename => "Rename label, citation key or command",
         Key::FixFormatTypst => "Format Typst document",
+        Key::FixNextTab => "Next tab",
+        Key::FixPreviousTab => "Previous tab",
         Key::RestoreAll => "Restore all defaults",
         Key::PressKeys => "Press keys…",
         Key::AlsoUsedFor => "Also used for {other}",

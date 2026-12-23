@@ -1666,7 +1666,7 @@ The measurements agree with the model to within two per cent.
                     w.set_expanded(Path::new("figures"), false, cx);
                 });
             });
-            let rows = cx.read(|cx| workspace.read(cx).visible_rows());
+            let rows = cx.read(|cx| workspace.read(cx).visible_rows(cx));
             assert_eq!(
                 rows.len(),
                 5,

@@ -29,6 +29,7 @@ pub mod quit;
 pub mod references;
 pub mod research;
 pub mod review;
+mod rows;
 pub mod runtime;
 pub mod save_template;
 mod saving;

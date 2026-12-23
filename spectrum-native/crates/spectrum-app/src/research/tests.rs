@@ -160,3 +160,31 @@ fn a_save_that_ends_late_never_brings_its_session_back(cx: &mut TestAppContext) 
     }
     assert_eq!(saves(cx), 0);
 }
+
+/// panels-32
+#[gpui_kit::test]
+fn results_are_walked_and_kept_by_key(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    session(dir.path(), FIRST);
+    let (cx, panel) = panel(dir.path(), cx);
+    wait(cx, &panel, |p| !p.sessions.is_empty());
+    cx.update(|window, cx| {
+        let focus = gpui_kit::Focusable::focus_handle(panel.read(cx), cx);
+        focus.focus(window, cx);
+    });
+    cx.run_until_parked();
+    // Enter on the saved session opens it
+    cx.simulate_keystrokes("down");
+    crate::rows::press_enter(cx);
+    wait(cx, &panel, |p| p.session.is_some());
+    let decisions = |cx: &mut VisualTestContext| {
+        cx.read(|cx| {
+            let session = panel.read(cx).session.as_ref().unwrap();
+            let all = session.results.iter().map(|r| r.decision.clone());
+            all.collect::<Vec<_>>()
+        })
+    };
+    cx.simulate_keystrokes("home k down d");
+    wait(cx, &panel, |p| p.saving == 0);
+    assert_eq!(decisions(cx), ["keep", "drop"]);
+}

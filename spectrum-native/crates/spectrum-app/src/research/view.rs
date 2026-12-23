@@ -5,8 +5,8 @@
 use std::time::SystemTime;
 
 use gpui_kit::{
-    AnyElement, App, ClipboardItem, Context, FontWeight, Hsla, IntoElement, ParentElement, Render,
-    Styled, Window, div, prelude::*, px,
+    AnyElement, App, ClipboardItem, Context, FontWeight, Hsla, IntoElement, KeyDownEvent,
+    ParentElement, Render, Styled, Window, div, prelude::*, px,
 };
 use spectrum_i18n::research::Key as R;
 use spectrum_i18n::{Locale, Message as _};
@@ -141,7 +141,47 @@ pub(super) fn source_label(id: &str, cx: &App) -> &'static str {
     spectrum_references::research::sources::source(id).map_or("", |s| s.label())
 }
 
+/// Where a result opens: its free copy, its page, or its DOI.
+fn link_of(r: &ResearchResult) -> Option<String> {
+    [&r.open_access, &r.url]
+        .into_iter()
+        .find(|l| !l.is_empty())
+        .cloned()
+        .or_else(|| (!r.doi.is_empty()).then(|| format!("https://doi.org/{}", r.doi)))
+}
+
 impl ResearchPanel {
+    /// The open session's results, as the tab lists them.
+    fn listed(&self) -> impl Iterator<Item = &ResearchResult> {
+        let results = self.session.iter().flat_map(|s| s.results.iter());
+        results.filter(|r| self.show.shows(&r.decision))
+    }
+
+    /// ↑ ↓ Home and End go through the rows and Enter opens one. On a result, K keeps it, D drops it and C cites it.
+    fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if self.rows.on_key(event, &self.focus_handle, window, cx)
+            || event.keystroke.modifiers.modified()
+            || self.tab != Tab::Search
+        {
+            return;
+        }
+        let at = self.rows.at(window);
+        let Some((id, link)) = at
+            .and_then(|ix| self.listed().nth(ix))
+            .map(|r| (r.id.clone(), link_of(r)))
+        else {
+            return;
+        };
+        match event.keystroke.key.as_str() {
+            "enter" => link.into_iter().for_each(|link| cx.open_url(&link)),
+            "k" => self.decide(&id, "keep", cx),
+            "d" => self.decide(&id, "drop", cx),
+            "c" if !self.is_busy() => self.cite(&id, cx),
+            _ => return,
+        }
+        cx.stop_propagation();
+    }
+
     fn search_form(&self, theme: &SpectrumTheme, cx: &mut Context<Self>) -> AnyElement {
         let busy = self.busy.as_deref() == Some("search");
         let has_session = self.session.is_some();
@@ -251,11 +291,7 @@ impl ResearchPanel {
     ) -> AnyElement {
         let calm = theme.sidebar_tab(SidebarTab::Research);
         let id = r.id.clone();
-        let link = [&r.open_access, &r.url]
-            .into_iter()
-            .find(|l| !l.is_empty())
-            .cloned()
-            .or_else(|| (!r.doi.is_empty()).then(|| format!("https://doi.org/{}", r.doi)));
+        let link = link_of(r);
         let mut badges: Vec<AnyElement> = r
             .sources
             .iter()
@@ -325,7 +361,8 @@ impl ResearchPanel {
                 (false, false) => R::ResearchCite,
             },
         );
-        div()
+        let card = div()
+            .id(("result", ix))
             .p(px(9.))
             .px(px(10.))
             .rounded(px(9.))
@@ -459,8 +496,8 @@ impl ResearchPanel {
                             cx.listener(move |this, _, _, cx| this.keep_file(&pdf_id, true, cx)),
                         ),
                     ),
-            )
-            .into_any_element()
+            );
+        self.rows.row(card, theme, cx).into_any_element()
     }
 
     /// Blueprint 6's ledger card: CLAIMS LEDGER (VERIFY CLAIMS), the claims quoted with their badges.
@@ -617,10 +654,8 @@ impl ResearchPanel {
                     cx.notify();
                 }))
             }));
-        let results: Vec<AnyElement> = s
-            .results
-            .iter()
-            .filter(|r| self.show.shows(&r.decision))
+        let results: Vec<AnyElement> = self
+            .listed()
             .map(|r| self.result_card(r, theme, cx))
             .collect();
         let empty = results.is_empty();
@@ -746,7 +781,7 @@ impl ResearchPanel {
         let (found, picked) = self.suggestions.as_ref()?;
         let rows = found.papers.iter().enumerate().map(|(i, p)| {
             let on = picked.contains(&i);
-            div()
+            let row = div()
                 .id(("suggestion", i))
                 .flex()
                 .gap(px(6.))
@@ -804,7 +839,8 @@ impl ResearchPanel {
                         picked.insert(i);
                     }
                     cx.notify();
-                }))
+                }));
+            self.rows.row(row, theme, cx)
         });
         Some(
             div()
@@ -837,6 +873,8 @@ impl ResearchPanel {
     }
 
     fn home_view(&self, theme: &SpectrumTheme, cx: &mut Context<Self>) -> AnyElement {
+        // drawn above the sessions, so their rows come first for the keys
+        let suggestions = self.suggestions_view(theme, cx);
         let sessions = self
             .sessions
             .iter()
@@ -844,7 +882,7 @@ impl ResearchPanel {
             .map(|(ix, s)| {
                 let (open_id, del_id) = (s.id.clone(), s.id.clone());
                 let hover = theme.bg_hover;
-                div()
+                let row = div()
                     .id(("session", ix))
                     .h(px(28.))
                     .px(px(8.))
@@ -884,8 +922,8 @@ impl ResearchPanel {
                     )
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.open_session(Some(open_id.clone()), cx);
-                    }))
-                    .into_any_element()
+                    }));
+                self.rows.row(row, theme, cx).into_any_element()
             })
             .collect::<Vec<_>>();
         let suggesting = self.busy.as_deref() == Some("suggest");
@@ -904,7 +942,7 @@ impl ResearchPanel {
                 .when(suggesting, |d| d.opacity(0.6))
                 .on_click(cx.listener(|this, _, window, cx| this.find_citations(window, cx))),
             )
-            .children(self.suggestions_view(theme, cx))
+            .children(suggestions)
             .child(
                 Self::workflow_row(
                     "wf-related",
@@ -1130,6 +1168,7 @@ impl Render for ResearchPanel {
         self.sync_reasons(window, cx);
         let theme = cx.global::<SpectrumTheme>().clone();
         let tab = self.tab;
+        self.rows.begin(window);
         let calm = theme.sidebar_tab(SidebarTab::Research);
         let tabs = [
             (Tab::Search, SpectrumIcon::Search, tr(cx, R::ResearchSearch)),
@@ -1189,10 +1228,12 @@ impl Render for ResearchPanel {
             Tab::Claims => self.claims_tab(&theme, cx),
             Tab::Zotero => self.zotero_tab(&theme, cx),
         };
+        self.rows.end(&self.focus_handle, window, cx);
         div()
             .id("research-panel")
             .track_focus(&self.focus_handle)
             .key_context("Research")
+            .on_key_down(cx.listener(Self::on_key))
             .size_full()
             .flex()
             .flex_col()
@@ -1218,7 +1259,7 @@ impl Render for ResearchPanel {
             .child(
                 div()
                     .id("research-scroll")
-                    .track_scroll(&self.scroll)
+                    .track_scroll(&self.rows.scroll)
                     .flex_1()
                     .min_h_0()
                     .overflow_y_scroll()

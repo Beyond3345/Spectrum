@@ -10,12 +10,15 @@
 //! | Space / Enter | Ticks or unticks the row |
 //! | Alt+↑ / Alt+↓ | Moves the row up or down among its group's rows of its kind |
 //! | Alt+← / Alt+→ | Jumps to the first row of the previous or next group |
+//! | E | Edits the row's text |
+//! | N | Writes its note, or edits the one it has |
+//! | O | Opens the place it is linked to |
 //! | Backspace / Delete | Deletes the row, with Undo |
 //! | Escape | Drops the cursor |
 
 use super::TodosPanel;
 use gpui_kit::{App, Context, KeyDownEvent, Keystroke, Modifiers, Window};
-use spectrum_core::todos::{Groups, Show, Todo, group_of, ordered_groups, sort_todos};
+use spectrum_core::todos::{Groups, Show, Todo, TodoLink, group_of, ordered_groups, sort_todos};
 use std::collections::HashSet;
 
 /// A row the cursor can rest on.
@@ -66,6 +69,9 @@ pub(super) enum TodoKey {
     End,
     Toggle,
     Delete,
+    Edit,
+    Note,
+    OpenLink,
     /// Alt+↑ (-1) or Alt+↓ (1).
     Reorder(i8),
     /// Alt+← (-1) or Alt+→ (1), group by group.
@@ -91,6 +97,9 @@ impl TodoKey {
             "end" if plain => Some(Self::End),
             "space" | "enter" if plain => Some(Self::Toggle),
             "backspace" | "delete" if plain => Some(Self::Delete),
+            "e" if plain => Some(Self::Edit),
+            "n" if plain => Some(Self::Note),
+            "o" if plain => Some(Self::OpenLink),
             _ => None,
         }
     }
@@ -101,8 +110,17 @@ impl TodoKey {
 pub(super) enum TodoMove {
     Select(String),
     Toggle(String),
-    Reorder { id: String, by: i8 },
+    Reorder {
+        id: String,
+        by: i8,
+    },
     Delete(String),
+    /// Its text, or with `note` its note.
+    Edit {
+        id: String,
+        note: bool,
+    },
+    OpenLink(String),
 }
 
 /// The row a key acts on when nothing is selected yet: `None` for the keys that need a cursor.
@@ -151,6 +169,11 @@ pub(super) fn todo_key(rows: &[RowRef], selected: Option<&str>, key: TodoKey) ->
             let ix = at?;
             Some(TodoMove::Delete(rows[ix].id.clone()))
         }
+        TodoKey::Edit | TodoKey::Note => Some(TodoMove::Edit {
+            id: rows[at?].id.clone(),
+            note: key == TodoKey::Note,
+        }),
+        TodoKey::OpenLink => Some(TodoMove::OpenLink(rows[at?].id.clone())),
         TodoKey::Reorder(by) => {
             let ix = at?;
             let row = &rows[ix];
@@ -246,6 +269,13 @@ impl TodosPanel {
                 let at = rows.iter().position(|row| row.id == id);
                 self.toggle_done(&id, cx);
                 self.cursor_after(at, cx);
+            }
+            TodoMove::Edit { id, note } => self.begin_edit(&id, note, window, cx),
+            TodoMove::OpenLink(id) => {
+                let link = self.todo(&id, cx).and_then(|t| t.link);
+                if let Some(link) = link.filter(|l| !matches!(l, TodoLink::Other(_))) {
+                    self.open_link(Some(id), link, cx);
+                }
             }
             TodoMove::Reorder { id, by } => self.reorder(&id, by, window, cx),
             TodoMove::Delete(id) => {
@@ -449,6 +479,19 @@ mod tests {
         // nothing under the cursor yet: nothing to tick or delete
         assert_eq!(todo_key(&rows, None, TodoKey::Toggle), None);
         assert_eq!(todo_key(&rows, None, TodoKey::Delete), None);
+        // panels-32: the row menu's Edit, note and link by key
+        let edit = |note| TodoMove::Edit {
+            id: "a1".into(),
+            note,
+        };
+        let on_a1 = |key| todo_key(&rows, Some("a1"), key);
+        assert_eq!(on_a1(TodoKey::Edit), Some(edit(false)));
+        assert_eq!(on_a1(TodoKey::Note), Some(edit(true)));
+        assert_eq!(
+            on_a1(TodoKey::OpenLink),
+            Some(TodoMove::OpenLink("a1".into()))
+        );
+        assert_eq!(todo_key(&rows, None, TodoKey::Edit), None);
     }
 
     #[test]
@@ -521,6 +564,9 @@ mod tests {
             ("enter", TodoKey::Toggle),
             ("backspace", TodoKey::Delete),
             ("delete", TodoKey::Delete),
+            ("e", TodoKey::Edit),
+            ("n", TodoKey::Note),
+            ("o", TodoKey::OpenLink),
             ("alt-up", TodoKey::Reorder(-1)),
             ("alt-down", TodoKey::Reorder(1)),
             ("alt-left", TodoKey::Group(-1)),

@@ -8,14 +8,15 @@ use super::compile::{ENGINES, slashed};
 use super::{CompileAsk, WorkspaceView};
 use crate::actions::{CompileOpenDocument, CompileProject};
 use gpui_kit::{
-    AnyElement, Context, FontWeight, IntoElement, ParentElement, Styled, Window, div, prelude::*,
-    px,
+    AnyElement, Context, FocusHandle, FontWeight, IntoElement, KeyDownEvent, ParentElement, Role,
+    ScrollHandle, Styled, Window, div, prelude::*, px,
 };
 use serde_json::Value;
 use spectrum_compile::TypstExport;
 use spectrum_core::settings::{BibTool, CompileEngine, MarkdownEngine};
 use spectrum_i18n::shell::Key as K;
 use spectrum_theme::SpectrumTheme;
+use spectrum_ui::menu::{MenuKey, MenuNav, MenuRow, MenuStep};
 use spectrum_ui::{SpectrumIcon, TITLE_BAR_HEIGHT, card, icon, shortcut_label, tr, tr_fill};
 
 /// "As you type" (Typst only), as 2.8 stores it.
@@ -55,6 +56,37 @@ enum Line {
     },
     Note(String),
     Rule,
+}
+
+/// The menu's highlight and focus: the keys act as in the app's other menus.
+pub(super) struct MenuKeys {
+    focus: FocusHandle,
+    /// What had the focus before the menu took it.
+    before: Option<FocusHandle>,
+    nav: MenuNav,
+    scroll: ScrollHandle,
+}
+
+impl MenuKeys {
+    pub fn new(cx: &gpui_kit::App) -> Self {
+        Self {
+            focus: cx.focus_handle(),
+            before: None,
+            nav: MenuNav::default(),
+            scroll: ScrollHandle::new(),
+        }
+    }
+}
+
+/// The menu's lines, as the keyboard sees them.
+fn menu_rows(lines: &[Line]) -> Vec<MenuRow> {
+    lines
+        .iter()
+        .map(|line| match line {
+            Line::Item { enabled, .. } => MenuRow::Item { enabled: *enabled },
+            _ => MenuRow::Decoration,
+        })
+        .collect()
 }
 
 fn item(
@@ -371,6 +403,60 @@ impl WorkspaceView {
         lines
     }
 
+    /// The menu just opened takes the keys; opened from the keyboard, it starts on its first item.
+    pub(super) fn focus_compile_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.compile_menu {
+            return;
+        }
+        let rows = menu_rows(&self.menu_lines(window, cx));
+        let keys = &mut self.compile_menu_keys;
+        keys.nav.clear();
+        if window.last_input_was_keyboard() {
+            let _ = keys.nav.apply(&rows, MenuKey::Home);
+        }
+        keys.before = window.focused(cx);
+        keys.focus.focus(window, cx);
+    }
+
+    /// The menu closed with the keys still in it: they go back where they were.
+    pub(super) fn leave_compile_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let keys = &mut self.compile_menu_keys;
+        if self.compile_menu || !keys.focus.is_focused(window) {
+            return;
+        }
+        let back = keys
+            .before
+            .take()
+            .unwrap_or_else(|| self.focus_handle.clone());
+        window.defer(cx, move |window, cx| back.focus(window, cx));
+    }
+
+    fn on_compile_menu_key(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(key) = MenuKey::from_keystroke(&event.keystroke) else {
+            return;
+        };
+        let mut lines = self.menu_lines(window, cx);
+        let Some(step) = self.compile_menu_keys.nav.apply(&menu_rows(&lines), key) else {
+            return;
+        };
+        cx.stop_propagation();
+        match step {
+            MenuStep::Selected(ix) => self.compile_menu_keys.scroll.scroll_to_item(ix),
+            MenuStep::Chosen(ix) => {
+                if let Line::Item { pick, .. } = lines.swap_remove(ix) {
+                    pick(self, window, cx);
+                }
+            }
+            MenuStep::Dismiss => self.compile_menu = false,
+        }
+        cx.notify();
+    }
+
     /// The menu card under Compile's chevron.
     pub(super) fn compile_menu_card(
         &self,
@@ -379,6 +465,8 @@ impl WorkspaceView {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let (hover, tick) = (theme.bg_hover, theme.text_secondary);
+        let (selected, ring) = (theme.bg_selected, theme.accent);
+        let highlight = self.compile_menu_keys.nav.selected();
         let rows: Vec<AnyElement> = self
             .menu_lines(window, cx)
             .into_iter()
@@ -413,6 +501,14 @@ impl WorkspaceView {
                     pick,
                 } => div()
                     .id(("compile-menu", ix))
+                    .role(Role::MenuItem)
+                    .aria_selected(highlight == Some(ix))
+                    .when(ticked, |d| {
+                        d.aria_toggled(gpui_kit::accesskit::Toggled::True)
+                    })
+                    .border_1()
+                    .border_color(gpui_kit::transparent_black())
+                    .when(highlight == Some(ix), |d| d.bg(selected).border_color(ring))
                     .h(px(28.))
                     .px(px(8.))
                     .flex()
@@ -425,6 +521,13 @@ impl WorkspaceView {
                     .when(enabled, |d| {
                         d.hover(move |s| s.bg(hover))
                             .cursor_pointer()
+                            // the pointer takes over from the keys' highlight
+                            .on_mouse_move(cx.listener(|this, _, _, cx| {
+                                if this.compile_menu_keys.nav.selected().is_some() {
+                                    this.compile_menu_keys.nav.clear();
+                                    cx.notify();
+                                }
+                            }))
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 pick(this, window, cx);
                                 cx.notify();
@@ -449,6 +552,11 @@ impl WorkspaceView {
             .collect();
         card(theme)
             .id("compile-menu-card")
+            .role(Role::Menu)
+            .key_context("SpectrumMenu")
+            .track_focus(&self.compile_menu_keys.focus)
+            .track_scroll(&self.compile_menu_keys.scroll)
+            .on_key_down(cx.listener(Self::on_compile_menu_key))
             .absolute()
             .top(px(TITLE_BAR_HEIGHT + 2.))
             .right(px(10.))

@@ -6,7 +6,11 @@ the crate; the ledger links here.
 ## spectrum-app (lib)
 
 - `runtime::init()`, `runtime::spawn_tokio(fut).await -> Result<T, RuntimeError>` — every Tokio
-  future from GPUI code goes through this.
+  future from GPUI code goes through this. `spawn_until_dropped`: the same, but stopped when its caller is dropped (a
+  sheet with Cancel, a question to a model).
+- `saving::save_or_say(cx, save)` (crate only): a small choice saved in the background; one that couldn't be is said.
+- `rows::RowKeys` (crate only): Up, Down, Home, End and Enter for a panel's rows (`begin`, `row` for each, `end`, `on_key`);
+  Grammar (1 to 3 make a fix), Research (K, D, C on a result) and Insights use it.
 - `VERSION` (`$SPECTRUM_VERSION` at build time, else the crate's; the sidebars' Settings rows, Settings, `spectrum --version`).
   `log_resources(&paths)`: one info line "bundled resources" with where PDFium, Tectonic, Typst, TexLab, the
   dictionaries and templates were found (main.rs calls it on a thread; `cargo xtask package-mac` checks it).
@@ -16,7 +20,7 @@ the crate; the ledger links here.
   (`Command { label, section, icon, tint: Tint, action, on }`). Workspace and Home title bars carry the palette pill.
 - `home::HomeView` (`HomeEvent::Open(root)`), `home::{load_projects, new_project, time_ago, ProjectCard}` (see below).
 - `workspace::WorkspaceView` (`WorkspaceEvent::ShowProjects`; `open(rel, window, cx)` (opens the folders above it), `refresh`,
-  `quick_open_items(theme)`, `set_compiling(bool)`, `set_expanded(rel, open)`, `is_expanded`, `visible_rows`, `selected`,
+  `quick_open_items(theme)`, `set_compiling(bool)`, `set_expanded(rel, open)`, `is_expanded`, `visible_rows(cx)` (under the filter), `selected`,
   `open_file`, `set_sidebar_width(px)` (as a drag of its edge; the narrow sweep)). Files is a tree (the main file wears a "Main" tag) (`workspace/files.rs`: `file_items`, `visible`, `tree_key`; files before folders, all
   folders start closed, open folders kept per project in memory for the app's run; arrows/Home/End/Enter on rows): title bar, 268 px sidebar (Files / Research / To-dos tabs, Outline and
   Settings docked at its foot, the version in the Settings row), the editor pane (toolbar, tabs, editor or preview), the PDF pane, the Tools panel under both.

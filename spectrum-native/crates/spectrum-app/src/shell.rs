@@ -372,7 +372,7 @@ pub fn commands(locale: Locale) -> Vec<Command> {
             SpectrumIcon::AllProjects.into(),
             Tint::Plain,
             Box::new(NewProject),
-            &[ScreenKind::Home],
+            &[ScreenKind::Home, ScreenKind::Workspace],
         ),
         appearance(K::CmdLightAppearance, Box::new(UseLightAppearance)),
         appearance(K::CmdDarkAppearance, Box::new(UseDarkAppearance)),
@@ -624,6 +624,19 @@ impl ShellView {
         cx.notify();
     }
 
+    /// Home with its New project sheet open, from any other screen.
+    fn new_project(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.settings.is_some() {
+            self.close_settings(window, cx);
+        }
+        if !matches!(self.screen, Screen::Home(_)) {
+            self.show_home(window, cx);
+        }
+        if let Screen::Home(home) = &self.screen {
+            home.update(cx, |home, cx| home.begin_blank(window, cx));
+        }
+    }
+
     /// Shows the setup page (on a fresh computer's first start, or asked for again).
     pub fn show_first_run(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.leave_project(window, cx) {
@@ -635,16 +648,7 @@ impl ShellView {
                 this.finish_first_run(cx);
                 match event {
                     FirstRunEvent::Leave => this.show_home(window, cx),
-                    FirstRunEvent::Templates => {
-                        this.show_home(window, cx);
-                        if let Screen::Home(home) = &this.screen {
-                            let focus = home.focus_handle(cx);
-                            // after Home's first frame, so its New project field takes the focus
-                            cx.defer_in(window, move |_, window, cx| {
-                                focus.dispatch_action(&NewProject, window, cx);
-                            });
-                        }
-                    }
+                    FirstRunEvent::Templates => this.new_project(window, cx),
                     FirstRunEvent::Opened(root) => this.open_project(root.clone(), window, cx),
                 }
             }),
@@ -977,6 +981,8 @@ impl Render for ShellView {
             }))
             .on_action(cx.listener(|this, _: &QuickOpen, window, cx| this.quick_open(window, cx)))
             .on_action(cx.listener(|this, _: &ShowProjects, window, cx| this.show_home(window, cx)))
+            // Home answers it itself; this is every other screen's
+            .on_action(cx.listener(|this, _: &NewProject, window, cx| this.new_project(window, cx)))
             .on_action(cx.listener(|this, _: &ShowSettings, window, cx| {
                 let pane = cx.try_global::<crate::settings::OpenAt>().map(|o| o.0);
                 if pane.is_some() {

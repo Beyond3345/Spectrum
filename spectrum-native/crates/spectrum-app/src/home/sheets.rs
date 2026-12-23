@@ -351,7 +351,7 @@ impl HomeView {
         );
     }
 
-    pub(super) fn begin_blank(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn begin_blank(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.begin_new(None, None, window, cx);
     }
 

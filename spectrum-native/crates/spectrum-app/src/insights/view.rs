@@ -7,8 +7,9 @@ use super::{
 };
 use crate::tags::badge;
 use gpui_kit::{
-    AnyElement, App, ClipboardItem, Context, FontWeight, Hsla, IntoElement, ParentElement, Render,
-    SharedString, Styled, Window, div, linear_color_stop, linear_gradient, prelude::*, px,
+    AnyElement, App, ClipboardItem, Context, Div, FontWeight, Hsla, IntoElement, ParentElement,
+    Render, SharedString, Stateful, Styled, Window, div, linear_color_stop, linear_gradient,
+    prelude::*, px,
 };
 use spectrum_core::UserNotice;
 use spectrum_editor::Language;
@@ -331,7 +332,7 @@ impl InsightsPanel {
             let share = s.words as f32 / max as f32;
             let (target, at_line) = (s.heading.file.clone(), s.heading.line);
             let hover = theme.bg_hover;
-            div()
+            let bar = div()
                 .id(("insights-bar", ix))
                 .flex()
                 .items_center()
@@ -365,7 +366,8 @@ impl InsightsPanel {
                         ),
                 )
                 .child(label_text(grouped(s.words), 10., theme.text_tertiary).flex_none())
-                .on_click(cx.listener(move |_, _, _, cx| Self::jump(&target, at_line, cx)))
+                .on_click(cx.listener(move |_, _, _, cx| Self::jump(&target, at_line, cx)));
+            self.rows.row(bar, &theme, cx)
         });
         body = body.when(!i.sections.is_empty(), |b| {
             b.child(div().flex().flex_col().gap(px(4.)).children(bars))
@@ -427,7 +429,13 @@ impl InsightsPanel {
                 .take(3)
                 .enumerate()
                 .map(|(ix, t)| {
-                    Self::listed_row(("insights-todo", ix), t, &theme, cx).into_any_element()
+                    self.rows
+                        .row(
+                            Self::listed_row(("insights-todo", ix), t, &theme, cx),
+                            &theme,
+                            cx,
+                        )
+                        .into_any_element()
                 })
                 .collect(),
             None => i
@@ -436,7 +444,13 @@ impl InsightsPanel {
                 .take(3)
                 .enumerate()
                 .map(|(ix, t)| {
-                    Self::todo_row(("insights-todo", ix), t, &theme, cx).into_any_element()
+                    self.rows
+                        .row(
+                            Self::todo_row(("insights-todo", ix), t, &theme, cx),
+                            &theme,
+                            cx,
+                        )
+                        .into_any_element()
                 })
                 .collect(),
         };
@@ -572,7 +586,7 @@ impl InsightsPanel {
         todo: &super::ListedTodo,
         theme: &SpectrumTheme,
         cx: &mut Context<Self>,
-    ) -> impl IntoElement + use<> {
+    ) -> Stateful<Div> {
         let dot = todo.hue.map_or_else(
             || theme.toolbar(ToolbarSlot::Figure).fg,
             |h| theme.todo_hue(h),
@@ -622,7 +636,7 @@ impl InsightsPanel {
         todo: &Row,
         theme: &SpectrumTheme,
         cx: &mut Context<Self>,
-    ) -> impl IntoElement + use<> {
+    ) -> Stateful<Div> {
         let (file, line) = (todo.file.clone(), todo.line);
         let place = format!("{}:{}", file.to_string_lossy().replace('\\', "/"), line + 1);
         let dot = theme.toolbar(ToolbarSlot::Figure).fg;
@@ -710,7 +724,7 @@ impl InsightsPanel {
                 .enumerate()
                 .map(|(ix, c)| {
                     let (file, line) = (c.file.clone(), c.line);
-                    row_base(("insights-cite", ix))
+                    let row = row_base(("insights-cite", ix))
                         .child(
                             label_text(c.key.clone(), 12., theme.text)
                                 .flex_1()
@@ -727,8 +741,8 @@ impl InsightsPanel {
                             },
                             theme.text_tertiary,
                         ))
-                        .on_click(cx.listener(move |_, _, _, cx| Self::jump(&file, line, cx)))
-                        .into_any_element()
+                        .on_click(cx.listener(move |_, _, _, cx| Self::jump(&file, line, cx)));
+                    self.rows.row(row, &theme, cx).into_any_element()
                 })
                 .collect(),
             Tab::Todos if self.todos.is_some() => self
@@ -737,7 +751,13 @@ impl InsightsPanel {
                 .flat_map(|l| l.items.iter())
                 .enumerate()
                 .map(|(ix, t)| {
-                    Self::listed_row(("insights-todos", ix), t, &theme, cx).into_any_element()
+                    self.rows
+                        .row(
+                            Self::listed_row(("insights-todos", ix), t, &theme, cx),
+                            &theme,
+                            cx,
+                        )
+                        .into_any_element()
                 })
                 .collect(),
             Tab::Todos => i
@@ -745,7 +765,13 @@ impl InsightsPanel {
                 .iter()
                 .enumerate()
                 .map(|(ix, t)| {
-                    Self::todo_row(("insights-todos", ix), t, &theme, cx).into_any_element()
+                    self.rows
+                        .row(
+                            Self::todo_row(("insights-todos", ix), t, &theme, cx),
+                            &theme,
+                            cx,
+                        )
+                        .into_any_element()
                 })
                 .collect(),
             _ => {
@@ -777,7 +803,7 @@ impl InsightsPanel {
                             .level
                             .map_or(0., |l| f32::from(l.saturating_sub(min_level)) * 14.);
                         let (file, line) = (row.file.clone(), row.line);
-                        row_base(("insights-row", ix))
+                        let row = row_base(("insights-row", ix))
                             .pl(px(6. + indent))
                             .when(!at.number.is_empty(), |d| {
                                 d.child(mono(at.number.clone(), theme.text_secondary))
@@ -810,8 +836,8 @@ impl InsightsPanel {
                                     theme.text_tertiary,
                                 ))
                             })
-                            .on_click(cx.listener(move |_, _, _, cx| Self::jump(&file, line, cx)))
-                            .into_any_element()
+                            .on_click(cx.listener(move |_, _, _, cx| Self::jump(&file, line, cx)));
+                        self.rows.row(row, &theme, cx).into_any_element()
                     })
                     .collect()
             }
@@ -888,8 +914,9 @@ impl InsightsPanel {
 }
 
 impl Render for InsightsPanel {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.global::<SpectrumTheme>().clone();
+        self.rows.begin(window);
         let body = match self.report.clone() {
             Some(report) if self.tab == Tab::Overview => self.overview(&report, cx),
             Some(report) => self.list(&report, cx),
@@ -908,17 +935,22 @@ impl Render for InsightsPanel {
             .py(px(24.))
             .into_any_element(),
         };
+        self.rows.end(&self.focus_handle, window, cx);
         panel(&theme)
             .size_full()
             .flex()
             .flex_col()
             .track_focus(&self.focus_handle)
             .key_context("Insights")
+            .on_key_down(cx.listener(|this, e, window, cx| {
+                let _ = this.rows.on_key(e, &this.focus_handle, window, cx);
+            }))
             .child(self.header(&theme, cx))
             .child(self.tabs(&theme, cx))
             .child(
                 div()
                     .id("insights-body")
+                    .track_scroll(&self.rows.scroll)
                     .flex_1()
                     .min_h_0()
                     .overflow_y_scroll()
