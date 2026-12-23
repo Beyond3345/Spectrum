@@ -10,7 +10,8 @@ the crate; the ledger links here.
 - `paths`: `BUNDLE_ID`; `AppPaths { data_dir, log_dir, projects_dir }` (`system()`, `new(..)` for tests,
   `settings_file`, `registry_file`, `keys_file`, `project_cache_dir`); `default_projects_dir`;
   `detect_sync_roots`, `place_of` → `SyncPlace { provider: SyncProvider, rel }`.
-- `settings`: `AppSettings` (2.8 `settings.ts` fields, camelCase, `extra` keeps unknown keys, `from_value`; 3.0's `ui_language:
+- `settings`: `typed_folder(typed, home)` (`~` and a path without a root are in the home folder), `AppSettings::projects_folder(&AppPaths)` (where
+  new projects go), `AppSettings` (2.8 `settings.ts` fields, camelCase, `extra` keeps unknown keys, `from_value`; 3.0's `ui_language:
   UiLanguage` (`uiLanguage`, default Auto; `settings::UiLanguage` is spectrum-i18n's)),
   `load_app_settings`, `update_app_settings`; `ProjectSettings`, `read_project_settings`,
   `update_project_settings`, `project_settings_file`; choice enums (`Theme`, `PdfPageLight`, …);

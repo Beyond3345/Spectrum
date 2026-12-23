@@ -17,8 +17,11 @@ the crate; the ledger links here.
 - `init(mode, style, cx)`: kit, theme, key bindings. `shell::ShellView::new(AppPaths, window, cx)` is the window root:
   Home ↔ workspace ↔ theme preview, with the palette over them (`show_command_palette`, `quick_open`,
   `open_project(root)`, `workspace()`, `palette()`); `shell::commands_for(ScreenKind)` lists the palette's commands
+  (Stop compiling is left out while nothing compiles)
   (`Command { label, section, icon, tint: Tint, action, on }`). Workspace and Home title bars carry the palette pill.
 - `home::HomeView` (`HomeEvent::Open(root)`), `home::{load_projects, new_project, time_ago, ProjectCard}` (see below).
+  A card is `damaged` (and `missing`) when its folder is there without a readable `project.json`: opening it writes a new one (B-324).
+- `log_file`: `keep_in(log_dir)` starts `Spectrum.log` (the last run's stays as `Spectrum.old.log`); `main` writes its tracing there too.
 - `workspace::WorkspaceView` (`WorkspaceEvent::ShowProjects`; `open(rel, window, cx)` (opens the folders above it), `refresh`,
   `quick_open_items(theme)`, `set_compiling(bool)`, `set_expanded(rel, open)`, `is_expanded`, `visible_rows(cx)` (under the filter), `selected`,
   `open_file`, `set_sidebar_width(px)` (as a drag of its edge; the narrow sweep)). Files is a tree (the main file wears a "Main" tag) (`workspace/files.rs`: `file_items`, `visible`, `tree_key`; files before folders, all
@@ -28,7 +31,7 @@ the crate; the ledger links here.
 - `file_ops::{create_file, create_folder, rename, move_to_bin, editable, unfit_name, BIN}` (blocking; background only).
   `bin_into(folder)`: tests' stand-in for the user's Bin; without it a unit test's move to the Bin fails.
 - `theme_preview::ThemePreviewView` — reachable from the palette ("Show theme preview").
-- `first_run::FirstRunView` (Blueprint 11, no version in its title bar; `FirstRunEvent::{Leave, Templates, Opened(root)}`, `set_status(EngineStatus)`),
+- `first_run::FirstRunView` (Blueprint 11, no version in its title bar; `FirstRunEvent::{Leave, Templates, Opened(root)}`, `set_status(EngineStatus)`, `reload(cx)`, `use_settings(&AppSettings)`),
   `first_run::{EngineStatus, tex_name}`; `ShellView::show_first_run`, `first_run()`; action `ShowSetupPage`.
   `shell::Paths(AppPaths)` global (set by ShellView). main.rs runs `setup::prepare_start` before the window and
   `net::discover` on a thread. The workspace runs `sweep_external_aux` off the UI thread on open and on RefreshFiles
@@ -140,7 +143,7 @@ the crate; the ledger links here.
 - `settings::SettingsView::new(AppPaths, window, cx)`: Blueprint 3's window over whatever is showing (`ShellView::show_settings(Option<Pane>)`,
   `settings()`; action `ShowSettings` (Mod-,), the palette's "Settings…", both sidebars' Settings row; the `settings::OpenAt(Pane)` global
   picks the pane the next `ShowSettings` opens on). `show(pane)`, `pane()`, `search_for(query)`, `found()`, `settings()`, `change(f)` (here
-  at once, then `update_app_settings`, in order); emits `SettingsEvent::{Changed(settings), Close, ShowSetupPage}`. Escape or Done closes.
+  at once, then `update_app_settings`, in order); emits `SettingsEvent::{Changed(settings), Close, ShowSetupPage, EnginesChanged}`. Escape or Done closes.
 - `settings::catalogue`: `Band` (5), `Pane` (18: `ALL`, `name`, `band`, `icon`), `fields(pane) -> Vec<Field { label, help, keys, kind:
   Kind::{Heading, Toggle, Choice, Text, LongText, Secret, Number, Section(Section)} }>`, `index(pane)` (labels, choices, each section's own
   labels), `search(query)` (2.8's `findSections`), `section_labels`, `NOT_ROWS`, `stored` / `parsed` (a choice's serde name). A row added

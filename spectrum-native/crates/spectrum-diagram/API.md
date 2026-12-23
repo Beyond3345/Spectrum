@@ -173,5 +173,5 @@ the crate; the ledger links here.
   with no container style, before it is rasterised), `RASTER_SCALE` (less for a side over 8,192 px), `png_size(png)` and `png_to_pdf(png, scale)`
   (one PDF page at the picture's CSS size, the PNG's pixels embedded as a Flate-compressed image).
   `draw_png(code) -> Result<Vec<u8>, String>` (11g-1: a Markdown ```mermaid block as the compile keeps it, light,
-  by the Mermaid CLI; blocking, 60 s at most). The CLI is looked for on `spectrum_compile::system_search_path()`,
+  by the Mermaid CLI; blocking, 60 s at most; its errors are in the UI's language). The CLI is looked for on `spectrum_compile::system_search_path()`,
   which it also runs with (B-269).

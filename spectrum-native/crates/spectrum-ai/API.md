@@ -101,8 +101,8 @@ the crate; the ledger links here.
   The file, selection and log go as `untrusted` material; `LANGUAGES` is Translate's list.
   `assistant::translate_project_prompt(path, to, note)`: Translate's Whole project task for the agent (A2).
 - Edits are SEARCH/REPLACE blocks in the answer: `parse_answer(text) -> Answer { prose, blocks: Vec<SearchReplace>, open_block }`
-  (works on a half-streamed answer); `place(text, &blocks, within) -> Placed { edits: Vec<ProposedEdit { range, text }>, unplaced }`
-  (whole-line hunks, each block diffed by `spectrum_git::diff_text`; trailing spaces forgiven; the selection's copy first).
+  (works on a half-streamed answer); `place(text, &blocks, within) -> Placed { edits: Vec<ProposedEdit { range, text }>, unplaced, repeated }`
+  (whole-line hunks, each block diffed by `spectrum_git::diff_text`; trailing spaces forgiven; the selection's copy first; `repeated` counts those put at the first of several places).
 - Autocomplete: `autocomplete_request(&Context, cursor, heading, environment)` (Fast effort, 4000/400 chars around the cursor),
   `clean_completion(answer, before_cursor)`.
 
