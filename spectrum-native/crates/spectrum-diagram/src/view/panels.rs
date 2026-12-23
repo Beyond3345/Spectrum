@@ -532,14 +532,16 @@ impl ComposerView {
             }))
     }
 
+    /// The parts column: none where the tab has no parts and no tools (a gate, a Mohr's circle).
     pub(super) fn palette(
         &self,
         editor: &Editor,
         theme: &SpectrumTheme,
         cx: &mut Context<Self>,
-    ) -> impl IntoElement + use<> {
+    ) -> Option<AnyElement> {
         let panel = div()
             .id("composer-palette")
+            .debug_selector(|| "composer-palette".into())
             .w(px(PALETTE_WIDTH))
             .flex_none()
             .h_full()
@@ -550,19 +552,20 @@ impl ComposerView {
             .border_r_1()
             .border_color(theme.border)
             .bg(theme.bg_app);
-        let (Some(studio), Some(drawing)) = (editor.session.studio(), editor.session.drawing())
-        else {
-            return panel;
-        };
+        let (studio, drawing) = (editor.session.studio()?, editor.session.drawing()?);
+        let tools = studio.tools(editor.studio_tab);
+        let groups = studio.palette(drawing, editor.studio_tab);
+        if tools.is_empty() && groups.is_empty() {
+            return None;
+        }
         let slot = studio.id().slot();
         let hue = theme.toolbar(slot).text;
         // glyphs are drawn in the panel's own colours, whatever the canvas's
         let colours = CanvasColours::new(theme, theme.is_dark(), slot, cx);
         let editable = editor.session.can_draw();
 
-        let switch = self.tool_switch(editor, studio.tools(editor.studio_tab), theme, cx);
+        let switch = (!tools.is_empty()).then(|| self.tool_switch(editor, tools, theme, cx));
 
-        let groups = studio.palette(drawing, editor.studio_tab);
         let query = editor.find.read(cx).value().trim().to_lowercase();
         // the switch and the search stay put; the parts scroll between them and Symbol sets…
         // a plot has no parts to find
@@ -575,7 +578,7 @@ impl ComposerView {
                 .text_size(px(11.5))
                 .child(Input::new(&editor.find).appearance(false))
         });
-        let panel = panel.child(switch).children(find);
+        let panel = panel.children(switch).children(find);
         let mut parts = div()
             .id("composer-palette-parts")
             .flex_1()
@@ -633,7 +636,7 @@ impl ComposerView {
             .any(|f| f.fold == Some(SETS_FOLD));
         let panel = panel.child(parts);
         if editable && has_sets {
-            return panel.child(
+            let panel = panel.child(
                 tag_button(
                     theme,
                     "symbol-sets",
@@ -644,8 +647,9 @@ impl ComposerView {
                 .w_full()
                 .text_center(),
             );
+            return Some(panel.into_any_element());
         }
-        panel
+        Some(panel.into_any_element())
     }
 
     /// Shows the drawing's Style with one of its folds open.
@@ -1203,7 +1207,10 @@ impl ComposerView {
                     div()
                         .text_size(px(11.5))
                         .text_color(theme.text_tertiary)
-                        .child(t(Key::ClickAPart)),
+                        .child(t(match editor.has_parts() {
+                            true => Key::ClickAPart,
+                            false => Key::ClickAPartHere,
+                        })),
                 );
             }
         }

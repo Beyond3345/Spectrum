@@ -664,7 +664,7 @@ impl ComposerView {
         };
         let mut row = div().flex_1().min_h_0().flex();
         if drawing {
-            row = row.child(self.palette(editor, theme, cx));
+            row = row.children(self.palette(editor, theme, cx));
         }
         row = row.child(
             div()

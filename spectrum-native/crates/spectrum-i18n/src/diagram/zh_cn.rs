@@ -80,6 +80,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::DrawingStyle => "绘图样式",
         Key::SelectedHeading => "已选中：{name}",
         Key::NothingSelected => "未选中任何项目",
+        Key::ClickAPartHere => "点击零件即可修改。",
         Key::ClickAPart => "点击零件即可修改，或从左侧选一个零件，再点击画布放置。",
         Key::RawLinePreserved => "有 1 行保留为代码，画布上不会显示。",
         Key::RawLinesPreserved => "有 {n} 行保留为代码，画布上不会显示。",

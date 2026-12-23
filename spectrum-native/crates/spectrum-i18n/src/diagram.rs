@@ -164,6 +164,8 @@ crate::area! {
         NothingSelected,
         /// The inspector with nothing selected.
         ClickAPart,
+        /// The same where there are no parts on the left to pick.
+        ClickAPartHere,
         /// The inspector's tag for code the canvas doesn't draw.
         RawLinePreserved,
         /// The inspector's tag for code the canvas doesn't draw.

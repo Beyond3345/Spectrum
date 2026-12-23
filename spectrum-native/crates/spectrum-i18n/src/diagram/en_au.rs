@@ -77,6 +77,7 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::DrawingStyle => "DRAWING STYLE",
         Key::SelectedHeading => "SELECTED: {name}",
         Key::NothingSelected => "NOTHING SELECTED",
+        Key::ClickAPartHere => "Click a part to change it.",
         Key::ClickAPart => {
             "Click a part to change it, or pick one on the left and click the canvas to place it."
         }

@@ -1303,3 +1303,11 @@ fn a_save_asked_for_during_another_waits_and_takes_what_is_new(cx: &mut TestAppC
     });
     assert_eq!(session, (std::fs::read_to_string(&file).unwrap(), false));
 }
+
+#[gpui_kit::test]
+fn a_drawing_without_parts_has_no_parts_column(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let (_view, cx) = starter(cx, dir.path(), "gate");
+    assert!(cx.debug_bounds("composer-inspector").is_some());
+    assert!(cx.debug_bounds("composer-palette").is_none());
+}

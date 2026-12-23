@@ -81,6 +81,14 @@ impl Editor {
                 .is_some_and(|(s, d)| s.inspector(d, &[id.to_owned()]).is_some())
     }
 
+    /// The tab has parts to place.
+    pub(crate) fn has_parts(&self) -> bool {
+        self.session
+            .studio()
+            .zip(self.session.drawing())
+            .is_some_and(|(s, d)| !s.palette(d, self.studio_tab).is_empty())
+    }
+
     /// The whole drawing in the pane.
     pub(crate) fn fit(&mut self) {
         let size = (
