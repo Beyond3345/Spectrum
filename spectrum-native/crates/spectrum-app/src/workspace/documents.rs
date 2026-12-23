@@ -407,8 +407,10 @@ impl WorkspaceView {
         let (text, version) = (state.buffer().file_text(), state.document().version());
         let own = state.all_own();
         let (abs, hash) = (self.root.join(&doc.rel), text_hash(&text));
-        // an instruction file saved as typed here is the user's own: approved (session 6g)
+        // an instruction file saved as typed here is the user's own: approved (session 6g). Not one an
+        // agent's change or anything else went into since the last save: that is asked about.
         let told = spectrum_ai::instructions::read_by(&super::compile::slashed(&doc.rel))
+            .filter(|_| own)
             .map(|_| (super::compile::slashed(&doc.rel), text.clone()));
         let document = doc.document.downgrade();
         let (turn, disk) = (doc.written.clone(), doc.disk);
