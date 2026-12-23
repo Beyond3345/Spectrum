@@ -6,7 +6,7 @@ use super::scan::{Place, Words};
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant, SystemTime};
 
 /// texcount's count, or why there is none.
@@ -68,12 +68,17 @@ enum Run {
     Unread(String),
 }
 
-/// Runs texcount in `root` with `args`, `input` on its standard input, for 20 s at most.
-fn run_texcount(texcount: &Path, root: &Path, args: &[&str], input: Option<&str>) -> Run {
-    let mut command = Command::new(texcount);
+/// How long texcount or `typst eval` may take.
+const LIMIT: Duration = Duration::from_secs(20);
+
+/// Runs `command` with `input` on its standard input, stopped after `limit`: how it ended, its output and its
+/// errors.
+pub(super) fn run_limited(
+    command: &mut Command,
+    input: Option<&str>,
+    limit: Duration,
+) -> Result<(ExitStatus, String, String), Why> {
     command
-        .args(args)
-        .current_dir(root)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -84,7 +89,7 @@ fn run_texcount(texcount: &Path, root: &Path, args: &[&str], input: Option<&str>
     }
     let mut child = match command.spawn() {
         Ok(child) => child,
-        Err(err) => return Run::Failed(Why::Said(err.to_string())),
+        Err(err) => return Err(Why::Said(err.to_string())),
     };
     if let Some(mut stdin) = child.stdin.take() {
         let input = input.unwrap_or_default().to_owned();
@@ -101,7 +106,7 @@ fn run_texcount(texcount: &Path, root: &Path, args: &[&str], input: Option<&str>
     };
     let out = drain(child.stdout.take().map(|p| Box::new(p) as _));
     let err = drain(child.stderr.take().map(|p| Box::new(p) as _));
-    let deadline = Instant::now() + Duration::from_secs(20);
+    let deadline = Instant::now() + limit;
     let status = loop {
         match child.try_wait() {
             Ok(Some(status)) => break status,
@@ -109,13 +114,24 @@ fn run_texcount(texcount: &Path, root: &Path, args: &[&str], input: Option<&str>
             Ok(None) => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Run::Failed(Why::TimedOut);
+                return Err(Why::TimedOut);
             }
-            Err(e) => return Run::Failed(Why::Said(e.to_string())),
+            Err(e) => return Err(Why::Said(e.to_string())),
         }
     };
     let stdout = out.join().unwrap_or_default();
     let stderr = err.join().unwrap_or_default();
+    Ok((status, stdout, stderr))
+}
+
+/// Runs texcount in `root` with `args`, `input` on its standard input.
+fn run_texcount(texcount: &Path, root: &Path, args: &[&str], input: Option<&str>) -> Run {
+    let mut command = Command::new(texcount);
+    command.args(args).current_dir(root);
+    let (status, stdout, stderr) = match run_limited(&mut command, input, LIMIT) {
+        Ok(ran) => ran,
+        Err(why) => return Run::Failed(why),
+    };
     // texcount counts nothing for a file it couldn't open, yet exits 0
     if let Some(at) = stdout.find("!!! File not found or not readable: ") {
         let name = stdout[at + 36..]
@@ -402,25 +418,19 @@ pub fn typst_compiled(
     command
         .arg(ELEMENTS.replace("NAMES", &names))
         .current_dir(root)
-        .env("TYPST_PACKAGE_CACHE_PATH", packages)
-        .stdin(Stdio::null());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        command.creation_flags(0x0800_0000);
-    }
-    let output = match command.output() {
-        Ok(o) if o.status.success() => o.stdout,
-        Ok(o) => {
-            tracing::debug!(err = %String::from_utf8_lossy(&o.stderr), "typst eval failed");
+        .env("TYPST_PACKAGE_CACHE_PATH", packages);
+    let output = match run_limited(&mut command, None, LIMIT) {
+        Ok((status, stdout, _)) if status.success() => stdout,
+        Ok((_, _, err)) => {
+            tracing::debug!(%err, "typst eval failed");
             return compiled;
         }
-        Err(err) => {
-            tracing::debug!(%err, "typst eval didn't start");
+        Err(why) => {
+            tracing::debug!(?why, "typst eval gave nothing");
             return compiled;
         }
     };
-    let value: serde_json::Value = serde_json::from_slice(&output).unwrap_or_default();
+    let value: serde_json::Value = serde_json::from_str(&output).unwrap_or_default();
     let text = |v: &serde_json::Value| match v {
         serde_json::Value::String(s) => s.clone(),
         serde_json::Value::Null => String::new(),

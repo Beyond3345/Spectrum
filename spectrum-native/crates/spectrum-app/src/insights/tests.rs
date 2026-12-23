@@ -299,3 +299,94 @@ fn latex_align_and_text_with_multibyte_utf8_never_panic() {
     let i = scan_files("main.tex", &[("main.tex", main)]);
     assert_eq!(i.equations.len(), 2);
 }
+
+/// panels-27: each run of the tool is a line in a file.
+#[cfg(unix)]
+#[gpui_kit::test]
+#[allow(clippy::unwrap_used, reason = "a test")]
+fn one_texcount_at_a_time_and_none_for_the_same_files(cx: &mut gpui_kit::TestAppContext) {
+    use super::{InsightsPanel, Request, Toolchain};
+    use gpui_kit::AppContext as _;
+    use std::os::unix::fs::PermissionsExt as _;
+    use std::sync::Arc;
+
+    cx.executor().allow_parking();
+    let dir = tempfile::tempdir().unwrap();
+    let base = std::fs::canonicalize(dir.path()).unwrap();
+    let (root, bin) = (base.join("p"), base.join("bin"));
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::create_dir_all(&bin).unwrap();
+    std::fs::write(root.join("main.tex"), "One.\n").unwrap();
+    let (log, tool) = (base.join("runs"), bin.join("texcount"));
+    std::fs::write(
+        &tool,
+        format!("#!/bin/sh\necho run >> '{}'\n", log.display()),
+    )
+    .unwrap();
+    std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let paths = spectrum_core::AppPaths::new(base.join("d"), base.join("l"), base.join("s"));
+    let manifest = spectrum_compile::EngineManifest::bundled().unwrap();
+    let engines = spectrum_compile::Engines::new(&paths, None, bin.into(), &manifest);
+    let tools = Arc::new(Toolchain::new(engines, &base));
+    let request = |words: &str| Request {
+        doc: "main.tex".into(),
+        files: HashSet::from(["main.tex".into()]),
+        open: HashMap::from([("main.tex".into(), words.to_owned())]),
+        dirty: true,
+        tools: Some(tools.clone()),
+        typst_version: None,
+    };
+    let runs = || {
+        std::fs::read_to_string(&log)
+            .unwrap_or_default()
+            .lines()
+            .count()
+    };
+    let panel = cx.new(|cx| InsightsPanel::new(root.clone(), base.join("cache"), cx));
+    let settle = |cx: &mut gpui_kit::TestAppContext| {
+        for _ in 0..500 {
+            cx.run_until_parked();
+            if !panel.read_with(cx, |p, _| p.is_busy()) {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        panic!("still counting");
+    };
+    // three pauses, none of them a save: the later two while the first counts
+    panel.update(cx, |p, cx| {
+        p.refresh(request("One two."), cx);
+        p.refresh(request("One two three."), cx);
+        assert!(p.next.is_some(), "a second one started beside the first");
+        p.refresh(request("\\section{Last}\nWords.\n"), cx);
+    });
+    settle(cx);
+    assert_eq!(runs(), 1, "the saved file is the same");
+    let headings = panel.read_with(cx, |p, _| p.report().unwrap().insights.headings.len());
+    assert_eq!(headings, 1, "the latest text is what shows");
+    panel.update(cx, |p, cx| p.refresh(request("Still not saved."), cx));
+    settle(cx);
+    assert_eq!(runs(), 1, "asked again about the same files");
+    // saved
+    std::fs::write(root.join("main.tex"), "One two three.\n").unwrap();
+    panel.update(cx, |p, cx| p.refresh(request("One two three."), cx));
+    settle(cx);
+    assert_eq!(runs(), 2);
+    // Refresh asks again
+    panel.update(cx, super::InsightsPanel::refresh_pressed);
+    panel.update(cx, |p, cx| p.refresh(request("One two three."), cx));
+    settle(cx);
+    assert_eq!(runs(), 3);
+}
+
+/// panels-27: Typst had no limit of its own.
+#[cfg(unix)]
+#[test]
+fn a_tool_that_hangs_is_stopped() {
+    let mut sleep = std::process::Command::new("/bin/sleep");
+    let began = std::time::Instant::now();
+    let limit = std::time::Duration::from_millis(100);
+    let ended = super::counts::run_limited(sleep.arg("30"), None, limit);
+    assert_eq!(ended.err(), Some(super::Why::TimedOut));
+    assert!(began.elapsed() < std::time::Duration::from_secs(10));
+}
