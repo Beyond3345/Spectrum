@@ -298,6 +298,103 @@ fn a_turned_sub_circuit_prints_as_its_turned_parts() {
     );
 }
 
+/// A transistor on its side, an inductor and a bent wire, with a hand-written line, as a block.
+fn odd_block() -> (Session, Vec<String>) {
+    let mut block = circuit(&json!([
+        { "id": "e1", "kind": "node", "type": "nmos", "at": { "x": 4, "y": 4 }, "name": "M1",
+          "rotate": 90 },
+        { "id": "e2", "kind": "wire", "points": [{ "part": "e1", "pin": "D" }, { "x": -4, "y": 12 }],
+          "routes": ["-|"] },
+        { "id": "e3", "kind": "path", "type": "inductor", "a": { "x": 12, "y": 0 },
+          "b": { "x": 12, "y": 12 }, "label": { "text": "L_1" }, "voltage": { "text": "v", "side": "_" } }
+    ]));
+    let ids = ["e1".into(), "e2".into(), "e3".into()];
+    let made = block.run(&ids, "group").unwrap();
+    typed(&mut block, "}}\n", "\\draw[red] (2,1) circle (3pt);\n}}\n");
+    (block, made)
+}
+
+/// diagram-a-06, diagram-a-10: turned and flipped any way, a block prints as its parts do, reads
+/// back as itself, and its parts are where a flip and a turn put them.
+#[test]
+fn a_block_turned_or_flipped_any_way_prints_as_its_parts_and_reads_back() {
+    for turns in [
+        &["flipx"][..],
+        &["flipy"],
+        &["turn", "flipx"],
+        &["turn", "turn", "flipy"],
+        &["turn45"],
+        &["turn45", "flipx"],
+    ] {
+        let (mut block, made) = odd_block();
+        for turn in turns {
+            block.run(&made, turn).unwrap();
+        }
+        let written = block.code().to_owned();
+        block.type_code(&format!("{written} "));
+        assert!(block.reparse() && block.can_draw(), "{turns:?}");
+        block.type_code(&written);
+        assert!(block.reparse());
+        assert_eq!(block.raw_lines(), 1, "{turns:?}: {written}");
+        // a change that is taken back writes the same code
+        let id = block.scene().items.last().unwrap().id.clone();
+        moved(&mut block, &id, 4., 0.);
+        assert_ne!(block.code(), written);
+        moved(&mut block, &id, -4., 0.);
+        assert_eq!(block.code(), written, "{turns:?}");
+        let Some(printed) = page(&written) else {
+            eprintln!("skipped: needs pdfLaTeX");
+            return;
+        };
+        block.run(&[id], "expand").unwrap();
+        let parts = page(block.code()).unwrap();
+        assert!(
+            (printed.0 - parts.0).abs() < 6. && (printed.1 - parts.1).abs() < 6.,
+            "{turns:?}: the block prints {printed:?} pt, its parts {parts:?} pt"
+        );
+    }
+}
+
+/// diagram-a-10
+#[test]
+fn a_flipped_block_taken_apart_turns_its_parts_as_the_flip_does() {
+    let (mut block, made) = odd_block();
+    block.run(&made, "flipx").unwrap();
+    block.run(&made, "expand").unwrap();
+    let code = block.code();
+    assert!(code.contains("nmos, rotate=270, xscale=-1] (M1)"), "{code}");
+    assert!(
+        code.contains("to[L, mirror, l_={$L_1$}, v^={$v$}]"),
+        "{code}"
+    );
+}
+
+/// diagram-a-06: a line changed in the block's definition is still its instances', and a file
+/// from 3.1.0, whose turned block is the pic alone, still opens with it.
+#[test]
+fn a_turned_block_stays_on_the_canvas_when_its_definition_is_changed() {
+    let (mut block, made) = odd_block();
+    block.run(&made, "turn").unwrap();
+    typed(&mut block, "l={$L_1$}", "l={$L_9$}");
+    let items = block.scene().items.len();
+    assert_eq!((block.raw_lines(), items), (1, 1), "{}", block.code());
+    let id = block.scene().items[0].id.clone();
+    moved(&mut block, &id, 4., 0.);
+    assert_eq!(block.code().matches("{$L_9$}").count(), 2);
+    assert_eq!(block.code().matches("{$L_1$}").count(), 0);
+
+    let code = block.code().to_owned();
+    let (start, pic) = (
+        code.find("\\begin{scope}[spectrum").unwrap(),
+        code.rfind("\\pic[rotate=90]").unwrap(),
+    );
+    let old = format!("{}{}", &code[..start], &code[pic..]);
+    let old = old.replacen(";\n\\end{scope}", ";", 1);
+    block.type_code(&old);
+    assert!(block.reparse());
+    assert_eq!((block.raw_lines(), block.scene().items.len()), (1, 1));
+}
+
 const ZAP: &str = r#"#import "@preview/zap:0.6.0"
 #set page(width: auto, height: auto, margin: 4pt) if sys.inputs.at("spectrum-diagram", default: "") == "standalone"
 #zap.circuit({

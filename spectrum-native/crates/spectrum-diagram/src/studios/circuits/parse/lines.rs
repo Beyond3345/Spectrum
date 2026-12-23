@@ -218,6 +218,30 @@ pub(super) fn subcircuit(line: &str) -> Option<SubCircuitPart> {
     Some(part)
 }
 
+/// How many lines a turned block takes when one starts here: its parts in the turned frame, its
+/// pic, and the end of their scope (a turned block may hold another).
+pub(super) fn turned_block(lines: &[&str]) -> Option<usize> {
+    let opens = |line: &str| {
+        line.strip_prefix("\\begin{scope}[spectrum/subcircuit/")
+            .is_some_and(|rest| rest.ends_with("/.pic={"))
+    };
+    if !lines.first().is_some_and(|line| opens(line)) {
+        return None;
+    }
+    let mut depth = 0;
+    for (i, line) in lines.iter().enumerate() {
+        if opens(line) {
+            depth += 1;
+        } else if *line == "}]" {
+            depth -= 1;
+        }
+        if depth == 0 {
+            return (lines.get(i + 2) == Some(&"\\end{scope}")).then_some(i + 3);
+        }
+    }
+    None
+}
+
 /// One of a reusable block's pins, `\coordinate (-p1) at (0.5,0.25);`, as its name and point.
 pub(super) fn pin_coordinate(line: &str) -> Option<(&str, P)> {
     let rest = line.strip_prefix("\\coordinate (-")?.strip_suffix(");")?;

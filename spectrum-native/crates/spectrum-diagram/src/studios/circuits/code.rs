@@ -4,13 +4,14 @@
 //! defined inside the picture (only the ones used); Spectrum's own circuitikz shapes (MU Style)
 //! are declared in the picture too, only when it uses one.
 
-use super::geometry::{Locator, placeholder_shape};
+use super::geometry::{Locator, Turn, measured, placeholder_shape};
 use super::labels::{MarkAt, Marks, mark_layout, pin_texts};
 use super::model::{
     CircuitModel, Element, End, Mark, NodePart, PathPart, SubCircuit, SubCircuitPart, Wire,
     catalogue, part,
 };
 use super::style::{CircuitStyle, DEFAULT_LENGTH, VOLTAGE_SHIFT};
+use super::subcircuits;
 use crate::draw::annotate::{self, Annotation, anchor_for};
 use crate::draw::{coordinate, num, sets};
 use crate::format::{DiagramCode, js_number};
@@ -100,6 +101,8 @@ pub fn has_signs(model: &CircuitModel, style: &CircuitStyle) -> bool {
 pub struct Writer<'a> {
     model: &'a CircuitModel,
     pub style: CircuitStyle,
+    /// The hand-written lines kept inside the reusable blocks ([`block_key`]).
+    pub raw: &'a [RawBlock],
     by_id: HashMap<&'a str, &'a Element>,
     /// The parts that need a name in the code: something attaches to one of their anchors.
     named: HashSet<&'a str>,
@@ -172,6 +175,7 @@ impl<'a> Writer<'a> {
         Self {
             model,
             style,
+            raw: &[],
             by_id,
             named,
             names: in_code,
@@ -371,17 +375,7 @@ impl<'a> Writer<'a> {
     /// A placed part's line, and a line for each letter or number beside its pins.
     pub fn node_line(&self, el: &NodePart) -> String {
         let part = part(&el.kind);
-        let rotate = el.rotate.unwrap_or(0.).rem_euclid(360.);
-        let mut turns: Vec<String> = Vec::new();
-        if rotate != 0. {
-            turns.push(format!("rotate={}", js_number(rotate)));
-        }
-        if el.flip_x {
-            turns.push("xscale=-1".into());
-        }
-        if el.flip_y {
-            turns.push("yscale=-1".into());
-        }
+        let turns = Some(turn_keys(el.into())).filter(|keys| !keys.is_empty());
         let has_name = el.name.as_deref().is_some_and(|n| !n.is_empty());
         let name = if has_name || self.named.contains(el.id.as_str()) {
             format!(" ({})", self.name_of(&el.id))
@@ -436,20 +430,10 @@ impl<'a> Writer<'a> {
         line
     }
 
-    /// A reusable block's line: its pic, named when something holds one of its pins, so a wire can
-    /// end on `(name-pin)`.
-    pub fn subcircuit_line(&self, el: &SubCircuitPart) -> String {
-        let mut keys: Vec<String> = Vec::new();
-        let rotate = el.rotate.unwrap_or(0.).rem_euclid(360.);
-        if rotate != 0. {
-            keys.push(format!("rotate={}", js_number(rotate)));
-        }
-        if el.flip_x {
-            keys.push("xscale=-1".into());
-        }
-        if el.flip_y {
-            keys.push("yscale=-1".into());
-        }
+    /// A reusable block's pic, named when something holds one of its pins, so a wire can end on
+    /// `(name-pin)`.
+    pub fn subcircuit_pic(&self, el: &SubCircuitPart) -> String {
+        let keys = turn_keys(el.into());
         let has_name = el.name.as_deref().is_some_and(|n| !n.is_empty());
         let name = if has_name || self.named.contains(el.id.as_str()) {
             format!(" ({})", self.name_of(&el.id))
@@ -459,7 +443,7 @@ impl<'a> Writer<'a> {
         let options = if keys.is_empty() {
             String::new()
         } else {
-            format!("[{}]", keys.join(", "))
+            format!("[{keys}]")
         };
         format!(
             "\\pic{options}{name} at {} {{spectrum/subcircuit/{}}};",
@@ -468,23 +452,72 @@ impl<'a> Writer<'a> {
         )
     }
 
+    /// A reusable block's line. TikZ turns the points of a turned or flipped pic and leaves the
+    /// symbols on them upright, so such a block is drawn from its parts as they are turned: its
+    /// pic is defined again for that one, with the pic's own turn taken back first.
+    pub fn subcircuit_line(&self, el: &SubCircuitPart) -> String {
+        let pic = self.subcircuit_pic(el);
+        let turn = Turn::from(el);
+        let Some(def) = self
+            .model
+            .subcircuit(&el.kind)
+            .filter(|_| !turn_keys(turn).is_empty())
+        else {
+            return pic;
+        };
+        let shape_of = |kind: &str, options: &[String]| {
+            measured(self.style.preset, kind)
+                .map_or_else(|| placeholder_shape(kind, options), |m| m.shape)
+        };
+        let mut lines = vec![format!("{}{{", turned_block(&clean_name(&def.name)))];
+        if turn.flip_y {
+            lines.push("\\pgftransformyscale{-1}".to_owned());
+        }
+        if turn.flip_x {
+            lines.push("\\pgftransformxscale{-1}".to_owned());
+        }
+        let rotate = turn.rotate.rem_euclid(360.);
+        if rotate != 0. {
+            lines.push(format!("\\pgftransformrotate{{-{}}}", js_number(rotate)));
+        }
+        let blocks = &self.model.subcircuits;
+        lines.extend(self.block_body(&subcircuits::turned(def, turn, blocks, &shape_of), turn));
+        lines.extend(["}]".to_owned(), pic, "\\end{scope}".to_owned()]);
+        lines.join("\n")
+    }
+
     /// A reusable block as a TikZ pic: its pins as coordinates named `-pin`, then its parts and
     /// wires in the block's own frame. The pic's scope keeps their names to itself.
-    ///
-    /// `raw`: the hand-written lines kept under the block's name ([`block_key`]) go back after the
-    /// element each followed, as in the picture.
-    pub fn subcircuit_definition(&self, def: &SubCircuit, raw: &[RawBlock]) -> Vec<String> {
-        let inner = CircuitModel {
-            elements: def.elements.clone(),
-            junctions: def.junctions.clone(),
-            subcircuits: Vec::new(),
-        };
-        let mut writer = Writer::new(&inner, self.style.clone());
+    pub fn subcircuit_definition(&self, def: &SubCircuit) -> Vec<String> {
         let mut body = vec![format!(
             "\\tikzset{{spectrum/subcircuit/{}/.pic={{",
             clean_name(&def.name)
         )];
         body.push(format!("% {}", def.title()));
+        body.extend(self.block_body(def, Turn::default()));
+        body.push("}}".to_owned());
+        body
+    }
+
+    /// What a block's pic draws. The hand-written lines kept under the block's name
+    /// ([`block_key`]) go back after the element each followed, as in the picture; in a turned
+    /// block TikZ turns them.
+    fn block_body(&self, def: &SubCircuit, turn: Turn) -> Vec<String> {
+        let inner = CircuitModel {
+            elements: def.elements.clone(),
+            junctions: def.junctions.clone(),
+            // the blocks one inside this may be; never this one again
+            subcircuits: self
+                .model
+                .subcircuits
+                .iter()
+                .filter(|block| block.name != def.name)
+                .cloned()
+                .collect(),
+        };
+        let mut writer = Writer::new(&inner, self.style.clone());
+        writer.raw = self.raw;
+        let mut body: Vec<String> = Vec::new();
         for pin in &def.pins {
             body.push(format!(
                 "\\coordinate (-{}) at {};",
@@ -492,12 +525,22 @@ impl<'a> Writer<'a> {
                 coordinate(pin.at)
             ));
         }
-        let mut kept: Vec<(&str, &str)> = raw
+        let turns = turn_keys(turn);
+        let mut kept: Vec<(&str, String)> = self
+            .raw
             .iter()
             .filter_map(|block| match &block.anchor {
                 Anchor::In(key) => {
                     let after = key.strip_prefix(def.name.as_str())?.strip_prefix('/')?;
-                    Some((after, block.text.trim_end_matches('\n')))
+                    let text = block.text.trim_end_matches('\n');
+                    Some(if turns.is_empty() {
+                        (after, text.to_owned())
+                    } else {
+                        (
+                            after,
+                            format!("\\begin{{scope}}[{turns}]\n{text}\n\\end{{scope}}"),
+                        )
+                    })
                 }
                 _ => None,
             })
@@ -505,7 +548,7 @@ impl<'a> Writer<'a> {
         let mut after = |body: &mut Vec<String>, id: &str| {
             kept.retain(|(key, text)| {
                 if *key == id {
-                    body.push((*text).to_owned());
+                    body.push(text.clone());
                 }
                 *key != id
             });
@@ -542,8 +585,7 @@ impl<'a> Writer<'a> {
             after(&mut body, &a.id);
         }
         // lines that followed something no longer in the block
-        body.extend(kept.iter().map(|(_, text)| (*text).to_owned()));
-        body.push("}}".to_owned());
+        body.extend(kept.into_iter().map(|(_, text)| text));
         body
     }
 
@@ -600,7 +642,7 @@ impl<'a> Writer<'a> {
     /// The other sets' pictures this drawing uses, Spectrum's own circuitikz shapes its parts and
     /// options use, and the fill patterns its annotations use: declared in the picture, as
     /// `\includestandalone` leaves the drawing's preamble behind. With them, the sets used.
-    fn definitions(&self, raw: &[RawBlock]) -> (Vec<String>, Vec<sets::SetTex>) {
+    fn definitions(&self) -> (Vec<String>, Vec<sets::SetTex>) {
         let model = self.model;
         let used: HashSet<&str> = model
             .all_elements()
@@ -669,7 +711,7 @@ impl<'a> Writer<'a> {
         );
         // the reusable blocks, after what their parts are drawn with
         for def in &model.subcircuits {
-            definitions.extend(self.subcircuit_definition(def, raw));
+            definitions.extend(self.subcircuit_definition(def));
         }
         (definitions, used_sets)
     }
@@ -680,6 +722,27 @@ impl<'a> Writer<'a> {
 struct Line<'a> {
     after: &'a str,
     text: String,
+}
+
+/// How the line that draws a turned block begins, up to the `{` before its parts.
+pub fn turned_block(name: &str) -> String {
+    format!("\\begin{{scope}}[spectrum/subcircuit/{name}/.pic=")
+}
+
+/// A turn as TikZ's keys: `rotate=90, xscale=-1`; empty for none.
+fn turn_keys(turn: Turn) -> String {
+    let mut keys: Vec<String> = Vec::new();
+    let rotate = turn.rotate.rem_euclid(360.);
+    if rotate != 0. {
+        keys.push(format!("rotate={}", js_number(rotate)));
+    }
+    if turn.flip_x {
+        keys.push("xscale=-1".into());
+    }
+    if turn.flip_y {
+        keys.push("yscale=-1".into());
+    }
+    keys.join(", ")
 }
 
 /// Where hand-written lines after the junction dots are kept.
@@ -701,9 +764,10 @@ fn in_block(model: &CircuitModel, key: &str) -> bool {
 /// followed (`""`: before every element; an element that has gone: at the end).
 pub fn circuit_code(model: &CircuitModel, style: CircuitStyle, raw: &[RawBlock]) -> DiagramCode {
     let mut writer = Writer::new(model, style);
+    writer.raw = raw;
     let signs = has_signs(model, &writer.style);
     let (picture, ctikz) = style_code(&writer.style, signs);
-    let (definitions, used_sets) = writer.definitions(raw);
+    let (definitions, used_sets) = writer.definitions();
     let annotations: Vec<&Annotation> = model
         .annotations()
         .filter(|a| !a.points.is_empty())

@@ -170,6 +170,8 @@ struct Read {
     /// For an element kept as the drawing has it: the same with its ends as the code's own
     /// coordinates say, should what it held have moved from under it.
     alt: Option<Element>,
+    /// A block whose lines are the ones the drawing has for it now.
+    as_drawn: bool,
 }
 
 struct Reader<'a> {
@@ -179,6 +181,8 @@ struct Reader<'a> {
     known: HashMap<String, Vec<&'a Element>>,
     /// The reusable blocks the picture defines, for the instances it places.
     definitions: Vec<SubCircuit>,
+    /// The lines kept inside those blocks.
+    in_blocks: Vec<RawBlock>,
     style: CircuitStyle,
     model: CircuitModel,
     read: Vec<Read>,
@@ -287,20 +291,25 @@ impl<'a> Reader<'a> {
             first: i,
             count,
             alt: None,
+            as_drawn: false,
         });
         Some(count)
     }
 
-    /// A reusable block placed on the canvas: `\pic (S1) at (1,1) {spectrum/subcircuit/sub1};`.
+    /// A reusable block placed on the canvas: `\pic (S1) at (1,1) {spectrum/subcircuit/sub1};`,
+    /// a turned one with its parts before it.
     fn subcircuit(&mut self, i: usize) -> Option<usize> {
-        let line = self.lines[i];
+        let count = lines::turned_block(&self.lines[i..]).unwrap_or(1);
+        // the pic is the last line but the `\end{scope}`
+        let line = self.lines[i + count.saturating_sub(2)];
         let mut part = lines::subcircuit(line)?;
         if !self.definitions.iter().any(|def| def.name == part.kind) {
             return None;
         }
-        let was = self.known(line);
+        let was = self.known(&self.lines[i..i + count].join("\n"));
         let code_name = part.name.take();
         let id = self.id_for(was, code_name.as_deref());
+        let as_drawn = matches!(was, Some(Element::SubCircuit(_)));
         if let Some(Element::SubCircuit(was)) = was {
             part = was.clone();
         } else {
@@ -313,10 +322,11 @@ impl<'a> Reader<'a> {
         self.read.push(Read {
             element: Element::SubCircuit(part),
             first: i,
-            count: 1,
+            count,
             alt: None,
+            as_drawn,
         });
-        Some(1)
+        Some(count)
     }
 
     fn annotation(&mut self, i: usize) -> Option<usize> {
@@ -332,6 +342,7 @@ impl<'a> Reader<'a> {
             first: i,
             count,
             alt: None,
+            as_drawn: false,
         });
         Some(count)
     }
@@ -355,6 +366,13 @@ impl<'a> Reader<'a> {
                 Some(1)
             } else if was_annotation {
                 self.annotation(i)
+            } else if let Some(count) = lines::turned_block(&self.lines[i..]) {
+                // whole or not at all: its parts are drawn in a frame of their own
+                self.subcircuit(i).or_else(|| {
+                    self.raw
+                        .extend((i..i + count).map(|j| (j, self.lines[j].to_owned())));
+                    Some(count)
+                })
             } else if line.starts_with("\\node") || line.starts_with("\\pic") {
                 self.subcircuit(i)
                     .or_else(|| self.node(i))
@@ -435,6 +453,7 @@ impl<'a> Reader<'a> {
                 first: i,
                 count: 1,
                 alt: None,
+                as_drawn: false,
             });
         }
         for (id, a, b, kept) in ends {
@@ -498,6 +517,7 @@ impl<'a> Reader<'a> {
                 first: i,
                 count: 1,
                 alt,
+                as_drawn: false,
             });
         }
     }
@@ -536,6 +556,7 @@ impl<'a> Reader<'a> {
 
     fn build(&mut self) {
         self.read.sort_by_key(|r| r.first);
+        self.model.subcircuits.clone_from(&self.definitions);
         self.model.elements = self.read.iter().map(|r| r.element.clone()).collect();
         let junctions: Vec<(usize, Option<End>)> = self
             .junctions
@@ -558,6 +579,7 @@ impl<'a> Reader<'a> {
             self.build();
             let model = self.model.clone();
             let mut writer = Writer::new(&model, self.style.clone());
+            writer.raw = &self.in_blocks;
             let mut failed: Option<usize> = None;
             for (at, read) in self.read.iter_mut().enumerate() {
                 let source = self.lines[read.first..read.first + read.count].join("\n");
@@ -565,7 +587,14 @@ impl<'a> Reader<'a> {
                     Element::Node(node) => writer.node_line(node) == source,
                     Element::Path(path) => path_agrees(&mut writer, path, &source),
                     Element::Wire(wire) => wire_agrees(&mut writer, wire, &source),
-                    Element::SubCircuit(sub) => writer.subcircuit_line(sub) == source,
+                    // a turned block's parts are its definition's, so when that was changed they
+                    // are written again; 3.1.0 wrote the pic alone
+                    Element::SubCircuit(sub) => {
+                        writer.subcircuit_line(sub) == source
+                            || ((read.count == 1 || read.as_drawn)
+                                && source.lines().rev().nth(read.count.min(2) - 1)
+                                    == Some(writer.subcircuit_pic(sub).as_str()))
+                    }
                     Element::Annotation(a) => annotate::code(a) == source,
                 };
                 if !agrees {
@@ -822,6 +851,7 @@ fn read_blocks<'a>(
             lines: inner,
             known: HashMap::new(),
             definitions: definitions.clone(),
+            in_blocks: raw.clone(),
             style: style.clone(),
             model: CircuitModel::default(),
             read: Vec::new(),
@@ -896,9 +926,12 @@ pub fn parse(
     let style = style_of(options, ctikz, &was);
     let first = begin + 1 + usize::from(ctikz.is_some());
 
+    // a block's definition is read before the instances that place it, and left out of the body
+    let (definitions, body, in_blocks) = read_blocks(&all[first..end], &style);
     let mut known: HashMap<String, Vec<&Element>> = HashMap::new();
     if let Some((model, style)) = current {
         let mut writer = Writer::new(model, style.clone());
+        writer.raw = &in_blocks;
         for el in &model.elements {
             let text = match el {
                 Element::Node(node) => writer.node_line(node),
@@ -911,12 +944,11 @@ pub fn parse(
             known.entry(text).or_default().push(el);
         }
     }
-    // a block's definition is read before the instances that place it, and left out of the body
-    let (definitions, body, in_blocks) = read_blocks(&all[first..end], &style);
     let mut reader = Reader {
         lines: body,
         known,
         definitions,
+        in_blocks,
         style: style.clone(),
         model: CircuitModel::default(),
         read: Vec::new(),
@@ -941,10 +973,9 @@ pub fn parse(
     if ctikz_line != ctikz_keys && ctikz_line != with && ctikz_line != without {
         return Err(ParseError::new(t(K::CtikzsetNotCanvas)).at(begin + 2));
     }
-    let mut raw = in_blocks;
+    let mut raw = std::mem::take(&mut reader.in_blocks);
     raw.extend(reader.raw_blocks());
-    let mut model = reader.model;
-    model.subcircuits = reader.definitions;
+    let model = reader.model;
     Ok(Parsed {
         model: model.to_value(),
         style: (style != was || current.is_none()).then(|| style.to_map()),

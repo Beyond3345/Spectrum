@@ -5,8 +5,11 @@
 
 use super::edit::{self, Ids};
 use super::geometry::{Locator, ShapeOf, Turn, find_junctions, place_node_offset, wire_path};
-use super::model::{CircuitModel, Element, End, SubCircuit, SubCircuitPart, SubCircuitPin};
-use crate::draw::P;
+use super::model::{
+    CataloguePart, CircuitModel, Element, End, Mark, PathPart, SubCircuit, SubCircuitPart,
+    SubCircuitPin, Wire, part,
+};
+use crate::draw::{P, annotate};
 use crate::format::js_round;
 use std::collections::{HashMap, HashSet};
 
@@ -178,11 +181,7 @@ pub fn group(model: &mut CircuitModel, ids: &Ids, shape_of: ShapeOf) -> Option<S
     // the picked ones leave the drawing, what held them left where they were; an annotation isn't
     // in the block, so it stays
     let taken: Vec<String> = selection.iter().map(|el| el.id().to_owned()).collect();
-    edit::remove(
-        model,
-        &taken.iter().map(String::as_str).collect(),
-        shape_of,
-    );
+    edit::remove(model, &taken.iter().map(String::as_str).collect(), shape_of);
     model.subcircuits.push(definition);
     let id = model.new_id();
     let mut part = SubCircuitPart::new(id.clone(), &name, origin);
@@ -192,84 +191,173 @@ pub fn group(model: &mut CircuitModel, ids: &Ids, shape_of: ShapeOf) -> Option<S
     Some(id)
 }
 
-/// Where a definition point lands for an instance, its turns applied.
+/// Where a definition point lands for an instance, its turns applied: exactly, but for the noise
+/// of a turn (a block turned 45° isn't on the grid, and its parts have to meet its pins).
 fn placed(turn: Turn, at: P, p: P) -> P {
     let offset = place_node_offset(turn, p);
-    P::new(js_round(at.x + offset.x), js_round(at.y + offset.y))
+    let clean = |v: f64| js_round(v * 1e6) / 1e6;
+    P::new(clean(at.x + offset.x), clean(at.y + offset.y))
 }
 
-/// The elements a definition has for an instance, their ids kept: `paste` gives them new ones.
+/// A part's own turn inside a block turned `outer`: TikZ flips first and then turns, and a flip
+/// turns what is in it the other way round.
+fn turned_in(outer: Turn, own: Turn) -> Turn {
+    let flipped = outer.flip_x != outer.flip_y;
+    let rotate = if flipped { -own.rotate } else { own.rotate };
+    Turn {
+        rotate: (outer.rotate + rotate).rem_euclid(360.),
+        flip_x: own.flip_x != outer.flip_x,
+        flip_y: own.flip_y != outer.flip_y,
+    }
+}
+
+/// A part between two points in a flipped block: its symbol and what is written beside it go to
+/// its other side.
+// ponytail: a value with no label, and a current or flow with no side of its own, stay where
+// circuitikz puts them; the model has no side for the first
+fn mirrored(path: &mut PathPart) {
+    if part(&path.kind).is_some_and(CataloguePart::mirrors) {
+        path.mirror = !path.mirror;
+    }
+    let label = Mark::written(path.label.as_ref());
+    if let Some(mark) = path.label.as_mut().filter(|_| label) {
+        mark.side = (mark.side.as_deref() != Some("_")).then(|| "_".to_owned());
+    }
+    for mark in [&mut path.voltage, &mut path.current, &mut path.flow] {
+        if let Some(mark) = mark {
+            mark.side = match mark.side.as_deref() {
+                Some("^") => Some("_".to_owned()),
+                Some("_") => Some("^".to_owned()),
+                _ => mark.side.take(),
+            };
+        }
+    }
+}
+
+/// A wire's points and bends turned with its block. A quarter turn makes across-then-up up-then-
+/// across; any other turn makes each bend the corner it passes through, its marks on its first leg.
+fn turned_wire(wire: &mut Wire, turn: Turn, at: P, locator: &Locator) {
+    let quarters = turn.rotate.rem_euclid(180.);
+    let bent = wire.routes.iter().any(|route| route != "--");
+    if bent && quarters != 0. && (quarters - 90.).abs() > 1e-9 {
+        let old = wire.clone();
+        let (mut routes, mut currents, mut flows) = (0, Vec::new(), Vec::new());
+        wire.points.truncate(1);
+        for i in 1..old.points.len() {
+            let ends = [&old.points[i - 1], &old.points[i]].map(|end| locator.pos(end));
+            let corners = wire_path(&ends, &[old.route(i - 1)]);
+            let inner = &corners[1..corners.len().max(2) - 1];
+            wire.points.extend(inner.iter().copied().map(End::Point));
+            wire.points.push(old.points[i].clone());
+            routes += inner.len() + 1;
+            currents.push(old.current(i - 1).cloned());
+            flows.push(old.flow(i - 1).cloned());
+            currents.resize(routes, None);
+            flows.resize(routes, None);
+        }
+        wire.routes = vec!["--".to_owned(); routes];
+        wire.currents = old.currents.is_some().then_some(currents);
+        wire.flows = old.flows.is_some().then_some(flows);
+    } else if bent && quarters != 0. {
+        for route in &mut wire.routes {
+            match route.as_str() {
+                "-|" => "|-".clone_into(route),
+                "|-" => "-|".clone_into(route),
+                _ => {}
+            }
+        }
+    }
+    for point in &mut wire.points {
+        *point = placed_end(point, turn, at);
+    }
+}
+
+/// The elements a definition has for a block turned `turn` at `at`, their ids kept: `paste` gives
+/// them new ones. `blocks`: the drawing's, for a block inside this one. Text moves with the block
+/// and stays upright, as it does when it is turned with other things on the canvas.
 fn instance_items(
     definition: &SubCircuit,
-    sub: &SubCircuitPart,
+    turn: Turn,
+    at: P,
+    blocks: &[SubCircuit],
     shape_of: ShapeOf,
 ) -> Vec<Element> {
-    let turn = Turn::from(sub);
-    let inner_model = inner_junctions_cleared(definition);
+    let inner_model = CircuitModel {
+        elements: definition.elements.clone(),
+        junctions: Vec::new(),
+        subcircuits: blocks.to_vec(),
+    };
     let locator = Locator::new(&inner_model, shape_of);
     let mut items: Vec<Element> = Vec::new();
     for el in &definition.elements {
         let mut placed_el = el.clone();
         match &mut placed_el {
             Element::Node(node) => {
-                node.at = placed(turn, sub.at, node.at);
-                node.rotate = Some((node.rotate.unwrap_or(0.) + turn.rotate).rem_euclid(360.));
-                if turn.flip_x {
-                    node.flip_x = !node.flip_x;
-                }
-                if turn.flip_y {
-                    node.flip_y = !node.flip_y;
+                node.at = placed(turn, at, node.at);
+                if !edit::is_text(el) {
+                    let own = turned_in(turn, Turn::from(&*node));
+                    node.rotate = Some(own.rotate);
+                    (node.flip_x, node.flip_y) = (own.flip_x, own.flip_y);
                 }
             }
             Element::Path(path) => {
-                path.a = placed_end(&path.a, turn, sub.at);
-                path.b = placed_end(&path.b, turn, sub.at);
-            }
-            Element::Wire(wire) => {
-                if wire.routes.iter().any(|route| route != "--") {
-                    // a bend becomes the corners it passes through, so no turn has to translate it
-                    let points: Vec<P> = wire.points.iter().map(|end| locator.pos(end)).collect();
-                    let corners = wire_path(&points, &wire.routes);
-                    let (first, last) = (wire.points.first().cloned(), wire.points.last().cloned());
-                    wire.points = corners
-                        .into_iter()
-                        .map(|p| End::Point(placed(turn, sub.at, p)))
-                        .collect();
-                    if let (Some(first), Some(last)) = (first, last) {
-                        let last_index = wire.points.len().saturating_sub(1);
-                        wire.points[0] = placed_end(&first, turn, sub.at);
-                        wire.points[last_index] = placed_end(&last, turn, sub.at);
-                    }
-                    wire.routes = vec!["--".to_owned(); wire.points.len().saturating_sub(1)];
-                } else {
-                    for point in &mut wire.points {
-                        *point = placed_end(point, turn, sub.at);
-                    }
+                path.a = placed_end(&path.a, turn, at);
+                path.b = placed_end(&path.b, turn, at);
+                if turn.flip_x != turn.flip_y {
+                    mirrored(path);
                 }
             }
+            Element::Wire(wire) => turned_wire(wire, turn, at, &locator),
             Element::SubCircuit(inner) => {
-                inner.at = placed(turn, sub.at, inner.at);
-                inner.rotate = Some((inner.rotate.unwrap_or(0.) + turn.rotate).rem_euclid(360.));
+                inner.at = placed(turn, at, inner.at);
+                let own = turned_in(turn, Turn::from(&*inner));
+                inner.rotate = Some(own.rotate);
+                (inner.flip_x, inner.flip_y) = (own.flip_x, own.flip_y);
+            }
+            Element::Annotation(a) => {
+                let origin = Some(P::default());
                 if turn.flip_x {
-                    inner.flip_x = !inner.flip_x;
+                    annotate::flipped(a, true, origin);
                 }
                 if turn.flip_y {
-                    inner.flip_y = !inner.flip_y;
+                    annotate::flipped(a, false, origin);
                 }
+                if turn.rotate != 0. {
+                    annotate::turned(a, turn.rotate, origin);
+                }
+                annotate::moved(a, at);
             }
-            Element::Annotation(_) => {}
         }
         items.push(placed_el);
     }
     items
 }
 
-/// The definition's elements alone, for a locator: its junctions want no resolving here.
-fn inner_junctions_cleared(definition: &SubCircuit) -> CircuitModel {
-    CircuitModel {
-        elements: definition.elements.clone(),
-        junctions: Vec::new(),
-        subcircuits: Vec::new(),
+/// The definition as a block turned `turn` has it, about its own point: what a turned instance
+/// is written from, as TikZ turns a pic's points and not the symbols on them.
+pub fn turned(
+    definition: &SubCircuit,
+    turn: Turn,
+    blocks: &[SubCircuit],
+    shape_of: ShapeOf,
+) -> SubCircuit {
+    let at = P::default();
+    SubCircuit {
+        elements: instance_items(definition, turn, at, blocks, shape_of),
+        pins: definition
+            .pins
+            .iter()
+            .map(|pin| SubCircuitPin {
+                name: pin.name.clone(),
+                at: placed(turn, at, pin.at),
+            })
+            .collect(),
+        junctions: definition
+            .junctions
+            .iter()
+            .map(|end| placed_end(end, turn, at))
+            .collect(),
+        ..definition.clone()
     }
 }
 
@@ -308,7 +396,8 @@ fn expand_one(model: &mut CircuitModel, id: &str, shape_of: ShapeOf) -> Option<V
         .iter()
         .map(|pin| (pin.name.clone(), locator.pos(&End::pin(id, &pin.name))))
         .collect();
-    let items = instance_items(&definition, &sub, shape_of);
+    let turn = Turn::from(&sub);
+    let items = instance_items(&definition, turn, sub.at, &model.subcircuits, shape_of);
     let inserted = edit::paste(model, &items, P::default());
     // where each of the instance's pins landed: on a path's end, else on the point itself
     let mut holds: HashMap<String, End> = HashMap::new();
