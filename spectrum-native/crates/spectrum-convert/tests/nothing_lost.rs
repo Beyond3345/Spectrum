@@ -24,7 +24,7 @@ struct Converted {
     result: Conversion,
     text: String,
     notes: String,
-    _staging: TempDir,
+    staging: TempDir,
 }
 
 /// One small picture, so the documents compile.
@@ -52,7 +52,7 @@ async fn converted(main: &str, source: &str, tools: &Tools) -> Result<Converted,
     std::fs::write(root.path().join(main), source).unwrap();
     let staging = tempfile::tempdir().unwrap();
     let (from, to, options) = (root.path(), staging.path(), &tools.options);
-    let result = if main.ends_with(".tex") {
+    let result = if Path::new(main).extension().is_some_and(|e| e == "tex") {
         latex_to_typst(from, main, to, options, &|_| {}).await?
     } else {
         typst_to_latex(from, main, to, options, &|_| {}).await?
@@ -62,7 +62,7 @@ async fn converted(main: &str, source: &str, tools: &Tools) -> Result<Converted,
         text: read(&result.main_file),
         notes: read("conversion/notes.md"),
         result,
-        _staging: staging,
+        staging,
     })
 }
 
@@ -374,7 +374,7 @@ async fn a_chapter_of_chinese_lost_is_seen_by_the_word_check() {
     let body = "\\documentclass{article}\n\\begin{document}\n\\section{引言}\n這是第一章的內容。\n\\section{方法}\n這是第二章的內容。\n\\end{document}\n";
     let made = converted("main.tex", body, &tools).await.unwrap();
     let edited = tempfile::tempdir().unwrap();
-    support::copy_dir(made._staging.path(), edited.path());
+    support::copy_dir(made.staging.path(), edited.path());
     let (kept, _) = made.text.split_once("方法").unwrap();
     std::fs::write(edited.path().join("main.typ"), kept).unwrap();
     let words = made
