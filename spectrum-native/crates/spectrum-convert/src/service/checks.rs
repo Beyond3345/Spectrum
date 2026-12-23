@@ -11,7 +11,7 @@ use spectrum_checkers::{DocKind, mask, prose_words};
 
 use super::unknown::{SETTING, arguments_at, text_args};
 use crate::js::{regex, trim};
-use crate::latex_read::{environments, key_values, literals, math_spans, optional_arg};
+use crate::latex_read::{brace_arg, environments, key_values, literals, math_spans, optional_arg};
 
 /// A compile message the checks report.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -151,43 +151,48 @@ static ROW_BREAK: LazyLock<fancy_regex::Regex> =
 static NONUMBER: LazyLock<fancy_regex::Regex> =
     LazyLock::new(|| crate::js::fancy(r"\\(?:nonumber|notag)(?![A-Za-z])"));
 
-static PAGE: LazyLock<Regex> = LazyLock::new(|| regex(r"\[([^\]]*)\]"));
-
-/// What each citation command of the LaTeX is given, as `[p. 5]{a}`: every source's of one such as
-/// `\parencites[p. 5]{a}[p. 9]{b}`.
-fn citations(latex: &str) -> impl Iterator<Item = &str> {
-    static CITE: LazyLock<Regex> = LazyLock::new(|| {
-        regex(concat!(
-            r"\\[A-Za-z]*cites((?:(?:\s*\[[^\]]*\])*\s*\{[^}]*\})+)",
-            r"|\\[A-Za-z]*cite[A-Za-z]*\*?((?:\s*\[[^\]]*\])*\s*\{[^}]*\})"
-        ))
-    });
-    CITE.captures_iter(latex)
-        .filter_map(|m| Some(m.get(1).or(m.get(2))?.as_str()))
-}
-
-/// The keys the LaTeX cites, in order.
-pub(crate) fn cited_keys(latex: &str) -> Vec<String> {
-    static KEYS: LazyLock<Regex> = LazyLock::new(|| regex(r"\{([^}]*)\}"));
+/// Each source the LaTeX's citation commands name: its pages, as `[p. 5]` or `[{p. [5]}]`, and its
+/// keys; every source's of one such as `\parencites[p. 5]{a}[p. 9]{b}`.
+fn citations(latex: &str) -> Vec<(Vec<String>, String)> {
+    static CITE: LazyLock<Regex> = LazyLock::new(|| regex(r"\\[A-Za-z]*cite([A-Za-z]*)\*?"));
     let mut out = Vec::new();
-    for sources in citations(latex) {
-        for keys in KEYS.captures_iter(&PAGE.replace_all(sources, "")) {
-            out.extend(
-                keys[1]
-                    .split(',')
-                    .map(|key| trim(key).to_owned())
-                    .filter(|key| !key.is_empty() && key != "*"),
-            );
+    for m in CITE.captures_iter(latex) {
+        let mut at = m.get(0).map_or(0, |whole| whole.end());
+        loop {
+            let mut pages = Vec::new();
+            while let Some(page) = optional_arg(latex, at) {
+                pages.push(page.arg);
+                at = page.end;
+            }
+            let Some(keys) = brace_arg(latex, at) else {
+                break;
+            };
+            at = keys.end;
+            out.push((pages, keys.arg));
+            if &m[1] != "s" {
+                break;
+            }
         }
     }
     out
 }
 
+/// The keys the LaTeX cites, in order.
+pub(crate) fn cited_keys(latex: &str) -> Vec<String> {
+    citations(latex)
+        .iter()
+        .flat_map(|(_, keys)| keys.split(','))
+        .map(|key| trim(key).to_owned())
+        .filter(|key| !key.is_empty() && key != "*")
+        .collect()
+}
+
 /// The pages the LaTeX's citations give, `p. 5` or `ch. 2`, a line each.
 pub(crate) fn cited_pages(latex: &str) -> String {
     citations(latex)
-        .flat_map(|sources| PAGE.captures_iter(sources))
-        .flat_map(|m| ["\n".to_owned(), m[1].to_owned()])
+        .into_iter()
+        .flat_map(|(pages, _)| pages)
+        .flat_map(|page| ["\n".to_owned(), page])
         .collect()
 }
 
@@ -465,9 +470,9 @@ mod tests {
     // convert-b-04
     #[test]
     fn each_source_of_a_run_is_cited() {
-        let text = r"\parencites[p. 5]{a}[see][9]{b} \cite{c, d}{e} \citep*[x]{f}\nocite{*}";
-        assert_eq!(cited_keys(text), ["a", "b", "c", "d", "f"]);
-        assert_eq!(cited_pages(text), "\np. 5\nsee\n9\nx");
+        let text = r"\parencites[p. 5]{a}[see][9]{b} \cite{c, d}{e} \citep*[x]{f}\nocite{*} \cite[{*a* [b]}]{g}";
+        assert_eq!(cited_keys(text), ["a", "b", "c", "d", "f", "g"]);
+        assert_eq!(cited_pages(text), "\np. 5\nsee\n9\nx\n{*a* [b]}");
     }
 
     #[test]

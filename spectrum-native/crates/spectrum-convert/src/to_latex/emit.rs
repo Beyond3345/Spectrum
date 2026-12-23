@@ -2,6 +2,7 @@
 //! as a block or a token, the document's own functions are expanded, rules and comments are taken
 //! out, and everything else stays as written.
 
+use std::borrow::Cow;
 use std::fmt::Write as _;
 use std::sync::LazyLock;
 
@@ -9,7 +10,7 @@ use regex::Regex;
 
 use super::embedded::embedded;
 use super::facts::{is_statement, set_rule};
-use super::figures::listing;
+use super::figures::{listing, raw_parts};
 use super::inline::maths;
 use super::jsre::re;
 use super::state::{Block, Ctx, Kind, Paragraph, State};
@@ -314,6 +315,16 @@ pub(crate) fn emit(markup: &[Node], st: &mut State, ctx: &mut Ctx, top: bool) ->
                     out.push_str(&st.inline_block(kind));
                 }
             }
+            // code in its line with more backticks than one, which pandoc takes for a block
+            SyntaxKind::Raw if nodes[i].text().starts_with("```") => {
+                let (_, code) = raw_parts(&nodes[i]);
+                out.push_str(&if code.contains('`') {
+                    let code = escape_tex_text(&code).replace('`', "\\textasciigrave{}");
+                    st.inline(format!("\\texttt{{{code}}}"))
+                } else {
+                    format!("`{code}`")
+                });
+            }
             SyntaxKind::Ref => {
                 let (run, and, next) = reference_run(&nodes, i);
                 out.push_str(&references(&run, and, st, ctx));
@@ -432,14 +443,13 @@ fn reference_run(nodes: &[Node], i: usize) -> (Vec<&Node>, bool, usize) {
 fn references(run: &[&Node], and: bool, st: &mut State, ctx: &mut Ctx) -> String {
     struct Part<'a> {
         name: &'a str,
-        supplement: Option<&'a str>,
+        supplement: Option<&'a Node>,
     }
     let parts: Vec<Part<'_>> = run
         .iter()
         .map(|r| Part {
             name: r.children.first().map_or("", |m| &m.text()[1..]),
-            supplement: markup_of(r.children.iter().find(|c| c.is(SyntaxKind::ContentBlock)))
-                .map(Node::text),
+            supplement: r.children.iter().find(|c| c.is(SyntaxKind::ContentBlock)),
         })
         .collect();
     let names = |list: &[&Part<'_>]| list.iter().map(|p| p.name).collect::<Vec<_>>().join(",");
@@ -450,12 +460,6 @@ fn references(run: &[&Node], and: bool, st: &mut State, ctx: &mut Ctx) -> String
             names(&parts.iter().collect::<Vec<_>>())
         ));
     }
-    let supplement = |p: &Part<'_>| {
-        p.supplement
-            .filter(|s| !s.is_empty())
-            .map(|s| format!("[{s}]"))
-            .unwrap_or_default()
-    };
     if !known.iter().any(|k| *k) && !and {
         let cited: Vec<&Part<'_>> = parts
             .iter()
@@ -482,15 +486,13 @@ fn references(run: &[&Node], and: bool, st: &mut State, ctx: &mut Ctx) -> String
             return String::new();
         }
         // each source with its own page
-        if cited.len() > 1 && cited.iter().any(|p| !supplement(p).is_empty()) {
-            let sources: Vec<String> = cited
-                .iter()
-                .map(|p| format!("{}{{{}}}", supplement(p), p.name))
-                .collect();
-            return st.inline(format!("\\parencites{}", sources.concat()));
+        let paged = |p: &&Part<'_>| p.supplement.is_some_and(|s| s.text() != "[]");
+        if cited.len() > 1 && cited.iter().any(paged) {
+            let sources: Vec<_> = cited.iter().map(|p| (p.supplement, p.name)).collect();
+            return citation("\\parencites", &sources, st, ctx);
         }
-        let page = supplement(cited[0]);
-        return st.inline(format!("\\parencite{page}{{{}}}", names(&cited)));
+        let keys = names(&cited);
+        return citation("\\parencite", &[(cited[0].supplement, &keys)], st, ctx);
     }
     // a run of both goes one at a time
     let each: Vec<String> = parts
@@ -498,14 +500,54 @@ fn references(run: &[&Node], and: bool, st: &mut State, ctx: &mut Ctx) -> String
         .zip(&known)
         .map(|(p, known)| {
             if *known {
-                return format!("\\cref{{{}}}", p.name);
+                return st.inline(format!("\\cref{{{}}}", p.name));
             }
             if !ctx.bib_keys.contains(p.name) {
-                return escape_tex_text(p.name);
+                return st.inline(escape_tex_text(p.name));
             }
             ctx.cites_out.push(p.name.to_owned());
-            format!("\\parencite{}{{{}}}", supplement(p), p.name)
+            citation("\\parencite", &[(p.supplement, p.name)], st, ctx)
         })
         .collect();
-    st.inline(each.join(if and { " and " } else { " " }))
+    each.join(if and { " and " } else { " " })
+}
+
+/// A citation as pandoc's input: the command and its keys as tokens, each source's page between
+/// them as markup, so pandoc writes what TeX would read as code (`&`, `%`).
+pub(crate) fn citation(
+    command: &str,
+    sources: &[(Option<&Node>, &str)],
+    st: &mut State,
+    ctx: &mut Ctx,
+) -> String {
+    let mut out = String::new();
+    let mut latex = command.to_owned();
+    for (page, key) in sources {
+        let page = page.and_then(|p| markup_text(Some(p))).unwrap_or_default();
+        let page = trim(&page);
+        if !page.is_empty() {
+            // a bracket of its own would end the option
+            let (open, close) = if page.contains(['[', ']']) {
+                ("[{", "}]")
+            } else {
+                ("[", "]")
+            };
+            let open = st.inline(format!("{latex}{open}"));
+            let text = emit_text(page, st, ctx);
+            out.push_str(&open);
+            out.push_str(&apart(&text));
+            close.clone_into(&mut latex);
+        }
+        let _ = write!(latex, "{{{key}}}");
+    }
+    out + &st.inline(latex)
+}
+
+/// Text to stand between two tokens: `*` and `_` against a letter are only characters in Typst.
+pub(crate) fn apart(text: &str) -> Cow<'_, str> {
+    if text.starts_with(['*', '_']) || text.ends_with(['*', '_']) {
+        Cow::Owned(format!("#[{text}]"))
+    } else {
+        Cow::Borrowed(text)
+    }
 }

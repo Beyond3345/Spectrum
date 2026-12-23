@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use super::emit::{emit, emit_text};
+use super::emit::{apart, citation, emit, emit_text};
 use super::facts::{listed, tex_length};
 use super::jsre::re;
 use super::state::{Ctx, State};
@@ -101,11 +101,6 @@ fn reference(name: &str, call: &Call<'_>, st: &mut State, ctx: &mut Ctx) -> Opti
         return Some(String::new());
     }
     ctx.cites_out.push(key.clone());
-    let supplement = markup_of(call.named("supplement"))
-        .map(Node::text)
-        .filter(|s| !s.is_empty())
-        .map(|s| format!("[{s}]"))
-        .unwrap_or_default();
     let command = if form.is_some_and(|f| f.is(SyntaxKind::None)) {
         "nocite"
     } else {
@@ -117,7 +112,22 @@ fn reference(name: &str, call: &Call<'_>, st: &mut State, ctx: &mut Ctx) -> Opti
             _ => "parencite",
         }
     };
-    Some(st.inline(format!("\\{command}{supplement}{{{key}}}")))
+    let supplement = call
+        .named("supplement")
+        .filter(|s| !matches!(s.kind, SyntaxKind::None | SyntaxKind::Auto));
+    if let Some(s) = supplement.filter(|s| markup_text(Some(s)).is_none()) {
+        ctx.note(
+            st,
+            call.node.text(),
+            format!("Spectrum can’t read what is printed with the citation of {key}, so it was left out: {}", s.text()),
+        );
+    }
+    Some(citation(
+        &format!("\\{command}"),
+        &[(supplement, &key)],
+        st,
+        ctx,
+    ))
 }
 
 /// What pandoc drops with its text: a word raised or lowered, scaled, or hidden to leave its gap.
@@ -132,7 +142,7 @@ fn shifted(name: &str, call: &Call<'_>, st: &mut State, ctx: &mut Ctx) -> Option
     let wrap = |open: String, st: &mut State| {
         let open = st.inline(format!("{open}{{"));
         let close = st.inline("}");
-        format!("{open}{content}{close}")
+        format!("{open}{}{close}", apart(&content))
     };
     if name == "hide" {
         return Some(wrap("\\phantom".to_owned(), st));
@@ -301,7 +311,7 @@ fn house_call(
                         let open = st.inline(open_call);
                         let args = emit_text(inner, st, ctx);
                         let close = st.inline("}");
-                        return Some((format!("{open}{args}{close}"), Some(at)));
+                        return Some((format!("{open}{}{close}", apart(&args)), Some(at)));
                     }
                 }
                 _ => {}

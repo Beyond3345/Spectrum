@@ -542,3 +542,39 @@ async fn code_outside_a_figure_compiles() {
         assert!(made.text.contains(code), "{code} is gone:\n{}", made.text);
     }
 }
+
+// B-160, B-318
+#[tokio::test(flavor = "multi_thread")]
+async fn a_citations_page_is_written_as_text_not_as_code() {
+    let made = converted!(to_latex(
+        "As in @smith[pp. 5 & 6, 50% of it]. Then @smith[*chap* 3_a, #emph[ibid] x\\]y] and #cite(<jones>, supplement: [p. 3 & 50%], form: \"prose\"). Two: @smith[p. 1 & 2] @jones[50%].\n\n#figure(table(columns: 1, [a]), caption: [Per @smith[p. 9 & 10].])\n\n#cite(<jones>, supplement: \"p. 7 #\")\n\n#bibliography(\"refs.bib\")\n"
+    ));
+    assert!(made.result.checks.ok, "{}\n{}", made.notes, made.text);
+    for cited in [
+        r"\parencite[pp. 5 \& 6, 50\% of it]{smith}",
+        r"\parencite[{\textbf{chap} 3\_a, \emph{ibid} x{]}y}]{smith}",
+        r"\textcite[p. 3 \& 50\%]{jones}",
+        r"\parencites[p. 1 \& 2]{smith}[50\%]{jones}",
+        r"\caption{Per \parencite[p. 9 \& 10]{smith}.}",
+        r"\parencite[p. 7 \#]{jones}",
+    ] {
+        assert!(made.text.contains(cited), "{cited}\n{}", made.text);
+    }
+}
+
+// B-161
+#[tokio::test(flavor = "multi_thread")]
+async fn code_keeps_its_language_and_its_backticks() {
+    let made = converted!(to_latex(
+        "#figure(\n```c++\nint main() { return 0; } // 50%\n```, caption: [Cpp])\n\nText with ```c++ int x;``` and ``` y ` z ``` inline.\n\n#figure(kind: raw, caption: [Bracketed])[\n  ```c#\n  int y;\n  ```\n]\n"
+    ));
+    assert!(made.result.checks.ok, "{}\n{}", made.notes, made.text);
+    for code in [
+        "[language=C++, caption={Cpp}]\nint main() { return 0; } // 50%\n",
+        r"\lstinline|int x;|",
+        r"\lstinline|y ` z |",
+        "[language={[Sharp]C}, caption={Bracketed}]\nint y;\n",
+    ] {
+        assert!(made.text.contains(code), "{code}\n{}", made.text);
+    }
+}

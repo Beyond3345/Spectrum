@@ -317,8 +317,9 @@ static REFS: LazyLock<Regex> =
 static UNDEFINED: LazyLock<Regex> = LazyLock::new(|| {
     re(r"There were undefined references|Reference `[^']+' on page \d+ undefined")
 });
-static LISTING_CAPTION: LazyLock<Regex> =
-    LazyLock::new(|| re(r"(\\begin\{lstlisting\}\[[^\]]*?)caption=\{((?:[^{}]|\{[^{}]*\})*)\}"));
+static LISTING_CAPTION: LazyLock<Regex> = LazyLock::new(|| {
+    re(r"(\\begin\{lstlisting\}\[(?:[^\]{]|\{[^{}]*\})*?)caption=\{((?:[^{}]|\{[^{}]*\})*)\}")
+});
 static CREF: LazyLock<Regex> = LazyLock::new(|| re(r"\\[cC]ref\{([^}]*)\}"));
 static TITLED_ENV: LazyLock<Regex> = LazyLock::new(|| re(r"\\begin\{(\w+)\}\[([^\]]*)\]"));
 static CAPTION: LazyLock<Regex> = LazyLock::new(|| re(r"caption=\{((?:[^{}]|\{[^{}]*\})*)\}"));
