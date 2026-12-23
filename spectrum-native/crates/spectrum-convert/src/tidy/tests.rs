@@ -453,3 +453,226 @@ fn an_answer_that_changes_numbers_chinese_pictures_or_addresses_is_refused() {
     .collect();
     assert!(passed.is_empty(), "accepted: {passed:?}");
 }
+
+#[test]
+fn what_an_answer_must_keep_beside_its_words_and_what_it_may_still_change() {
+    let table = Some("table-layout");
+    let typst_table = "#figure(table(columns: 2, [Year], [Sales], [2020], [1045.2], [2021], [-33]), caption: [Sales by year]) <tab:sales>";
+    let latex_table = "\\begin{table}\n\\centering\n\\begin{tabular}{|l|p{3cm}|}\n\\hline\nDone & Yes \\\\\n\\hline\nPaid 2020 & No \\\\\n\\hline\n\\end{tabular}\n\\caption{Where 张三 is up to}\n\\end{table}";
+    let accepted: Vec<&str> = [
+        (
+            "a minus sign dropped",
+            typst_table,
+            typst_table.replace("[-33]", "[33]"),
+            Target::Typst,
+            table,
+        ),
+        (
+            "a row of numbers dropped",
+            typst_table,
+            typst_table.replace(", [2021], [-33]", ""),
+            Target::Typst,
+            table,
+        ),
+        (
+            "two cells swapped",
+            typst_table,
+            typst_table.replace("[2020], [1045.2], [2021]", "[2021], [1045.2], [2020]"),
+            Target::Typst,
+            table,
+        ),
+        (
+            "yes and no swapped",
+            latex_table,
+            latex_table
+                .replace("Yes", "Maybe")
+                .replace("No", "Yes")
+                .replace("Maybe", "No"),
+            Target::Latex,
+            table,
+        ),
+        (
+            "a number changed in LaTeX",
+            latex_table,
+            latex_table.replace("2020", "2021"),
+            Target::Latex,
+            table,
+        ),
+        (
+            "Chinese dropped in LaTeX",
+            latex_table,
+            latex_table.replace("张三 ", ""),
+            Target::Latex,
+            table,
+        ),
+        (
+            "a sum and a date changed",
+            "Pay 100 dollars by 3 May.",
+            "Pay 900 dollars by 5 May.".into(),
+            Target::Typst,
+            None,
+        ),
+        (
+            "a picture dropped in Typst",
+            "#align(center)[#image(\"/img/logo.png\", width: 3cm) Title]",
+            "#align(center)[Title]".into(),
+            Target::Typst,
+            None,
+        ),
+        (
+            "another picture",
+            "\\includegraphics[width=3cm]{logo.png} Title",
+            "\\includegraphics[width=3cm]{other.png} Title".into(),
+            Target::Latex,
+            None,
+        ),
+        (
+            "code dropped",
+            "Run `make install` now.",
+            "Run now.".into(),
+            Target::Typst,
+            None,
+        ),
+        (
+            "code changed",
+            "Run \\texttt{make install} now.",
+            "Run \\texttt{make uninstall} now.".into(),
+            Target::Latex,
+            None,
+        ),
+        (
+            "verbatim code dropped",
+            "Run \\verb|a_b %x| now.",
+            "Run now.".into(),
+            Target::Latex,
+            None,
+        ),
+        (
+            "a bare address dropped",
+            "See https://a.org/x for more.",
+            "See for more.".into(),
+            Target::Typst,
+            None,
+        ),
+        (
+            "an address changed in LaTeX",
+            "See \\href{https://a.org/x}{our site} now.",
+            "See \\href{https://b.org/y}{our site} now.".into(),
+            Target::Latex,
+            None,
+        ),
+        (
+            "an address in a comment",
+            "See #link(\"https://a.org/x\")[our site] now.",
+            "See /* #link(\"https://a.org/x\") */ our site now.".into(),
+            Target::Typst,
+            None,
+        ),
+        (
+            "a Chinese label dropped",
+            "= 结果 <图一>",
+            "= 结果".into(),
+            Target::Typst,
+            None,
+        ),
+        (
+            "a Chinese citation dropped",
+            "见 @王2020 的结果。",
+            "见 的结果。".into(),
+            Target::Typst,
+            None,
+        ),
+        (
+            "Japanese dropped",
+            "Title 卒業論文 やまだ タロウ",
+            "Title 卒業論文 タロウ".into(),
+            Target::Typst,
+            None,
+        ),
+        (
+            "text in a false branch",
+            "Hello brave world.",
+            "\\iffalse Hello brave world.\\fi".into(),
+            Target::Latex,
+            None,
+        ),
+        (
+            "text in a box never printed",
+            "Hello brave world.",
+            "\\setbox0=\\hbox{Hello brave world.}".into(),
+            Target::Latex,
+            None,
+        ),
+        (
+            "text as space",
+            "Hello brave world.",
+            "\\phantom{Hello brave world.}".into(),
+            Target::Latex,
+            None,
+        ),
+    ]
+    .into_iter()
+    .filter(|(_, before, after, to, kind)| {
+        check_replacement(before, after, *to, "", *kind).is_none()
+    })
+    .map(|(what, ..)| what)
+    .collect();
+    assert!(accepted.is_empty(), "accepted: {accepted:?}");
+
+    // layout may change as before: a table's rules, header and column widths, a caption's place, a picture's
+    // size, and a Chinese title page's lines and sizes
+    let refused: Vec<(&str, String)> = [
+        (
+            "a Typst table's rules and header",
+            typst_table,
+            "#figure(\n  table(\n    columns: (1fr, 2fr),\n    stroke: none,\n    table.hline(stroke: 0.08em),\n    table.header([Year], [Sales]),\n    table.hline(stroke: 0.05em),\n    [2020], [1045.2],\n    [2021], [-33],\n    table.hline(stroke: 0.08em),\n  ),\n  caption: [Sales by year],\n) <tab:sales>",
+            "",
+            Target::Typst,
+            table,
+        ),
+        (
+            "a LaTeX table's rules, widths and caption",
+            latex_table,
+            "\\begin{table}\n\\centering\n\\caption{Where 张三 is up to}\n\\begin{tabular}{lp{0.4\\linewidth}}\n\\toprule\nDone & Yes \\\\\n\\midrule\nPaid 2020 & No \\\\\n\\bottomrule\n\\end{tabular}\n\\end{table}",
+            "",
+            Target::Latex,
+            table,
+        ),
+        (
+            "a picture's size",
+            "#align(center)[#image(\"/img/logo.png\", width: 3cm) Title]",
+            "#align(center)[\n  #image(\"/img/logo.png\", width: 20%)\n  Title\n]",
+            "",
+            Target::Typst,
+            None,
+        ),
+        (
+            "a LaTeX picture's size",
+            "\\includegraphics[width=3cm]{logo.png} Title",
+            "\\includegraphics[width=0.2\\textwidth]{logo.png}\\par Title",
+            "",
+            Target::Latex,
+            None,
+        ),
+        (
+            "a Chinese title page",
+            "#align(center)[毕业论文 \\ 张三 \\ 2026 年 5 月 https://a.org/x]",
+            "#page(numbering: none)[\n  #align(center)[\n    #v(30mm)\n    #text(size: 17pt, weight: \"bold\")[毕业论文]\n    #v(12mm)\n    张三 \\\n    2026 年 5 月\n    #v(1fr)\n    https://a.org/x\n  ]\n]",
+            "\\begin{titlepage}\\centering\\vspace*{30mm}{\\LARGE\\bfseries 毕业论文\\par}\\vspace{12mm}张三\\par 2026 年 5 月\\vfill\\url{https://a.org/x}\\end{titlepage}",
+            Target::Typst,
+            Some("titlepage"),
+        ),
+    ]
+    .into_iter()
+    .filter_map(|(what, before, after, original, to, kind)| {
+        Some((what, check_replacement(before, after, to, original, kind)?))
+    })
+    .collect();
+    assert!(refused.is_empty(), "refused: {refused:?}");
+    // and the formatting check sees Chinese words and numbers too
+    assert!(
+        ok("毕业论文 2026", "*毕业论文* 2026", Target::Typst, "")
+            .unwrap()
+            .contains("lost its bold")
+    );
+}

@@ -195,8 +195,9 @@ pub fn read_answer(answer: &str, id: &str) -> Answer {
 }
 
 /// Checks 2 to 6 of a replacement (`after`) for a region's converted text (`before`), whose source is
-/// `original`: the words, labels, references and citations, maths, settings, formatting and length. The
-/// fault, one sentence for the model, or `None`.
+/// `original`: the words and numbers (Chinese, Japanese and Thai character by character), labels, references
+/// and citations, maths, pictures, web addresses, code, settings, formatting and length, a table's cells in
+/// order, and nothing newly hidden. The fault, one sentence for the model, or `None`.
 pub fn check_replacement(
     before: &str,
     after: &str,

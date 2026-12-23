@@ -170,11 +170,27 @@ pub(super) fn source_prose(original: &str, latex: bool) -> Vec<(String, usize)> 
     words_at(&text)
 }
 
+// what the spell checker's words leave out and an answer must keep all the same: a number, with its minus
+// sign, and each character of a script written without spaces
+static NUMBER_OR_CHARACTER: LazyLock<Regex> = LazyLock::new(|| {
+    regex(
+        r"[-−]?\p{N}+(?:[.,]\p{N}+)*|[\p{Han}\p{Hiragana}\p{Katakana}\p{Thai}\p{Lao}\p{Khmer}\p{Myanmar}]",
+    )
+});
+
+/// The words, numbers and Chinese, Japanese or Thai characters of masked prose, in order.
 fn words_at(masked: &str) -> Vec<(String, usize)> {
-    prose_words(masked)
+    let mut out: Vec<(String, usize)> = prose_words(masked)
         .into_iter()
         .map(|r| (masked[r.clone()].to_owned(), r.start))
-        .collect()
+        .chain(
+            NUMBER_OR_CHARACTER
+                .find_iter(masked)
+                .map(|m| (m.as_str().replace('−', "-"), m.start())),
+        )
+        .collect();
+    out.sort_by_key(|(_, at)| *at);
+    out
 }
 
 /// LaTeX's words line by line (a `{…}` on the next line is no argument of the line before), offsets in the
