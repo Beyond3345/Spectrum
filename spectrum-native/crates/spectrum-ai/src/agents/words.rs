@@ -407,7 +407,15 @@ pub fn next_step(a: &AgentEntry, locale: Locale) -> Option<Step> {
             },
         ),
         State::Untested => step(
-            with(T::StepPressTest, &[("name", &name)]),
+            // one that runs with the user's normal access isn't said to be isolated
+            with(
+                if a.unconfined {
+                    T::StepPressTestStarts
+                } else {
+                    T::StepPressTest
+                },
+                &[("name", &name)],
+            ),
             None,
             Some(Action::Test),
         ),

@@ -416,6 +416,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
             "{name} 已启动并打开会话，但 Spectrum 没有它的密钥或登录资料，所以任务可能会要求登录。请加入你的 {key}。"
         }
         Key::StepPressTest => "按“测试”以确认 {name} 能在隔离环境中启动。",
+        Key::StepPressTestStarts => "按“测试”以确认 {name} 能启动。",
         Key::StepTimeout => {
             "{name} 在 30 秒内没有回应。请确认它能在 {terminal} 中启动，然后再按一次“测试”。"
         }

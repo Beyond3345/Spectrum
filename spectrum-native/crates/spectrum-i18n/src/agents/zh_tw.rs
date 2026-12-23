@@ -418,6 +418,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
             "{name} 已啟動並開啟工作階段，但 Spectrum 沒有它的金鑰或登入資料，所以任務可能會要求登入。請加入你的 {key}。"
         }
         Key::StepPressTest => "按「測試」以確認 {name} 能在隔離環境中啟動。",
+        Key::StepPressTestStarts => "按「測試」以確認 {name} 能啟動。",
         Key::StepTimeout => {
             "{name} 在 30 秒內沒有回應。請確認它能在 {terminal} 中啟動，然後再按一次「測試」。"
         }

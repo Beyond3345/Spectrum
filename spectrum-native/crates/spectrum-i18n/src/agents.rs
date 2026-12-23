@@ -714,6 +714,8 @@ crate::area! {
         StepOpenedKey,
         /// A next step.
         StepPressTest,
+        /// A next step, for an agent that runs with the user's normal access (Windows, Node-based).
+        StepPressTestStarts,
         /// A next step.
         StepTimeout,
         /// A next step.
