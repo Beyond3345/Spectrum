@@ -69,6 +69,15 @@ pub(crate) fn clash(
     })
 }
 
+/// "Structures: arrow" as "Arrow", under a heading that names the kind of drawing.
+pub(super) fn without_kind(label: &str) -> String {
+    let name = label.rsplit([':', '：']).next().unwrap_or(label).trim();
+    let mut chars = name.chars();
+    chars.next().map_or_else(String::new, |first| {
+        first.to_uppercase().chain(chars).collect()
+    })
+}
+
 impl SettingsView {
     /// Records until keys are taken, or the focus goes anywhere else: a field, a pane, another window.
     pub(super) fn start_recording(
@@ -250,12 +259,9 @@ impl SettingsView {
                 let label = shortcut_label(s, locale);
                 // a tool key without its kind of drawing ("Structures: ")
                 let label = if tool_keys {
-                    label
-                        .rsplit([':', '：'])
-                        .next()
-                        .map_or(label, str::trim_start)
+                    without_kind(label)
                 } else {
-                    label
+                    label.to_owned()
                 };
                 // a clash or a refusal is said in words under the label, and the row is tinted
                 let flagged = !note.is_empty();

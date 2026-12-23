@@ -891,16 +891,8 @@ impl TableTool {
             .flex_col()
             .gap(px(8.))
             .child(
-                field(
-                    theme,
-                    div()
-                        .flex()
-                        .flex_wrap()
-                        .gap(px(3.))
-                        .items_center()
-                        .children(with_code(theme, t(R::TableCaptionField), "LATEX_STYLE.md")),
-                )
-                .child(Input::new(&self.caption).appearance(false).xsmall()),
+                field(theme, t(R::TableCaptionField))
+                    .child(Input::new(&self.caption).appearance(false).xsmall()),
             )
             .child(
                 div()

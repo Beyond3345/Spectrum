@@ -823,7 +823,7 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::TableHeaderRow => "Header row",
         Key::TableEscape => "Escape special chars",
         Key::TableOutputs => "LaTeX / Typst {code} / Markdown pipe",
-        Key::TableCaptionField => "Caption (placed above table per {code})",
+        Key::TableCaptionField => "Caption (placed above the table)",
         Key::TableMultiPage => "Multi-page",
         Key::TableRepeatsHeader => "{code} repeats header",
         Key::TableNotes => "Table notes",

@@ -348,7 +348,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::KeyInKeychain => "已儲存在你的鑰匙圈中",
         Key::Forget => "忘記",
         Key::NotYet => "此版本尚未提供",
-        Key::ProxyNone => "不使用代理伺服器：Spectrum 依照系統的方式連線",
+        Key::ProxyNone => "不使用代理伺服器",
         Key::ProxyTyped => "由你設定",
         Key::ProxySystem => "來自這台 Mac 的網路設定",
         Key::ProxyShell => "來自你的 shell",

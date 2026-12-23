@@ -448,6 +448,7 @@ impl SettingsView {
                             .min_w_0()
                             .font_weight(FontWeight::MEDIUM)
                             .line_clamp(2)
+                            .text_ellipsis()
                             .child(snippet.name.clone()),
                     )
                     .child(
@@ -465,6 +466,7 @@ impl SettingsView {
                             .w(px(150.))
                             .text_color(theme.text_tertiary)
                             .line_clamp(2)
+                            .text_ellipsis()
                             .child(kinds),
                     )
                     .child(
@@ -704,6 +706,7 @@ impl SettingsView {
                             .flex_none()
                             .font_weight(FontWeight::MEDIUM)
                             .line_clamp(2)
+                            .text_ellipsis()
                             .child(text("name")),
                     )
                     .child(
@@ -712,6 +715,7 @@ impl SettingsView {
                             .min_w_0()
                             .text_color(theme.text_tertiary)
                             .line_clamp(2)
+                            .text_ellipsis()
                             .child(text("prompt")),
                     )
                     .child(

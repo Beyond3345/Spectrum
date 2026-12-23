@@ -780,7 +780,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::TableHeaderRow => "标题行",
         Key::TableEscape => "转义特殊字符",
         Key::TableOutputs => "LaTeX／Typst {code}／Markdown 竖线表格",
-        Key::TableCaptionField => "标题（按 {code} 放在表格上方）",
+        Key::TableCaptionField => "标题（放在表格上方）",
         Key::TableMultiPage => "跨页",
         Key::TableRepeatsHeader => "{code} 会重复标题行",
         Key::TableNotes => "表格注释",

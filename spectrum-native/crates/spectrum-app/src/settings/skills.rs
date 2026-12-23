@@ -702,6 +702,7 @@ impl SettingsView {
                         .text_size(px(11.5))
                         .text_color(theme.text_secondary)
                         .line_clamp(3)
+                        .text_ellipsis()
                         .child(skill.description.clone()),
                 )
             })
@@ -711,6 +712,7 @@ impl SettingsView {
                         .text_size(px(11.))
                         .text_color(theme.text_tertiary)
                         .line_clamp(2)
+                        .text_ellipsis()
                         .child(tr_fill(cx, S::SkNeeds, &[("needs", &skill.compatibility)])),
                 )
             })

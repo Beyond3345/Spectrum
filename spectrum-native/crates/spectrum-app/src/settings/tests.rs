@@ -899,3 +899,12 @@ fn a_typed_colour_is_read_or_refused() {
         assert_eq!(typed_colour(typed).as_deref(), kept, "{typed}");
     }
 }
+
+/// visual-12
+#[test]
+fn a_tool_key_is_named_without_its_kind_of_drawing() {
+    use super::shortcuts::without_kind;
+    assert_eq!(without_kind("Structures: arrow tool"), "Arrow tool");
+    assert_eq!(without_kind("結構式：箭號"), "箭號");
+    assert_eq!(without_kind(""), "");
+}

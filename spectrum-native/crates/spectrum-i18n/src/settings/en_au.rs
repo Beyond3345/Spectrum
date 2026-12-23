@@ -391,7 +391,7 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::KeyInKeychain => "Saved in your keychain",
         Key::Forget => "Forget",
         Key::NotYet => "Not in this build yet",
-        Key::ProxyNone => "No proxy: Spectrum connects as the system does",
+        Key::ProxyNone => "No proxy",
         Key::ProxyTyped => "Set by you",
         Key::ProxySystem => "From this Mac’s network settings",
         Key::ProxyShell => "From your shell",

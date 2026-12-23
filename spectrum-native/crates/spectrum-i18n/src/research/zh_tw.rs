@@ -786,7 +786,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::TableHeaderRow => "標題列",
         Key::TableEscape => "跳脫特殊字元",
         Key::TableOutputs => "LaTeX／Typst {code}／Markdown 管線表格",
-        Key::TableCaptionField => "標題（依 {code} 放在表格上方）",
+        Key::TableCaptionField => "標題（放在表格上方）",
         Key::TableMultiPage => "跨頁",
         Key::TableRepeatsHeader => "{code} 會重複標題列",
         Key::TableNotes => "表格註解",
