@@ -2,6 +2,7 @@
 //! conversion (the facts, the pictures, the notes).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::fmt::Write as _;
 use std::sync::{Arc, LazyLock};
 
 use regex::Regex;
@@ -451,7 +452,7 @@ pub(crate) fn rooted(node: &Node, from: &str) -> String {
             .replace('\\', "\\\\")
             .replace('"', "\\\"");
         out.push_str(&node.text()[last..name.start - base]);
-        out.push_str(&format!("\"/{path}\""));
+        let _ = write!(out, "\"/{path}\"");
         last = name.end - base;
     }
     out.push_str(&node.text()[last..]);

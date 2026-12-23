@@ -98,13 +98,11 @@ fn coloured(tex: &str, colours: &[(String, Colour)], left: &mut Vec<String>) -> 
         };
         let body = coloured(&body, colours, left);
         let colour = typst_colour(&spec.arg, model.as_ref().map(|a| a.arg.as_str()), colours);
-        Some(match colour {
-            Some(colour) => (format!("\\textcolor{{{colour}}}{{{body}}}"), end),
-            None => {
-                left.push(format!("colour {}", spec.arg));
-                (format!("{{{body}}}"), end)
-            }
-        })
+        if let Some(colour) = colour {
+            return Some((format!("\\textcolor{{{colour}}}{{{body}}}"), end));
+        }
+        left.push(format!("colour {}", spec.arg));
+        Some((format!("{{{body}}}"), end))
     })
 }
 

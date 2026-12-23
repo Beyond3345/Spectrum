@@ -309,7 +309,7 @@ pub(super) fn drawn_note(what: &str, node: &Node, st: &State, ctx: &mut Ctx) {
     ctx.note(
         st,
         node.text(),
-        format!("Typst works out the cells of this {what} as it compiles, so the LaTeX has it as a picture."),
+        format!("Spectrum can’t read this {what} without running Typst, so the LaTeX has it as a picture."),
     );
 }
 

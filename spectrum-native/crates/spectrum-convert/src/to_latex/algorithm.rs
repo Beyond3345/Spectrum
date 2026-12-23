@@ -1,16 +1,17 @@
 //! The house pseudocode (Input and Output lines, then a numbered list indented with `#h`) as
-//! algpseudocode statements, each block's end put back where the indentation steps out of it.
+//! algpseudocode statements, each block's end put back where the indentation steps out of it. Any
+//! other list is read as lines too.
 
 use std::sync::LazyLock;
 
 use regex::Regex;
 
-use super::constructs::body_of;
 use super::emit::{PieceOf, line_end, piece};
+use super::facts::{Facts, is_statement, package_of};
 use super::jsre::re;
 use super::state::{AlgLine, Ctx, Kind, State};
 use crate::js::{round, trim};
-use crate::typst_read::{Node, SyntaxKind, call_of, markup_of};
+use crate::typst_read::{CallArg, Node, SyntaxKind, call_of, find_all, markup_of, parse_typst};
 
 /// A line that opens or goes on with a block: its pattern, its algpseudocode command, and the
 /// block it opens.
@@ -67,36 +68,105 @@ static OPENERS: LazyLock<Vec<Opener>> = LazyLock::new(|| {
 static LINE_FOLD: LazyLock<Regex> = LazyLock::new(|| re(r"\s*\n\s*"));
 static IN_OUT: LazyLock<Regex> =
     LazyLock::new(|| re(r"^\*(Input|Output):\*\s*([\s\S]*?)\s*(?:\\)?$"));
-static ITEM: LazyLock<Regex> =
-    LazyLock::new(|| re(r"^[+-]\s+((?:#h\(\s*\d*\.?\d+em\s*\)\s*)*)([\s\S]*)$"));
+static INDENTED: LazyLock<Regex> =
+    LazyLock::new(|| re(r"^((?:#h\(\s*\d*\.?\d+em\s*\)\s*)*)([\s\S]*)$"));
 static INDENT: LazyLock<Regex> = LazyLock::new(|| re(r"#h\(\s*(\d*\.?\d+)em\s*\)"));
 static COMMENT: LazyLock<Regex> =
     LazyLock::new(|| re(r"\s*#h\(1fr\)\s*\$triangle\.r\$\s*([\s\S]*)$"));
 static END: LazyLock<Regex> = LazyLock::new(|| re(r"^\*end(?:\s+\w+)?\*\s*$"));
 static RETURN: LazyLock<Regex> = LazyLock::new(|| re(r"^\*return\*\s*([\s\S]*)$"));
 
-/// The pseudocode's lines: each item of the list a line, and the lines before it as they break.
-fn texts_of(markup: Option<&Node>) -> Vec<String> {
-    let mut texts = Vec::new();
-    let mut line = String::new();
-    let flush = |line: &mut String, texts: &mut Vec<String>| {
-        if !trim(line).is_empty() {
-            texts.push(trim(line).to_owned());
+/// A line of pseudocode as written: how deep its list is nested, and its text.
+struct Line {
+    depth: usize,
+    text: String,
+    /// It is an item of a list, not text beside one.
+    item: bool,
+}
+
+/// The pseudocode's lines: each item of a list a line, one level deeper for each list it is
+/// nested in, and the text beside the lists as it breaks.
+fn lines_of(nodes: &[Node], depth: usize, item: bool, out: &mut Vec<Line>) {
+    let mut text = String::new();
+    let flush = |text: &mut String, out: &mut Vec<Line>| {
+        let line = trim(&LINE_FOLD.replace_all(text, " ")).to_owned();
+        if !line.is_empty() {
+            out.push(Line {
+                depth,
+                text: line,
+                item,
+            });
         }
-        line.clear();
+        text.clear();
     };
-    for n in markup.map_or(&[][..], |m| &m.children) {
-        if matches!(n.kind, SyntaxKind::EnumItem | SyntaxKind::ListItem) {
-            flush(&mut line, &mut texts);
-            texts.push(trim(&LINE_FOLD.replace_all(n.text(), " ")).to_owned());
-        } else if line_end(n) {
-            flush(&mut line, &mut texts);
+    let within = if item { depth + 1 } else { depth };
+    let mut k = 0;
+    while k < nodes.len() {
+        let n = &nodes[k];
+        k += 1;
+        if is_item(n) {
+            flush(&mut text, out);
+            let body = n.children.iter().rfind(|c| c.is(SyntaxKind::Markup));
+            lines_of(body.map_or(&[], |m| &m.children), within, true, out);
+            continue;
+        }
+        let hashed = nodes.get(k).filter(|_| n.is(SyntaxKind::Hash));
+        if hashed.is_some_and(|h| is_statement(h.kind)) {
+            k += 1;
+            continue;
+        }
+        if let Some(call) = hashed.and_then(|h| call_of(Some(h))) {
+            let contents: Vec<&[Node]> = call
+                .args
+                .iter()
+                .filter(|a| a.name.is_none())
+                .filter_map(|a| a.value)
+                .chain(call.bodies.iter().copied())
+                .filter_map(|v| markup_of(Some(v)))
+                .map(|m| m.children.as_slice())
+                .collect();
+            // #enum[a][b], each of its contents an item
+            let list = matches!(call.name.as_deref(), Some("enum" | "list"));
+            if list || contents.iter().any(|c| c.iter().any(is_item)) {
+                flush(&mut text, out);
+                for content in contents {
+                    lines_of(content, within, list, out);
+                }
+                k += 1;
+                continue;
+            }
+        }
+        // an item's own text runs on over its lines
+        if !item && line_end(n) {
+            flush(&mut text, out);
         } else {
-            line.push_str(n.text());
+            text.push_str(n.text());
         }
     }
-    flush(&mut line, &mut texts);
-    texts
+    flush(&mut text, out);
+}
+
+fn is_item(node: &Node) -> bool {
+    matches!(
+        node.kind,
+        SyntaxKind::EnumItem | SyntaxKind::ListItem | SyntaxKind::TermItem
+    )
+}
+
+/// Whether the figure's pseudocode is lines Spectrum can read: not a package's or a drawing.
+fn is_lines(body: &Node, facts: &Facts) -> bool {
+    find_all(body, &mut |n, _| {
+        n.is(SyntaxKind::Raw) && n.text().contains('\n')
+            || call_of(Some(n)).is_some_and(|c| {
+                let name = c.name.as_deref();
+                // an item that isn't in brackets, as enum.item(3)[…] is
+                let other = |a: &CallArg<'_>| a.name.is_none() && markup_of(a.value).is_none();
+                package_of(name, facts).is_some()
+                    || (matches!(name, Some("enum" | "list")) && c.args.iter().any(other))
+                    || matches!(name, Some("image" | "table" | "grid" | "stack" | "figure"))
+            })
+    })
+    .is_empty()
 }
 
 /// The blocks opened at this level or deeper end here.
@@ -123,22 +193,39 @@ fn level_of(indents: &str) -> usize {
     round(ems / 1.5) as usize
 }
 
-/// The house pseudocode as algpseudocode statements.
+/// Pseudocode as algpseudocode statements, the house's keywords as its commands and any other line
+/// a `\\State`; None when it isn't lines Spectrum can read, which Typst then draws.
 pub(crate) fn algorithm_record(
     body: &Node,
     caption: Option<usize>,
-    placement: String,
+    placement: &str,
     st: &mut State,
     ctx: &mut Ctx,
-) -> Kind {
+) -> Option<Kind> {
+    if !is_lines(body, &ctx.facts) {
+        return None;
+    }
+    let around = call_of(Some(body))
+        .filter(|c| matches!(c.name.as_deref(), Some("align" | "block" | "enum" | "list")));
+    let mut written = Vec::new();
+    match (markup_of(Some(body)), around) {
+        (Some(markup), _) => lines_of(&markup.children, 0, false, &mut written),
+        // read as if in brackets
+        (None, Some(call)) => {
+            let markup = parse_typst(&format!("#{}", call.node.text()));
+            lines_of(&markup.children, 0, false, &mut written);
+        }
+        (None, None) => {}
+    }
+    if written.is_empty() {
+        return None;
+    }
     ctx.used.add("algorithm");
-    let align = call_of(Some(body)).filter(|c| c.name.as_deref() == Some("align"));
-    let markup =
-        markup_of(Some(body)).or_else(|| markup_of(align.as_ref().and_then(|a| body_of(a, 1))));
+    let mut plain = false;
     let mut lines: Vec<AlgLine> = Vec::new();
     let mut open: Vec<(&'static str, usize)> = Vec::new();
-    for raw in texts_of(markup) {
-        if let Some(io) = IN_OUT.captures(&raw) {
+    for line in written {
+        if let Some(io) = IN_OUT.captures(&line.text) {
             lines.push(AlgLine {
                 command: if &io[1] == "Input" {
                     "Require"
@@ -151,11 +238,15 @@ pub(crate) fn algorithm_record(
             });
             continue;
         }
-        let Some(item) = ITEM.captures(&raw) else {
-            continue;
-        };
-        let level = level_of(&item[1]);
-        let mut text = &item[2];
+        plain |= !line.item;
+        let indented = INDENTED.captures(&line.text);
+        let (indents, mut text) = indented.as_ref().map_or(("", line.text.as_str()), |m| {
+            (
+                m.get(1).map_or("", |g| g.as_str()),
+                m.get(2).map_or("", |g| g.as_str()),
+            )
+        });
+        let level = line.depth + level_of(indents);
         // a comment at the end of the line
         let mut comment = None;
         if let Some(c) = COMMENT.captures(text) {
@@ -216,9 +307,48 @@ pub(crate) fn algorithm_record(
         });
     }
     close(0, &mut open, &mut lines);
-    Kind::Algorithm {
+    if plain {
+        ctx.note(
+            st,
+            body.text(),
+            "This pseudocode has text outside its list, which the LaTeX has as lines of the algorithm.",
+        );
+    }
+    Some(Kind::Algorithm {
         lines,
         caption,
-        placement,
+        placement: placement.to_owned(),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // convert-b-11
+    #[test]
+    fn every_line_is_read_at_its_depth() {
+        let read = |text: &str| {
+            let mut out = Vec::new();
+            lines_of(&parse_typst(text).children, 0, false, &mut out);
+            out.into_iter()
+                .map(|l| (l.depth, l.text, l.item))
+                .collect::<Vec<_>>()
+        };
+        let line = |depth, text: &str, item| (depth, text.to_owned(), item);
+        assert_eq!(
+            read("*Input:* a \\\nPlain.\n\n+ *if* a\n  *then*\n  + b\n    - c\n+ d\n#enum[e][f]"),
+            [
+                line(0, "*Input:* a", false),
+                line(0, "Plain.", false),
+                line(0, "*if* a *then*", true),
+                line(1, "b", true),
+                line(2, "c", true),
+                line(0, "d", true),
+                line(0, "e", true),
+                line(0, "f", true),
+            ]
+        );
+        assert_eq!(read("1. a\n2. b").len(), 2);
     }
 }

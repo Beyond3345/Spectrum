@@ -9,13 +9,14 @@ use regex::{Captures, Regex};
 use spectrum_compile::LatexEngine;
 
 use crate::js::trim;
+use crate::latex_read::environments;
 use crate::service::checks::{
     CheckMessage, Checks, Count, FLOAT_KINDS, LabelCheck, WordCheck, cited_keys, cited_pages,
     coverage, last_pass, latex_floats, latex_prose, lost_words, mask_typst, numbered_equations,
     use_check, words_of,
 };
 use crate::service::compile::{Compiled, ConvertOptions, compile_scratch, typst_query};
-use crate::to_latex::{re, typst_prose};
+use crate::to_latex::{re, typst_algorithms, typst_prose};
 use crate::typst_read::Uses;
 
 /// One file of the document, for the checks: its Typst and what it uses, and where its LaTeX is.
@@ -224,11 +225,25 @@ impl Recheck {
         let typst = typst.join("\n");
         let typst = OUTLINE.replace_all(&typst, " ");
         let typst = UNIT.replace_all(&typst, |m: &Captures<'_>| m[1].to_owned());
-        let before = words_of(&mask_typst(&typst));
+        let mut before = words_of(&mask_typst(&typst));
         let mut after = words_of(&latex_prose(&out, &TEXT_COMMANDS.map(str::to_owned)));
         for drawn in &self.drawn {
             after.extend(words_of(&mask_typst(&typst_prose(drawn))));
         }
+        // pseudocode, but for the keywords, which are commands in LaTeX
+        let keyword = |word: &String| ALGORITHM_WORDS.contains(&word.to_lowercase().as_str());
+        for algorithm in self.files.iter().flat_map(|f| typst_algorithms(&f.text)) {
+            before.extend(words_of(&mask_typst(&algorithm)));
+        }
+        for algorithm in environments(latex, &["algorithmic"]) {
+            let said = ALGORITHM_COMMAND.replace_all(&algorithm.body, " ");
+            after.extend(words_of(&latex_prose(
+                &said,
+                &TEXT_COMMANDS.map(str::to_owned),
+            )));
+        }
+        before.retain(|w| !keyword(w));
+        after.retain(|w| !keyword(w));
         WordCheck {
             coverage: coverage(&before, &after),
             lowest_section: None,
@@ -237,6 +252,32 @@ impl Recheck {
     }
 }
 
+static ALGORITHM_COMMAND: LazyLock<Regex> = LazyLock::new(|| {
+    re(
+        r"\\(?:State|If|ElsIf|Else|While|ForAll|For|Repeat|Until|Loop|Function|Procedure|Require|Ensure|Return|Comment|Call|End[A-Z][a-z]+)\b",
+    )
+});
+const ALGORITHM_WORDS: [&str; 19] = [
+    "if",
+    "else",
+    "then",
+    "while",
+    "do",
+    "for",
+    "all",
+    "each",
+    "repeat",
+    "until",
+    "loop",
+    "function",
+    "procedure",
+    "return",
+    "end",
+    "input",
+    "output",
+    "require",
+    "ensure",
+];
 // the commands whose argument the converter keeps as text itself (2.8's TEXT_COMMANDS), and
 // pandoc's #underline, #strike, #highlight, #hide, #sub and #super
 const TEXT_COMMANDS: [&str; 13] = [

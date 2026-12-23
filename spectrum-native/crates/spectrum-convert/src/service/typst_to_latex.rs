@@ -356,6 +356,25 @@ pub(super) fn finish_project(project: &mut Project, doc: &str) -> (Vec<Region>, 
     (regions, main)
 }
 
+/// A picture back in its figure as TikZ no longer needs the PDF and the document it was compiled
+/// from.
+fn drop_drawn_again(staging: &Path, ctx: &Ctx, latex_text: &str) {
+    for (pdf, source) in &ctx.tex_sources {
+        let stem = swap_extension(pdf, ".pdf", "").unwrap_or_else(|| pdf.clone());
+        if source.picture.is_none()
+            || !ctx.used.has(&format!("picture:{pdf}"))
+            || latex_text.contains(&stem)
+        {
+            continue;
+        }
+        for rel in [pdf.clone(), format!("{stem}.tex")] {
+            if let Some(path) = safe_join(staging, &rel) {
+                let _ = std::fs::remove_file(path);
+            }
+        }
+    }
+}
+
 /// The Typst document doc of the project at root as a LaTeX project in staging (an empty folder).
 /// `on_step` hears each step as it starts. `options.engine`: the LaTeX engine that checks the
 /// result.
@@ -418,24 +437,8 @@ pub async fn typst_to_latex(
     for file in &prepared[1..] {
         write(staging, &file.out, file.latex.as_bytes())?;
     }
-    // a picture back in its figure as TikZ no longer needs the PDF and the document it was
-    // compiled from
     let latex: Vec<String> = prepared.iter().map(|f| f.latex.clone()).collect();
-    let latex_text = latex.join("\n");
-    for (pdf, source) in &ctx.tex_sources {
-        let stem = swap_extension(pdf, ".pdf", "").unwrap_or_else(|| pdf.clone());
-        if source.picture.is_none()
-            || !ctx.used.has(&format!("picture:{pdf}"))
-            || latex_text.contains(&stem)
-        {
-            continue;
-        }
-        for rel in [pdf.clone(), format!("{stem}.tex")] {
-            if let Some(path) = safe_join(staging, &rel) {
-                let _ = std::fs::remove_file(path);
-            }
-        }
-    }
+    drop_drawn_again(staging, &ctx, &latex.join("\n"));
 
     on_step("Checking");
     let recheck = Recheck {

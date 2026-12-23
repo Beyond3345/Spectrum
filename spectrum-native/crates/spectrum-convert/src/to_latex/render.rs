@@ -119,22 +119,7 @@ impl Assembler<'_> {
                 let body = self.piece_text(Some(*body));
                 format!("\\clearpage{style}\n{body}\n\\clearpage")
             }
-            Kind::Picture { picture, inline } => {
-                // a drawing outside any figure, in its line or a block of its own
-                self.ctx.used.add("graphicx");
-                let image = match self.ctx.pictures.get(*picture) {
-                    Some(p) if p.ok => format!("\\includegraphics{{{}}}", p.pdf),
-                    p => format!(
-                        "\\fbox{{Picture not converted: {}}}",
-                        escape_tex_text(p.map_or("", |p| &p.typ))
-                    ),
-                };
-                if *inline {
-                    image
-                } else {
-                    format!("\\begin{{center}}\n  {image}\n\\end{{center}}")
-                }
-            }
+            Kind::Picture { picture, inline } => self.picture(*picture, *inline),
             Kind::Outline(kind) => format!("\\{kind}"),
             Kind::Bibliography => {
                 self.ctx.bibliography_placed = true;
@@ -189,6 +174,23 @@ impl Assembler<'_> {
                 align,
                 cells,
             } => self.columns(widths, align, cells),
+        }
+    }
+
+    /// A drawing outside any figure, in its line or a block of its own.
+    fn picture(&mut self, picture: usize, inline: bool) -> String {
+        self.ctx.used.add("graphicx");
+        let image = match self.ctx.pictures.get(picture) {
+            Some(p) if p.ok => format!("\\includegraphics{{{}}}", p.pdf),
+            p => format!(
+                "\\fbox{{Picture not converted: {}}}",
+                escape_tex_text(p.map_or("", |p| &p.typ))
+            ),
+        };
+        if inline {
+            image
+        } else {
+            format!("\\begin{{center}}\n  {image}\n\\end{{center}}")
         }
     }
 

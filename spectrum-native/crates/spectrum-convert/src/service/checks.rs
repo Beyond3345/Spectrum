@@ -187,7 +187,7 @@ pub(crate) fn cited_keys(latex: &str) -> Vec<String> {
 pub(crate) fn cited_pages(latex: &str) -> String {
     citations(latex)
         .flat_map(|sources| PAGE.captures_iter(sources))
-        .map(|m| format!("\n{}", &m[1]))
+        .flat_map(|m| ["\n".to_owned(), m[1].to_owned()])
         .collect()
 }
 

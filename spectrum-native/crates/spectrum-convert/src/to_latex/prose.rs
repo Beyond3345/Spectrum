@@ -34,6 +34,20 @@ fn cuts(node: &Node, facts: &Facts, cut: &mut Vec<(usize, usize)>) {
     }
 }
 
+/// The pseudocode of a Typst file's figures, which [`typst_prose`] leaves out: each figure's.
+pub(crate) fn typst_algorithms(text: &str) -> Vec<String> {
+    let root = parse_typst(text);
+    find_all(&root, &mut |n, _| n.is(SyntaxKind::FuncCall))
+        .into_iter()
+        .filter_map(|n| call_of(Some(n)))
+        .filter(|c| {
+            c.name.as_deref() == Some("figure")
+                && string_of(c.named("kind")).as_deref() == Some("algorithm")
+        })
+        .filter_map(|c| Some(typst_prose(&format!("#[#{}]", c.positional(0)?.text()))))
+        .collect()
+}
+
 /// A Typst file's prose for the word check: without its rules and definitions, comments, raw
 /// text, title block, pseudocode and the drawings a package makes, whose words the LaTeX keeps in
 /// its preamble, in algorithmic or in a picture, which the check leaves out there too.

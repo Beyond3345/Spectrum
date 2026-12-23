@@ -218,10 +218,11 @@ pub(crate) fn figure_record(call: &Call<'_>, st: &mut State, ctx: &mut Ctx) -> O
     }
     .to_owned();
     let kind = call.named("kind");
-    if string_of(kind).as_deref().or(kind.map(Node::text)) == Some("algorithm") {
-        return Some(algorithm_record(body, caption, placement, st, ctx));
+    let algorithm = string_of(kind).as_deref().or(kind.map(Node::text)) == Some("algorithm");
+    if algorithm && let Some(kind) = algorithm_record(body, caption, &placement, st, ctx) {
+        return Some(kind);
     }
-    if body.is(SyntaxKind::Raw) {
+    if body.is(SyntaxKind::Raw) && !algorithm {
         let m = RAW_BLOCK.captures(trim(body.text()));
         ctx.used.add("code");
         let lang = m
@@ -317,8 +318,8 @@ pub(crate) fn figure_record(call: &Call<'_>, st: &mut State, ctx: &mut Ctx) -> O
         },
     });
     let env = float_env(kind, body);
-    if env == "table" {
-        drawn_note("table", body, st, ctx);
+    if env != "figure" {
+        drawn_note(env, body, st, ctx);
     }
     Some(Kind::Figure(Figure {
         layout: Layout::Picture {
