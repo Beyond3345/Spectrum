@@ -30,7 +30,6 @@ use rmcp::transport::streamable_http_client::StreamableHttpClientTransportConfig
 use rmcp::{RoleClient, ServiceExt};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use tokio::io::AsyncReadExt;
 use tokio_util::sync::CancellationToken;
 
 use crate::agent::ExtraTool;
@@ -379,19 +378,15 @@ impl McpServers {
         .await
         .map_err(|e| McpError::Invalid(e.to_string()))?;
         let stderr = Arc::new(Mutex::new(String::new()));
-        if let Some(mut err) = child.stderr.take() {
+        if let Some(err) = child.stderr.take() {
             let kept = stderr.clone();
             tokio::spawn(async move {
-                let mut chunk = [0u8; 4096];
-                while let Ok(n @ 1..) = err.read(&mut chunk).await {
+                crate::output::read_text(err, |more| {
                     let mut text = kept.lock();
-                    text.push_str(&String::from_utf8_lossy(&chunk[..n]));
-                    let over = text.len().saturating_sub(4000);
-                    let cut = (over..=text.len())
-                        .find(|at| text.is_char_boundary(*at))
-                        .unwrap_or(0);
-                    text.drain(..cut);
-                }
+                    text.push_str(more);
+                    crate::output::keep_end(&mut text, 4000);
+                })
+                .await;
             });
         }
         let (Some(stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {

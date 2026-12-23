@@ -102,23 +102,15 @@ static TESTS: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 fn stderr_tail(child: &mut AgentChild) -> Arc<Mutex<String>> {
     let tail = Arc::new(Mutex::new(String::new()));
-    if let Some(mut err) = child.stderr.take() {
+    if let Some(err) = child.stderr.take() {
         let kept = tail.clone();
         tokio::spawn(async move {
-            use tokio::io::AsyncReadExt as _;
-            let mut buf = [0u8; 4096];
-            while let Ok(n) = err.read(&mut buf).await {
-                if n == 0 {
-                    break;
-                }
+            crate::output::read_text(err, |text| {
                 let mut t = kept.lock();
-                t.push_str(&String::from_utf8_lossy(&buf[..n]));
-                let over = t.len().saturating_sub(12_000);
-                if over > 0 {
-                    let cut = t.ceil_char_boundary(over);
-                    t.drain(..cut);
-                }
-            }
+                t.push_str(text);
+                crate::output::keep_end(&mut t, 12_000);
+            })
+            .await;
         });
     }
     tail

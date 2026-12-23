@@ -7,11 +7,11 @@ use std::sync::Arc;
 use futures::future::BoxFuture;
 use parking_lot::Mutex;
 use serde_json::{Map, Value, json};
-use tokio::io::AsyncReadExt;
 use tokio::sync::{mpsc, oneshot};
 
 use super::{AcpClient, RpcError};
 use crate::agent::{Picture, skill_text, untrusted};
+use crate::output::{keep_end, read_text};
 use crate::sandbox::{
     AgentChild, FileHelper, FileOp, SpawnOptions, agent_file, spawn_agent_process,
 };
@@ -553,25 +553,18 @@ impl SessionClient {
         drop(child.stdin.take());
         let output = Arc::new(Mutex::new((String::new(), false)));
         let mut readers = Vec::new();
-        for mut stream in [child.stdout.take(), child.stderr.take()]
+        for stream in [child.stdout.take(), child.stderr.take()]
             .into_iter()
             .flatten()
         {
             let kept = output.clone();
             readers.push(tokio::spawn(async move {
-                let mut chunk = [0u8; 4096];
-                while let Ok(n @ 1..) = stream.read(&mut chunk).await {
+                read_text(stream, |text| {
                     let mut out = kept.lock();
-                    out.0.push_str(&String::from_utf8_lossy(&chunk[..n]));
-                    if out.0.len() > MAX_OUTPUT {
-                        let over = out.0.len() - MAX_OUTPUT;
-                        let cut = (over..=out.0.len())
-                            .find(|at| out.0.is_char_boundary(*at))
-                            .unwrap_or(0);
-                        out.0.drain(..cut);
-                        out.1 = true;
-                    }
-                }
+                    out.0.push_str(text);
+                    out.1 |= keep_end(&mut out.0, MAX_OUTPUT);
+                })
+                .await;
             }));
         }
         let (exited, exit) = tokio::sync::watch::channel(None);
