@@ -146,6 +146,28 @@ fn a_turned_instance_carries_its_pins_and_reads_back() {
     assert_eq!(sub.rotate, Some(90.));
 }
 
+/// diagram-a-11
+#[test]
+fn a_block_turned_with_other_parts_still_meets_their_wires() {
+    for step in [90., -90., 180.] {
+        let mut model = picture();
+        let id = group(&mut model, &picks(&["e1", "e2"]), &placeholder_shape).unwrap_or_default();
+        // the wire ends where the pin is, without holding it
+        if let Some(Element::Wire(wire)) = model.elements.iter_mut().find(|el| el.id() == "e3") {
+            wire.points[0] = End::Point(P::new(8., 0.));
+        }
+        let picked = picks(&[id.as_str(), "e3"][..]);
+        super::super::edit::rotate(&mut model, &picked, step, &placeholder_shape);
+        let pin = Locator::new(&model, &placeholder_shape).pos(&End::pin(&id, "p2"));
+        let Some(Element::Wire(wire)) = model.find("e3") else {
+            panic!("no outer wire")
+        };
+        let end = wire.points[0].point().unwrap_or_default();
+        let off = (pin.x - end.x).hypot(pin.y - end.y);
+        assert!(off < 1e-9, "{step}: {pin:?}, {end:?}");
+    }
+}
+
 #[test]
 fn a_block_reads_from_json_and_a_definitions_instances_follow_it() {
     let mut model = picture();
