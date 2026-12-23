@@ -22,11 +22,11 @@ use spectrum_theme::SpectrumTheme;
 use spectrum_ui::i18n::editor::Key as T;
 use spectrum_ui::i18n::{Locale, Message as _};
 use spectrum_ui::tr;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 /// Logical pixels per PDF point: maths at about the editor's text size.
 const MATHS_SCALE: f32 = 1.45;
@@ -36,6 +36,36 @@ const FIGURE_SCALE: f32 = 1.25;
 const FIGURE_PAUSE: Duration = Duration::from_secs(1);
 /// Maths renderings kept.
 const CACHE: usize = 200;
+
+/// What the preamble of `main` is made of besides its own bytes: the files it `\input`s, and the project's own
+/// packages and classes, each with when it changed and its size.
+fn preamble_stamps(
+    root: &Path,
+    main: &Path,
+    files: &HashSet<PathBuf>,
+) -> BTreeSet<(PathBuf, Option<SystemTime>, u64)> {
+    // ponytail: every package of the project counts, not only those the preamble loads
+    let mut used: BTreeSet<PathBuf> = files
+        .iter()
+        .filter(|f| {
+            f.extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("sty") || e.eq_ignore_ascii_case("cls"))
+        })
+        .cloned()
+        .collect();
+    spectrum_editor::insert::preamble_inputs(main, files, false, |file| {
+        used.insert(file.to_path_buf());
+        std::fs::read_to_string(root.join(file)).ok()
+    });
+    used.remove(main);
+    used.into_iter()
+        .map(|file| {
+            let meta = std::fs::metadata(root.join(&file)).ok();
+            let changed = meta.as_ref().and_then(|m| m.modified().ok());
+            (file, changed, meta.map_or(0, |m| m.len()))
+        })
+        .collect()
+}
 
 /// What a preview came to.
 #[derive(Clone)]
@@ -241,8 +271,11 @@ impl WorkspaceView {
         } else {
             self.preview_main(rel)
         };
-        // the preamble as saved: a key of its bytes, the maths, its kind and the colours
-        let preamble_file = (!markdown).then(|| self.root.join(&main));
+        // the preamble as saved: a key of its bytes, the files it is made of, the maths, its kind and the colours
+        let preamble: Option<(PathBuf, HashSet<PathBuf>)> = (!markdown).then(|| {
+            let files = self.items.iter().filter(|i| !i.is_dir());
+            (main.clone(), files.map(|i| i.rel.clone()).collect())
+        });
         let engine = if markdown {
             LatexEngine::Auto
         } else {
@@ -258,12 +291,21 @@ impl WorkspaceView {
         let locale = spectrum_ui::locale(cx);
         let editor = editor.downgrade();
         self.previews.maths_task = Some(cx.spawn_in(window, async move |this, cx| {
-            let read = cx
+            let project = root.clone();
+            let (read, stamps) = cx
                 .background_executor()
-                .spawn(async move { preamble_file.and_then(|f| std::fs::read_to_string(f).ok()) })
+                .spawn(async move {
+                    let Some((main, files)) = preamble else {
+                        return (None, BTreeSet::new());
+                    };
+                    (
+                        std::fs::read_to_string(project.join(&main)).ok(),
+                        preamble_stamps(&project, &main, &files),
+                    )
+                })
                 .await;
             let mut hasher = std::collections::hash_map::DefaultHasher::new();
-            (&read, &tex, display, engine.name()).hash(&mut hasher);
+            (&read, &stamps, &tex, display, engine.name()).hash(&mut hasher);
             colours.0.map(f32::to_bits).hash(&mut hasher);
             colours.1.map(f32::to_bits).hash(&mut hasher);
             let key = hasher.finish();
@@ -317,10 +359,13 @@ impl WorkspaceView {
                 }
             };
             let _ = this.update(cx, |this, cx| {
-                if this.previews.maths.len() >= CACHE {
-                    this.previews.maths.clear();
+                // a note isn't kept: what stopped it (an engine not ready, a file missing) may be over
+                if matches!(shown, Rendered::Image(_)) {
+                    if this.previews.maths.len() >= CACHE {
+                        this.previews.maths.clear();
+                    }
+                    this.previews.maths.insert(key, shown.clone());
                 }
-                this.previews.maths.insert(key, shown.clone());
                 if let Some(editor) = editor.upgrade() {
                     editor.update(cx, |editor, cx| match shown {
                         Rendered::Image(image) => {
@@ -449,7 +494,7 @@ impl WorkspaceView {
         cx.notify();
     }
 
-    /// How many maths renderings are kept (pictures and notes).
+    /// How many maths renderings are kept.
     pub fn maths_rendered(&self) -> usize {
         self.previews.maths.len()
     }
@@ -576,6 +621,36 @@ mod tests {
         assert!(svg.contains(r#"width="2" height="1""#));
         assert!(svg.contains("data:image/png;base64,"));
         assert!(crisp(4, 2, vec![0; 3]).is_none());
+    }
+
+    /// workspace-33, from the 3.1 audit.
+    #[test]
+    fn a_maths_preview_notices_a_changed_macros_file_or_package() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let write = |rel: &str, text: &str| std::fs::write(root.join(rel), text).unwrap();
+        write(
+            "main.tex",
+            "\\documentclass{article}\n\\input{macros}\n\\begin{document}\n\\input{one}\n\\end{document}\n",
+        );
+        write("macros.tex", "\\newcommand{\\R}{x}\n");
+        write("one.tex", "text\n");
+        write("house.sty", "% nothing yet\n");
+        let files: HashSet<PathBuf> = ["main.tex", "macros.tex", "one.tex", "house.sty"]
+            .into_iter()
+            .map(PathBuf::from)
+            .collect();
+        let stamps = || preamble_stamps(root, Path::new("main.tex"), &files);
+        let before = stamps();
+        assert_eq!(before, stamps());
+        // the text of the document is no part of it
+        write("one.tex", "more text\n");
+        assert_eq!(before, stamps());
+        write("macros.tex", "\\newcommand{\\R}{x}\\newcommand{\\Q}{y}\n");
+        let macros = stamps();
+        assert_ne!(before, macros);
+        write("house.sty", "\\newcommand{\\Z}{z}\n");
+        assert_ne!(macros, stamps());
     }
 
     #[test]
