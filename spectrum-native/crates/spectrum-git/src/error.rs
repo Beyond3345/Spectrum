@@ -30,6 +30,11 @@ pub enum GitError {
     /// Spectrum leaves the repository alone, or won't do what was asked, for the reason given.
     #[error("{0}")]
     Refused(String),
+    /// The project is in a sync app's folder, where a repository would come to harm: the app offers to move it.
+    #[error(
+        "This folder is in {provider}, and sync apps damage Git repositories. Move it out of {provider} first."
+    )]
+    InSyncFolder { provider: &'static str },
     /// A file changed while a pull wrote; nothing was left half done and it can be tried again.
     #[error("A file changed while it was being pulled. Spectrum tries again shortly.")]
     Changed,
@@ -98,6 +103,9 @@ impl GitError {
             Self::Busy => K::Busy,
             Self::LinkFirst { owner, repo } => {
                 return notice_fill(K::LinkFirst, &[("owner", owner), ("repo", repo)]);
+            }
+            Self::InSyncFolder { provider } => {
+                return notice_fill(K::InSyncFolder, &[("provider", provider)]);
             }
             Self::HalfDone { why, files } => {
                 return notice_fill(K::PullHalfDone, &[("error", why), ("files", files)]);

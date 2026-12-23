@@ -213,8 +213,8 @@ fn finish(
             window,
             cx,
         ),
-        (_, Err(GitError::Refused(why))) if why.contains("sync apps damage") => {
-            ask_move(project, Some(why), after, window, cx);
+        (_, Err(err @ GitError::InSyncFolder { .. })) => {
+            ask_move(project, Some(err.words()), after, window, cx);
         }
         (_, Err(err)) => {
             show_notice(window, cx, &err.notice(), Tone::Error);

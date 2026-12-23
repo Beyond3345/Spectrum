@@ -292,11 +292,16 @@ async fn a_sync_apps_folder_is_refused_and_says_which() {
     }];
     let refused = w.engine.back_up(&a, &now()).await.unwrap_err();
     assert!(
-        matches!(&refused, GitError::Refused(m) if m.contains("in Dropbox") && m.contains("Move it out")),
+        matches!(&refused, GitError::InSyncFolder { .. })
+            && refused.to_string().contains("in Dropbox")
+            && refused.to_string().contains("Move it out"),
         "{refused}"
     );
     assert!(!a.join(".git").exists(), "nothing was made");
-    assert!(matches!(w.engine.initialise(&a), Err(GitError::Refused(_))));
+    assert!(matches!(
+        w.engine.initialise(&a),
+        Err(GitError::InSyncFolder { .. })
+    ));
     let status = w.engine.status(&a).await.unwrap();
     assert_eq!(status.sync_folder.as_deref(), Some("Dropbox"));
     assert!(!status.linked && !status.repo);

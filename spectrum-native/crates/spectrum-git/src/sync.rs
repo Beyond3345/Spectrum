@@ -162,13 +162,9 @@ fn refuse_repo(root: &Path) -> Result<()> {
 impl ProjectSync {
     fn refuse_sync_folder(&self, folder: &Path) -> Result<()> {
         match place_of(folder, &self.home, &self.sync_roots) {
-            Some(p) => {
-                let label = p.provider.label();
-                Err(GitError::Refused(notice_fill(
-                    K::InSyncFolder,
-                    &[("provider", &label)],
-                )))
-            }
+            Some(p) => Err(GitError::InSyncFolder {
+                provider: p.provider.label(),
+            }),
             None => Ok(()),
         }
     }
