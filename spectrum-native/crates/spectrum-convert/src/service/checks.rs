@@ -375,6 +375,8 @@ static PDF_STRING: LazyLock<Regex> = LazyLock::new(|| {
     regex(r"(\\texorpdfstring\s*\{(?:[^{}]|\{[^{}]*\})*\})(\s*\{(?:[^{}]|\{[^{}]*\})*\})")
 });
 
+static FORMULA: LazyLock<Regex> = LazyLock::new(|| regex(r"\\ce\{(?:[^{}]|\{[^{}]*\})*\}"));
+
 /// LaTeX with its pictures, code, web addresses and maths blanked too, which the word check leaves out on both
 /// sides, then masked. texts: commands whose last argument is text, `\fbox{Reset}`, which the mask
 /// would take for a key: their command and other arguments go.
@@ -405,6 +407,19 @@ pub(crate) fn latex_prose(text: &str, texts: &[String]) -> String {
     out = PDF_STRING
         .replace_all(&out, |c: &regex::Captures<'_>| {
             format!("{}{}", &c[1], " ".repeat(c[2].len()))
+        })
+        .into_owned();
+    // the spelling mask takes a formula for no words, but its letters come over as text: `\ce{NO3^-}`, NO#sub[3]
+    out = FORMULA
+        .replace_all(&out, |c: &regex::Captures<'_>| {
+            let letter = |b: u8| {
+                if b.is_ascii_alphabetic() {
+                    char::from(b)
+                } else {
+                    ' '
+                }
+            };
+            format!("    {}", c[0][4..].bytes().map(letter).collect::<String>())
         })
         .into_owned();
     let names: Vec<&str> = texts
