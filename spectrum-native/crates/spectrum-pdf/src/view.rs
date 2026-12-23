@@ -33,6 +33,7 @@ use gpui_kit::{
     div, img, point, prelude::*, px, rgb,
 };
 use spectrum_theme::SpectrumTheme;
+use spectrum_ui::PANEL_CORNER;
 use spectrum_ui::input::{InputEvent, InputState};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -60,6 +61,10 @@ gpui_kit::actions!(
 /// What the app adds to the PDF pane's bar (Download, Live, the document's name): drawn at its
 /// right, before the ··· menu; told whether a PDF shows. Never read the panel in it (it is drawing).
 pub type Accessory = Rc<dyn Fn(bool, &mut Window, &mut App) -> AnyElement>;
+
+/// What the pane shows while there is no PDF and nothing went wrong (the app's Compile button, or that a
+/// compile is running). Never read the panel in it (it is drawing).
+pub type Empty = Rc<dyn Fn(&mut Window, &mut App) -> AnyElement>;
 
 /// 2.8's shortcuts in the `PdfPanel` context: Cmd (Ctrl) = / − to zoom, 0 fit width, 9 fit page,
 /// F to find; Page Up / Down, Home and End go through the pages.
@@ -206,6 +211,7 @@ pub struct PdfPanel {
     thumb_jobs: HashMap<usize, Task<()>>,
     thumb_scroll: ScrollHandle,
     accessory: Option<Accessory>,
+    empty: Option<Empty>,
     /// The text selection, notes and the right-click menu's place.
     marks: marks::Marks,
 }
@@ -254,6 +260,7 @@ impl PdfPanel {
             thumb_jobs: HashMap::new(),
             thumb_scroll: ScrollHandle::new(),
             accessory: None,
+            empty: None,
             marks: marks::Marks::default(),
             engine: PdfEngine::shared(),
             shown: None,
@@ -333,6 +340,12 @@ impl PdfPanel {
     /// What the bar shows at its right before the ··· menu (the app's Download, Live and the like).
     pub fn set_accessory(&mut self, accessory: Accessory, cx: &mut Context<Self>) {
         self.accessory = Some(accessory);
+        cx.notify();
+    }
+
+    /// What the pane shows while there is no PDF.
+    pub fn set_empty(&mut self, empty: Empty, cx: &mut Context<Self>) {
+        self.empty = Some(empty);
         cx.notify();
     }
 
@@ -816,7 +829,7 @@ pub(crate) fn to_image(bitmap: Bitmap) -> Option<Image> {
 }
 
 /// The pane's message (no PDF yet, or why it can't show): wraps in a narrow pane rather than running off its edges.
-fn message_box(text: String, theme: &SpectrumTheme) -> impl IntoElement {
+fn message_box<E: IntoElement>(message: E, theme: &SpectrumTheme) -> impl IntoElement + use<E> {
     div()
         .size_full()
         .flex()
@@ -830,7 +843,7 @@ fn message_box(text: String, theme: &SpectrumTheme) -> impl IntoElement {
                 .text_center()
                 .text_size(px(13.))
                 .text_color(theme.text_secondary)
-                .child(text),
+                .child(message),
         )
 }
 
@@ -875,12 +888,17 @@ impl Render for PdfPanel {
         let locale = spectrum_ui::locale(cx);
         let message = match (&self.engine, &self.shown) {
             (Err(e), _) => Some(e.message(locale)),
-            (Ok(_), None) => Some(self.error.as_ref().map_or_else(
-                || spectrum_ui::tr(cx, spectrum_ui::i18n::pdf::Key::CompileToSee).to_owned(),
-                |e| e.message(locale),
-            )),
+            (Ok(_), None) => self.error.as_ref().map(|e| e.message(locale)),
             (Ok(_), Some(_)) => None,
         };
+        let empty = (self.shown.is_none() && message.is_none()).then(|| {
+            let inside = match self.empty.clone() {
+                Some(draw) => draw(window, cx),
+                None => spectrum_ui::tr(cx, spectrum_ui::i18n::pdf::Key::CompileToSee)
+                    .into_any_element(),
+            };
+            message_box(inside, &theme)
+        });
         if let Some(mut doc) = self.shown.clone()
             && self.viewport.size.width > px(0.)
         {
@@ -958,6 +976,8 @@ impl Render for PdfPanel {
                                 .size_full()
                                 .overflow_hidden()
                                 .bg(theme.bg_subtle)
+                                .rounded_br(px(PANEL_CORNER))
+                                .when(self.sidebar_shown == 0., |d| d.rounded_bl(px(PANEL_CORNER)))
                                 .when(self.over_link, Styled::cursor_pointer)
                                 .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
                                 .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))
@@ -967,6 +987,7 @@ impl Render for PdfPanel {
                                 .child(measure)
                                 .children(pages)
                                 .when_some(message, |d, text| d.child(message_box(text, &theme)))
+                                .children(empty)
                                 .map(|d| Self::with_page_menu(d, cx)),
                         )
                         .children(find_bar),

@@ -12,7 +12,7 @@ use gpui_kit::{
 };
 use spectrum_theme::SpectrumTheme;
 use spectrum_ui::i18n::pdf::Key as T;
-use spectrum_ui::{Segmented, tr};
+use spectrum_ui::{Segmented, SpectrumIcon, tr};
 
 /// Which list the sidebar shows (kept with the project's layout).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -28,6 +28,9 @@ pub enum SidebarTab {
 pub(super) fn sidebar_width(pane: f32) -> f32 {
     (pane * 0.4).clamp(120., 188.)
 }
+
+/// The width from which the tabs' names fit with a count on Notes; below it they are icons.
+const TAB_WORDS_FROM: f32 = 180.;
 
 /// Thumbnails kept at once (each is a few hundred kB).
 const KEPT_THUMBS: usize = 40;
@@ -118,23 +121,36 @@ impl PdfPanel {
             .border_r_1()
             .border_color(theme.border)
             .bg(theme.bg_panel)
+            .rounded_bl(px(spectrum_ui::PANEL_CORNER))
             .child(
                 div().flex_none().p(px(6.)).flex().justify_center().child(
-                    Segmented::new("pdf-sidebar-tabs")
-                        .item(tr(cx, T::Contents))
-                        .item(tr(cx, T::Pages))
-                        .item(tr(cx, T::Notes))
-                        .count(2, self.marks.notes.len())
-                        .selected(match tab {
-                            SidebarTab::Contents => 0,
-                            SidebarTab::Pages => 1,
-                            SidebarTab::Notes => 2,
-                        })
-                        .on_select(move |&ix, _, cx| {
-                            let tab = [SidebarTab::Contents, SidebarTab::Pages, SidebarTab::Notes]
-                                [ix.min(2)];
-                            let _ = weak.update(cx, |p, cx| p.set_sidebar(true, tab, cx));
-                        }),
+                    [
+                        (T::Contents, SpectrumIcon::PdfOutline),
+                        (T::Pages, SpectrumIcon::ViewGrid),
+                        (T::Notes, SpectrumIcon::PdfNote),
+                    ]
+                    .into_iter()
+                    .fold(
+                        Segmented::new("pdf-sidebar-tabs").fill(),
+                        |tabs, (name, glyph)| {
+                            if width >= TAB_WORDS_FROM {
+                                tabs.item(tr(cx, name))
+                            } else {
+                                tabs.icon_item(glyph, tr(cx, name))
+                            }
+                        },
+                    )
+                    .count(2, self.marks.notes.len())
+                    .selected(match tab {
+                        SidebarTab::Contents => 0,
+                        SidebarTab::Pages => 1,
+                        SidebarTab::Notes => 2,
+                    })
+                    .on_select(move |&ix, _, cx| {
+                        let tab =
+                            [SidebarTab::Contents, SidebarTab::Pages, SidebarTab::Notes][ix.min(2)];
+                        let _ = weak.update(cx, |p, cx| p.set_sidebar(true, tab, cx));
+                    }),
                 ),
             )
             .child(list)

@@ -19,6 +19,10 @@ use spectrum_theme::SpectrumTheme;
 use spectrum_ui::menu::{MenuKey, MenuNav, MenuRow, MenuStep};
 use spectrum_ui::{SpectrumIcon, TITLE_BAR_HEIGHT, card, icon, shortcut_label, tr, tr_fill};
 
+const MENU_WIDTH: f32 = 272.;
+/// The kit's own right margin for messages.
+const NOTICE_RIGHT: f32 = 16.;
+
 /// "As you type" (Typst only), as 2.8 stores it.
 const AS_YOU_TYPE: f64 = 0.3;
 
@@ -461,7 +465,7 @@ impl WorkspaceView {
     pub(super) fn compile_menu_card(
         &self,
         theme: &SpectrumTheme,
-        window: &Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let (hover, tick) = (theme.bg_hover, theme.text_secondary);
@@ -550,6 +554,16 @@ impl WorkspaceView {
                     .into_any_element(),
             })
             .collect();
+        // while the menu is up, messages come in beside it and not over its rows
+        window.use_keyed_state("notices-aside", cx, |_, cx| {
+            let aside = |right: f32, cx: &mut gpui_kit::App| {
+                gpui_kit::component::Theme::update(cx, |k| {
+                    k.notification.margins.right = px(right);
+                });
+            };
+            cx.defer(move |cx| aside(MENU_WIDTH + 20., cx));
+            cx.on_release(move |_, cx| aside(NOTICE_RIGHT, cx)).detach();
+        });
         card(theme)
             .id("compile-menu-card")
             .role(Role::Menu)
@@ -560,7 +574,7 @@ impl WorkspaceView {
             .absolute()
             .top(px(TITLE_BAR_HEIGHT + 2.))
             .right(px(10.))
-            .w(px(272.))
+            .w(px(MENU_WIDTH))
             .max_h(window.viewport_size().height - px(TITLE_BAR_HEIGHT + 16.))
             .overflow_y_scroll()
             .p(px(4.))

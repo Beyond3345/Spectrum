@@ -94,9 +94,11 @@ pub fn sheet(
                 .with_animation("sheet-backdrop", entrance(), Styled::opacity),
         )
         .child(
-            // the window's height bounds the wrapper, the wrapper shrinks the panel
+            // the window's size bounds the wrapper, the wrapper shrinks the panel
             div()
                 .max_h_full()
+                .max_w_full()
+                .px(px(12.))
                 .flex()
                 .flex_col()
                 .child(SheetPanel(
@@ -105,6 +107,7 @@ pub fn sheet(
                         .occlude()
                         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                         .w(px(width))
+                        .max_w_full()
                         .max_h(px(640.))
                         .min_h_0()
                         .flex()

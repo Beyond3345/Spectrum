@@ -18,9 +18,9 @@ use spectrum_lsp::ServerKind;
 use spectrum_lsp::lsp_types::{ExecuteCommandParams, request::ExecuteCommand};
 use spectrum_pdf::{PdfPanelEvent, SidebarTab, Zoom};
 use spectrum_theme::SpectrumTheme;
-use spectrum_ui::IconLabel as _;
 use spectrum_ui::i18n::pdf::Key as T;
 use spectrum_ui::menu::PopupMenuItem;
+use spectrum_ui::{IconLabel as _, KeyButton as _, PillButton};
 use spectrum_ui::{Tone, menu_button, show_notice};
 use spectrum_ui::{tr, tr_fill};
 use std::collections::BTreeMap;
@@ -875,11 +875,13 @@ impl WorkspaceView {
             return;
         }
         let weak = cx.entity().downgrade();
+        let this = weak.clone();
         self.pdf.update(cx, |pdf, cx| {
             pdf.set_accessory(
                 std::rc::Rc::new(move |shown, _window, cx| accessory(&weak, shown, cx)),
                 cx,
             );
+            pdf.set_empty(std::rc::Rc::new(move |_, cx| no_pdf_yet(&this, cx)), cx);
         });
     }
 }
@@ -904,6 +906,7 @@ fn icon_button(
         .hover(|s| s.bg(theme.bg_hover))
         .cursor_pointer()
         .icon_label(label)
+        .key_button(theme)
         .child(
             svg()
                 .path(path)
@@ -911,6 +914,28 @@ fn icon_button(
                 .text_color(theme.text_secondary),
         )
         .on_click(on_click)
+        .into_any_element()
+}
+
+/// The PDF pane before the first PDF: that a compile is running, else how to get one, with the button.
+fn no_pdf_yet(weak: &WeakEntity<WorkspaceView>, cx: &mut App) -> AnyElement {
+    if weak.read_with(cx, |ws, _| ws.compiling).unwrap_or(false) {
+        return div()
+            .child(tr(cx, spectrum_i18n::editor::Key::Compiling))
+            .into_any_element();
+    }
+    div()
+        .flex()
+        .flex_col()
+        .items_center()
+        .gap(px(12.))
+        .child(tr(cx, spectrum_i18n::pdf::Key::CompileToSee))
+        .child(
+            PillButton::primary("pdf-compile", tr(cx, spectrum_i18n::shell::Key::CmdCompile))
+                .on_click(|_, window, cx| {
+                    window.dispatch_action(Box::new(crate::actions::CompileProject), cx);
+                }),
+        )
         .into_any_element()
 }
 

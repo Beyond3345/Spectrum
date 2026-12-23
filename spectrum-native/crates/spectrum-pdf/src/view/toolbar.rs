@@ -14,7 +14,7 @@ use spectrum_theme::SpectrumTheme;
 use spectrum_ui::i18n::pdf::Key as T;
 use spectrum_ui::input::Input;
 use spectrum_ui::menu::PopupMenuItem;
-use spectrum_ui::{IconLabel as _, Segmented, icon_menu_button, pane_bar, tr};
+use spectrum_ui::{IconLabel as _, KeyButton as _, Segmented, icon_menu_button, pane_bar, tr};
 
 /// Below these pane widths the zoom pill, then the fit switch, go into the ··· menu.
 const ZOOM_FROM: f32 = 360.;
@@ -46,6 +46,7 @@ pub(super) fn tool_button(
                 .text_color(theme.text_secondary),
         )
         .icon_label(label)
+        .key_button(theme)
         .on_click(on_click)
 }
 

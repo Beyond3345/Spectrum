@@ -69,3 +69,4 @@ the crate; the ledger links here.
   struct-tree alt text: pdfium-render has no safe API for it.
 - Vectors (9c): `PdfEngine::vectors(doc, page) -> Future<Result<PageVectors { width, height, marks: Vec<PageMark::{Path(PagePath { steps:
   Vec<PathStep>, fill, stroke: Option<PathStroke> }), Text(PageWord)}> }>>`, points from the top left, y down, matrices applied; `Rgba`.
+- `PdfPanel::set_empty(Fn(&mut Window, &mut App) -> AnyElement)` draws what shows with no PDF open. Find reads a page at a time between other jobs. `presentation::open` follows the panel's `Loaded`.

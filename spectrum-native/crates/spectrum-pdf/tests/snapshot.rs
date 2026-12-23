@@ -302,6 +302,16 @@ mod mac {
             save(cx, window, &format!("pdf-selection-notes-{name}"));
             cx.update(|cx| panel.update(cx, |p, cx| p.set_sidebar(true, SidebarTab::Notes, cx)));
             save(cx, window, &format!("pdf-notes-tab-{name}"));
+            // the sidebar at its narrowest
+            let (window, panel) = open_sized(cx, mode, colour, Zoom::FitWidth, 300., "links.pdf");
+            draw(cx, window);
+            cx.update(|cx| {
+                panel.update(cx, |p, cx| {
+                    p.set_notes(vec![note("a", 90., 120., "Check this definition")], cx);
+                    p.set_sidebar(true, SidebarTab::Notes, cx);
+                });
+            });
+            save(cx, window, &format!("pdf-notes-tab-narrow-{name}"));
 
             // nothing to show: the message wraps in the narrowest pane
             cx.update(|cx| SpectrumTheme::apply(mode, ColourStyle::Spectrum, cx));

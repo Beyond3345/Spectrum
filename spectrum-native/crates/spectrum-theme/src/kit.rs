@@ -18,6 +18,9 @@ pub(crate) const FONTS: (&str, &str) = ("Segoe UI", "Consolas");
 #[cfg(not(any(target_os = "macos", windows)))]
 pub(crate) const FONTS: (&str, &str) = ("DejaVu Sans", "DejaVu Sans Mono");
 
+/// Messages' distance from the window's top: under the title bar (36) and a pane's bar in it (8 + 40).
+const NOTICE_TOP: f32 = 92.;
+
 /// Traditional Chinese (Taiwan) in the platform's own UI face for it: the system font would fall
 /// back to a Simplified Chinese face, whose glyphs differ.
 #[cfg(target_os = "macos")]
@@ -147,6 +150,8 @@ pub(crate) fn sync(theme: &SpectrumTheme, cx: &mut App) {
         k.font_family = theme.ui_font.into();
         k.radius = px(RADIUS_CONTROL);
         k.radius_lg = px(RADIUS_CARD);
+        // messages come in under the title bar and a pane's bar, whose buttons they would cover
+        k.notification.margins.top = px(NOTICE_TOP);
 
         k.colors.background = c.bg_panel;
         k.colors.foreground = c.text;

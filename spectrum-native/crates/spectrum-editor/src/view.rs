@@ -216,6 +216,7 @@ pub struct EditorView {
     rows: RowIndex,
     /// The folds that are closed, by start line.
     folded: Vec<FoldRange>,
+    pub(crate) bottom_corners: Pixels,
     cache: LayoutCache,
     highlights: Highlights,
     look: Option<Look>,
@@ -307,6 +308,7 @@ impl EditorView {
             selections: SelectionSet::default(),
             focus_handle,
             rows: RowIndex::new(vec![1; lines]),
+            bottom_corners: Pixels::ZERO,
             folded: Vec::new(),
             cache: LayoutCache::default(),
             highlights: Highlights::default(),
@@ -485,6 +487,11 @@ impl EditorView {
             hold,
         });
         cx.notify();
+    }
+
+    /// Rounds the editor's bottom corners, where a rounded panel ends with it.
+    pub fn set_bottom_corners(&mut self, radius: Pixels) {
+        self.bottom_corners = radius;
     }
 
     pub fn set_diff_hunks(&mut self, hunks: Vec<DiffHunk>, cx: &mut Context<Self>) {

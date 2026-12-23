@@ -105,6 +105,7 @@ impl AssistantPanel {
             .items_center()
             .gap(px(4.))
             .bg(theme.bg_subtle)
+            .rounded_t(px(spectrum_ui::PANEL_CORNER))
             .border_b_1()
             .border_color(theme.border)
             .child(

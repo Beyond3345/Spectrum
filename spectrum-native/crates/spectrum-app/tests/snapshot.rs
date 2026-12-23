@@ -62,6 +62,9 @@ mod mac {
     }
 
     /// Session fin-a's Files drag and drop and Save as template (F7, F8, P30).
+    mod audit_libs_a {
+        include!("snapshot/audit_libs_a.rs");
+    }
     mod fin_a {
         include!("snapshot/fin_a.rs");
     }
@@ -563,6 +566,7 @@ def f(x):
                     widths(cx, dir);
                 }),
                 Ok("checkpoints") => Some(checkpoints::screens),
+                Ok("audit-libs-a") => Some(audit_libs_a::screens),
                 Ok("parity3") => Some(parity3::screens),
                 Ok("fin-a") => Some(fin_a::screens),
                 Ok("fin-c") => Some(fin_c::screens),

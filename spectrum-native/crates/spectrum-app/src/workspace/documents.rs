@@ -376,7 +376,11 @@ impl WorkspaceView {
         cx: &mut Context<Self>,
     ) {
         let document = cx.new(|cx| SharedDocument::new(text, Language::from_path(&rel), cx));
-        let editor = cx.new(|cx| EditorView::new(document.clone(), window, cx));
+        let editor = cx.new(|cx| {
+            let mut editor = EditorView::new(document.clone(), window, cx);
+            editor.set_bottom_corners(gpui_kit::px(spectrum_ui::PANEL_CORNER));
+            editor
+        });
         let subscriptions = vec![
             cx.subscribe_in(&document, window, Self::on_document_event),
             // the maths and figure previews it asks for

@@ -658,6 +658,15 @@ impl WorkspaceView {
         theme: &SpectrumTheme,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
+        let below: Vec<AnyElement> = [
+            self.usages_panel(theme, cx)
+                .map(IntoElement::into_any_element),
+            self.figure_panel(theme, cx)
+                .map(IntoElement::into_any_element),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
         let tools_open = self.tools_open;
         let assistant_open = self.assistant_open();
         let insights_open = self.insights_open();
@@ -773,9 +782,17 @@ impl WorkspaceView {
             .when(!self.docs.is_empty(), |d| {
                 d.child(self.tab_strip(theme, cx))
             })
-            .child(div().flex_1().min_h_0().bg(theme.bg_code).child(body))
-            .children(self.usages_panel(theme, cx))
-            .children(self.figure_panel(theme, cx))
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .bg(theme.bg_code)
+                    .when(below.is_empty(), |d| {
+                        d.rounded_b(px(spectrum_ui::PANEL_CORNER))
+                    })
+                    .child(body),
+            )
+            .children(below)
     }
 
     fn pdf_pane(&mut self, theme: &SpectrumTheme, cx: &mut Context<Self>) -> AnyElement {

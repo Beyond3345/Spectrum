@@ -401,6 +401,7 @@ impl FloatsPanel {
             .px(px(10.))
             .py(px(7.))
             .bg(theme.bg_subtle)
+            .rounded_t(px(15.))
             .border_b_1()
             .border_color(theme.border)
             .child(
@@ -484,6 +485,8 @@ impl FloatsPanel {
                     .px(px(8.))
                     .py(px(4.))
                     .bg(theme.bg_subtle)
+                    .rounded_t(px(7.))
+                    .when(!open, |d| d.rounded_b(px(7.)))
                     .when(open, |d| d.border_b_1().border_color(theme.border))
                     .text_size(px(10.))
                     .text_color(theme.text_secondary)

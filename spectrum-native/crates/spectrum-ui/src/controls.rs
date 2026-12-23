@@ -20,6 +20,10 @@ pub fn panel(theme: &SpectrumTheme) -> Div {
         .overflow_hidden()
 }
 
+/// The radius of a [`panel`]'s inside corners. Its `overflow_hidden` cuts to a square, so what fills the
+/// panel's top or bottom rounds its own corners there, or pokes out past the panel's.
+pub const PANEL_CORNER: f32 = RADIUS_PANEL - 1.;
+
 /// A card inside a panel: subtle surface, 12 px corners.
 pub fn card(theme: &SpectrumTheme) -> Div {
     div()
@@ -29,7 +33,7 @@ pub fn card(theme: &SpectrumTheme) -> Div {
         .rounded(px(RADIUS_CARD))
 }
 
-/// A pane's top bar (`.mk-toolbar`): subtle surface with a bottom hairline.
+/// A pane's top bar (`.mk-toolbar`): subtle surface with a bottom hairline, the first thing in its [`panel`].
 pub fn pane_bar(theme: &SpectrumTheme) -> Div {
     div()
         .flex_none()
@@ -39,6 +43,7 @@ pub fn pane_bar(theme: &SpectrumTheme) -> Div {
         .items_center()
         .gap(px(4.))
         .bg(theme.bg_subtle)
+        .rounded_t(px(PANEL_CORNER))
         .border_b_1()
         .border_color(theme.border)
 }

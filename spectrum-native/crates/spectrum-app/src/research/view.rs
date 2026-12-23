@@ -1251,6 +1251,7 @@ impl Render for ResearchPanel {
                     .px(px(8.))
                     .py(px(6.))
                     .bg(theme.bg_subtle)
+                    .rounded_t(px(11.))
                     .border_b_1()
                     .border_color(theme.border)
                     .children(tabs)

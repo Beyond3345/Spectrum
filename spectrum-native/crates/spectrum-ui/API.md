@@ -55,3 +55,4 @@ the crate; the ledger links here.
   `Message`. The widgets' own words are `i18n::ui` (Cancel, Undo, Esc to close, Choose…, "{name} options"); `choice_menu`
   draws its "Choose…" when rendered. One-line controls (`PillButton`, `SplitButton`, `Segmented`'s choices, `key_tag`,
   `status_chip`) never wrap (Chinese breaks between any two characters); `PalettePill` never outgrows its parent.
+- `PANEL_CORNER`: the radius for what fills a `panel`'s top or bottom. GPUI's `overflow_hidden` cuts to a square, so a filled child rounds its own corners; `pane_bar` does at the top.

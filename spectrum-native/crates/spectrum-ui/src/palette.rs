@@ -245,6 +245,7 @@ impl Render for PaletteView {
             .border_color(theme.border)
             // Blueprint 10: the field on the subtle surface, "Esc to close" at its end
             .bg(theme.bg_subtle)
+            .rounded_t(px(RADIUS_CARD - 1.))
             .child(icon(self.shown().1.icon, 16., theme.text_tertiary))
             .child(
                 div()

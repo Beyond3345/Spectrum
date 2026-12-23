@@ -159,7 +159,14 @@ impl Element for EditorElement {
         self.listen(prepaint, window);
 
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
-            window.paint_quad(fill(bounds, frame.look.colours.background));
+            let foot = self.view.read(cx).bottom_corners;
+            window.paint_quad(fill(bounds, frame.look.colours.background).corner_radii(
+                gpui::Corners {
+                    bottom_left: foot,
+                    bottom_right: foot,
+                    ..gpui::Corners::default()
+                },
+            ));
             let theme = cx.global::<SpectrumTheme>().clone();
             // everything under the text needs the view; the text itself needs `cx` back
             let (carets, gutter, block, replaced) = {
