@@ -736,13 +736,9 @@ impl WorkspaceView {
             .try_global::<crate::shell::Paths>()
             .map(|p| p.0.settings_file())
         {
-            cx.background_executor()
-                .spawn(async move {
-                    if let Err(err) = settings::update_app_settings(&file, |s| f(s)) {
-                        tracing::warn!(%err, "couldn't save the grammar setting");
-                    }
-                })
-                .detach();
+            crate::saving::save_or_say(cx, move || {
+                settings::update_app_settings(&file, |s| f(s)).map_err(|e| e.notice())
+            });
         }
         self.use_settings(next, window, cx);
         self.run_grammar_check(window, cx);

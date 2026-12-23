@@ -426,15 +426,11 @@ impl JyutpingSheet {
         }
         self.saved.clone_from(&stored);
         let root = root.to_path_buf();
-        cx.background_spawn(async move {
+        crate::saving::save_or_say(cx, move || {
             let value = stored.map(|s| serde_json::to_value(s).unwrap_or_default());
-            if let Err(err) = spectrum_core::settings::update_project_settings(&root, |p| {
-                p.jyutping = value;
-            }) {
-                tracing::warn!(%err, "couldn't save the project's Jyutping");
-            }
-        })
-        .detach();
+            spectrum_core::settings::update_project_settings(&root, |p| p.jyutping = value)
+                .map_err(|e| e.notice())
+        });
     }
 
     /// Compiles the sample with the options and font, after `pause`; a newer change stops the one before.

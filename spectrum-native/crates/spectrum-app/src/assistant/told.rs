@@ -311,6 +311,7 @@ fn use_agents_md<T: Telling>(this: &T, cx: &mut Context<T>) {
             .await;
         if let Err(err) = done {
             tracing::warn!(%err, "AGENTS.md wasn't approved");
+            cx.update(|cx| crate::saving::say(&err.notice(), cx));
         }
         let _ = this.update(cx, |_, cx| refresh(cx));
     })

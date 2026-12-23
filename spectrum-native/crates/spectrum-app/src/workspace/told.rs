@@ -68,6 +68,7 @@ impl WorkspaceView {
                 .await;
             if let Err(err) = done {
                 tracing::warn!(%err, "a saved instruction file wasn't approved");
+                cx.update(|cx| crate::saving::say(&err.notice(), cx));
             }
             let _ = this.update(cx, super::WorkspaceView::refresh_told);
         })

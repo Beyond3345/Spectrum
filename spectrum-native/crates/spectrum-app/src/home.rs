@@ -350,13 +350,9 @@ impl HomeView {
 
     pub(crate) fn save_prefs(&self, cx: &mut Context<Self>) {
         let (paths, prefs) = (self.paths.clone(), self.prefs.clone());
-        cx.background_executor()
-            .spawn(async move {
-                if let Err(err) = folders::save_prefs(&paths, &prefs) {
-                    tracing::warn!(%err, "couldn't keep the Projects page's view");
-                }
-            })
-            .detach();
+        crate::saving::save_or_say(cx, move || {
+            folders::save_prefs(&paths, &prefs).map_err(|e| e.notice())
+        });
     }
 
     /// Changes the folder tree here and in the settings file. The change is made to the file's own

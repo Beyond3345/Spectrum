@@ -192,7 +192,7 @@ impl SettingsView {
     fn github_change(&mut self, sign_out: bool, repo: Option<bool>, cx: &mut Context<Self>) {
         let paths = self.paths.clone();
         cx.spawn(async move |this, cx| {
-            let status = cx
+            let (status, failed) = cx
                 .background_spawn(async move {
                     let keys = keys(&paths);
                     let auth = GitHubAuth::new(&paths, &keys);
@@ -201,12 +201,15 @@ impl SettingsView {
                     } else {
                         repo.map_or(Ok(()), |on| auth.set_settings_repo(on))
                     };
-                    if let Err(err) = done {
-                        tracing::warn!(%err, "can't change the GitHub account");
-                    }
-                    auth.status()
+                    let failed = done
+                        .err()
+                        .inspect(|err| tracing::warn!(%err, "can't change the GitHub account"));
+                    (auth.status(), failed.map(|err| err.notice()))
                 })
                 .await;
+            if let Some(notice) = failed {
+                cx.update(|cx| crate::saving::say(&notice, cx));
+            }
             let _ = this.update(cx, |this, cx| {
                 this.state.github = Some(status);
                 cx.notify();
@@ -299,7 +302,11 @@ impl SettingsView {
                     let _ = this.update(cx, |this, cx| {
                         match named {
                             Ok(name) => this.state.computer = Some(name),
-                            Err(err) => tracing::warn!(%err, "can't keep this computer's name"),
+                            Err(err) => {
+                                tracing::warn!(%err, "can't keep this computer's name");
+                                let notice = err.notice();
+                                cx.defer(move |cx| crate::saving::say(&notice, cx));
+                            }
                         }
                         // cleared, the field shows the system's name again
                         this.inputs.remove("computer-name");

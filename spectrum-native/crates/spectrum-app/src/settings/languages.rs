@@ -198,6 +198,8 @@ impl SettingsView {
             let _ = this.update(cx, |this, cx| {
                 if let Err(err) = done {
                     tracing::warn!(%err, "couldn't save the project's language list");
+                    let notice = crate::saving::couldnt_save(err.to_string());
+                    cx.defer(move |cx| crate::saving::say(&notice, cx));
                 }
                 this.load_languages(cx);
                 cx.emit(super::SettingsEvent::Changed(Box::new(

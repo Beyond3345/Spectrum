@@ -89,7 +89,11 @@ impl ResearchPanel {
     fn zotero_disconnect(&mut self, cx: &mut Context<Self>) {
         let zotero = self.zotero.clone();
         cx.spawn(async move |this, cx| {
-            let _ = spawn_tokio(async move { zotero.forget_key().await }).await;
+            // the permission is still in the keychain
+            if let Ok(Err(err)) = spawn_tokio(async move { zotero.forget_key().await }).await {
+                tracing::warn!(%err, "Zotero's key wasn't forgotten");
+                cx.update(|cx| crate::saving::say(&err.notice(), cx));
+            }
             let _ = this.update(cx, super::ResearchPanel::zotero_refresh);
         })
         .detach();

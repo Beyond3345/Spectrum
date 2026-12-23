@@ -142,25 +142,21 @@ impl WorkspaceView {
         cx.notify();
         let root = self.root.clone();
         let key = key.to_owned();
-        cx.background_executor()
-            .spawn(async move {
-                let saved = settings::update_project_settings(&root, |s| {
-                    let mut own = s
-                        .compile
-                        .take()
-                        .and_then(|v| v.as_object().cloned())
-                        .unwrap_or_default();
-                    match value {
-                        Some(v) => own.insert(key, v),
-                        None => own.remove(&key),
-                    };
-                    s.compile = Some(Value::Object(own));
-                });
-                if let Err(err) = saved {
-                    tracing::warn!(%err, "can't keep the project's compile choice");
-                }
+        crate::saving::save_or_say(cx, move || {
+            settings::update_project_settings(&root, |s| {
+                let mut own = s
+                    .compile
+                    .take()
+                    .and_then(|v| v.as_object().cloned())
+                    .unwrap_or_default();
+                match value {
+                    Some(v) => own.insert(key, v),
+                    None => own.remove(&key),
+                };
+                s.compile = Some(Value::Object(own));
             })
-            .detach();
+            .map_err(|e| e.notice())
+        });
     }
 
     /// Use for all projects: the project's choice becomes the app's default, and the project follows it.
@@ -210,15 +206,10 @@ impl WorkspaceView {
         self.options = compile_options(&defaults, Some(&own));
         cx.notify();
         if let Some(file) = cx.try_global::<Paths>().map(|p| p.0.settings_file()) {
-            cx.background_executor()
-                .spawn(async move {
-                    if let Err(err) =
-                        settings::update_app_settings(&file, |s| s.compile_defaults = defaults)
-                    {
-                        tracing::warn!(%err, "can't keep the compile switch");
-                    }
-                })
-                .detach();
+            crate::saving::save_or_say(cx, move || {
+                settings::update_app_settings(&file, |s| s.compile_defaults = defaults)
+                    .map_err(|e| e.notice())
+            });
         }
     }
 

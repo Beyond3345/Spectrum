@@ -58,6 +58,12 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::OllamaNoModels => {
             "Ollama 還沒有任何模型。請在 Ollama App 中下載，或使用 ollama pull。"
         }
+        Key::InstructionsChanged => "「{file}」在顯示後已有變更。請重新閱讀。",
+        Key::MemoryFull => "Spectrum 最多為每個專案記住 {count} 行。請先刪除一行。",
+        Key::MemoryLineGone => "這一行已不在記憶中。",
+        Key::MemoryLineEmpty => "這一行是空的。",
+        Key::MemoryOneLine => "請只寫一行。",
+        Key::MemoryTooLong => "請控制在 {count} 個字元以內。",
         Key::OllamaComNoModels => "ollama.com 沒有列出任何模型。",
         Key::TestTypeEndpoint => "請先輸入端點。",
         Key::TestNotAddress => "端點不是網址。請到「設定 › 服務供應商」檢查。",

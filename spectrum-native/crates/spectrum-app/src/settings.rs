@@ -223,22 +223,9 @@ impl SettingsView {
             .unwrap_or_else(PoisonError::into_inner)
             .push(Box::new(f));
         let (file, unwritten) = (self.paths.settings_file(), self.unwritten.clone());
-        cx.spawn(async move |_, cx| {
-            let saved = cx
-                .background_spawn(async move { write_changes(&file, &unwritten) })
-                .await;
-            if let Err(err) = saved {
-                tracing::warn!(%err, "can't save the settings");
-                cx.update(|cx| {
-                    if let Some(window) = cx.active_window() {
-                        let _ = window.update(cx, |_, window, cx| {
-                            show_notice(window, cx, &err.notice(), Tone::Error);
-                        });
-                    }
-                });
-            }
-        })
-        .detach();
+        crate::saving::save_or_say(cx, move || {
+            write_changes(&file, &unwritten).map_err(|e| e.notice())
+        });
         cx.emit(SettingsEvent::Changed(Box::new(self.settings.clone())));
         cx.notify();
     }

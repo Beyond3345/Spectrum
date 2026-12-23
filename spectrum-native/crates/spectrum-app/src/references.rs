@@ -283,17 +283,12 @@ impl ReferenceHelper {
     fn set_auto_cite(&mut self, on: bool, cx: &mut Context<Self>) {
         self.auto_cite = on;
         if let Some(paths) = self.paths.clone() {
-            cx.background_executor()
-                .spawn(async move {
-                    if let Err(err) =
-                        spectrum_core::settings::update_app_settings(&paths.settings_file(), |s| {
-                            s.auto_insert_cite = on;
-                        })
-                    {
-                        tracing::warn!(%err, "couldn't save Insert \\cite");
-                    }
+            crate::saving::save_or_say(cx, move || {
+                spectrum_core::settings::update_app_settings(&paths.settings_file(), |s| {
+                    s.auto_insert_cite = on;
                 })
-                .detach();
+                .map_err(|e| e.notice())
+            });
         }
         cx.notify();
     }

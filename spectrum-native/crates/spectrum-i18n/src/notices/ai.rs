@@ -70,6 +70,18 @@ crate::area! {
         OllamaComUnreachable,
         /// Ollama has no models.
         OllamaNoModels,
+        /// Approving an instruction file that was changed meanwhile.
+        InstructionsChanged,
+        /// Memory: no more lines fit.
+        MemoryFull,
+        /// Memory: the line was deleted meanwhile.
+        MemoryLineGone,
+        /// Memory: nothing to keep.
+        MemoryLineEmpty,
+        /// Memory: a line break in it.
+        MemoryOneLine,
+        /// Memory: too many characters.
+        MemoryTooLong,
         /// ollama.com listed none.
         OllamaComNoModels,
         /// Test connection with no endpoint.

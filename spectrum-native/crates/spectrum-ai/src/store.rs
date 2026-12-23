@@ -21,7 +21,11 @@ impl StoreError {
     pub fn notice(&self) -> UserNotice {
         match self {
             Self::Core(err) => err.notice(),
-            other => UserNotice::new(other.to_string(), ""),
+            Self::Io(err) => UserNotice::new(
+                spectrum_core::notice_text(spectrum_core::notices::Key::FileProblem),
+                err.to_string(),
+            ),
+            other @ Self::Refused(_) => UserNotice::new(other.to_string(), ""),
         }
     }
 }

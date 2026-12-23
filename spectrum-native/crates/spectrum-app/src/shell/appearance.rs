@@ -13,24 +13,20 @@ impl ShellView {
         let Some(file) = cx.try_global::<Paths>().map(|p| p.0.settings_file()) else {
             return;
         };
-        cx.background_executor()
-            .spawn(async move {
-                use spectrum_core::settings::{ColourStyle as Style, Theme};
-                let saved = spectrum_core::settings::update_app_settings(&file, |s| {
-                    s.theme = match mode {
-                        ThemeMode::Light => Theme::Light,
-                        ThemeMode::Dark => Theme::Dark,
-                        ThemeMode::System => Theme::System,
-                    };
-                    s.colour_style = match style {
-                        ColourStyle::Spectrum => Style::Spectrum,
-                        ColourStyle::Simple => Style::Simple,
-                    };
-                });
-                if let Err(err) = saved {
-                    tracing::warn!(%err, "can't keep the appearance");
-                }
+        crate::saving::save_or_say(cx, move || {
+            use spectrum_core::settings::{ColourStyle as Style, Theme};
+            spectrum_core::settings::update_app_settings(&file, |s| {
+                s.theme = match mode {
+                    ThemeMode::Light => Theme::Light,
+                    ThemeMode::Dark => Theme::Dark,
+                    ThemeMode::System => Theme::System,
+                };
+                s.colour_style = match style {
+                    ColourStyle::Spectrum => Style::Spectrum,
+                    ColourStyle::Simple => Style::Simple,
+                };
             })
-            .detach();
+            .map_err(|e| e.notice())
+        });
     }
 }

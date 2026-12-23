@@ -667,3 +667,72 @@ fn a_no_to_moving_a_project_is_heard(cx: &mut TestAppContext) {
     assert!(!up(&mut t), "Escape didn't reach the question");
     assert_eq!(*heard.borrow(), [true]);
 }
+
+/// patterns-12, from the 3.1 audit: a choice the file wouldn't take was back to the old one next time, unsaid.
+#[gpui_kit::test]
+fn a_choice_that_couldnt_be_saved_is_said(cx: &mut TestAppContext) {
+    use spectrum_ui::{LastNotice, Tone};
+
+    let mut t = open(&[("main.tex", "Text.\n")], cx);
+    // a folder where each settings file goes: nothing can be written there
+    let app = t.base.join("data/settings.json");
+    std::fs::remove_file(&app).unwrap();
+    std::fs::create_dir_all(app.join("x")).unwrap();
+    std::fs::create_dir_all(t.root.join(".spectrum/settings.json/x")).unwrap();
+    let mut told = |what: &str, change: &dyn Fn(&mut Loop<'_>)| {
+        t.cx.update(|_, cx| {
+            if cx.has_global::<LastNotice>() {
+                cx.remove_global::<LastNotice>();
+            }
+        });
+        change(&mut t);
+        t.wait(what, |_, cx| {
+            cx.try_global::<LastNotice>()
+                .is_some_and(|n| matches!(n.1, Tone::Error))
+        });
+    };
+    told("the project's choice", &|t| {
+        t.update(|w, _, cx| w.set_compile_option("timer", Some(true.into()), cx));
+    });
+    told("the app's switch", &|t| {
+        t.update(|w, _, cx| w.set_app_compile_switch("syntaxCheck", true, cx));
+    });
+    told("the project's Assistant instructions", &|t| {
+        std::fs::remove_dir_all(t.base.join("data")).unwrap();
+        std::fs::write(t.base.join("data"), "").unwrap();
+        std::fs::write(t.root.join("AGENTS.md"), "Be brief.").unwrap();
+        t.update(|w, _, cx| w.instructions_saved("AGENTS.md".into(), "Be brief.".into(), cx));
+    });
+}
+
+/// compile-17, from the 3.1 audit: a report about the text before an edit doesn't move the marks.
+#[gpui_kit::test]
+fn a_report_about_an_older_text_is_dropped(cx: &mut TestAppContext) {
+    use spectrum_lsp::lsp_types::{Diagnostic, Position, PublishDiagnosticsParams, Range};
+
+    let mut t = open(&[("main.tex", "one two three\n")], cx);
+    let uri = spectrum_lsp::file_uri(&t.root.join("main.tex")).unwrap();
+    let report = |version, from, to| PublishDiagnosticsParams {
+        uri: uri.clone(),
+        version,
+        diagnostics: vec![Diagnostic {
+            range: Range::new(Position::new(0, from), Position::new(0, to)),
+            message: "a mark".into(),
+            ..Diagnostic::default()
+        }],
+    };
+    let marked = |w: &super::WorkspaceView| {
+        let marks = w.docs[0].marks.lsp.iter();
+        marks.map(|m| m.squiggle.range.clone()).collect::<Vec<_>>()
+    };
+    t.update(|w, _, cx| {
+        w.docs[0].lsp_version = 2;
+        w.lsp_diagnostics(&report(Some(2), 4, 7), cx);
+        assert_eq!(marked(w), [4..7]);
+        w.lsp_diagnostics(&report(Some(1), 0, 3), cx);
+        assert_eq!(marked(w), [4..7], "from the text before the edit");
+        // a server that gives no version is taken at its word
+        w.lsp_diagnostics(&report(None, 8, 13), cx);
+        assert_eq!(marked(w), [8..13]);
+    });
+}

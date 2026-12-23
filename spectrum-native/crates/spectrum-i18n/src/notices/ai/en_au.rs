@@ -69,6 +69,14 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::OllamaNoModels => {
             "Ollama has no models yet. Download one in the Ollama app, or with ollama pull."
         }
+        Key::InstructionsChanged => "“{file}” changed since it was shown. Read it again.",
+        Key::MemoryFull => {
+            "Spectrum remembers {count} lines at most for a project. Delete one first."
+        }
+        Key::MemoryLineGone => "That line is no longer remembered.",
+        Key::MemoryLineEmpty => "The line is empty.",
+        Key::MemoryOneLine => "Keep it to one line.",
+        Key::MemoryTooLong => "Keep it to {count} characters.",
         Key::OllamaComNoModels => "ollama.com listed no models.",
         Key::TestTypeEndpoint => "Type the endpoint first.",
         Key::TestNotAddress => {

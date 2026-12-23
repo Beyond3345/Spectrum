@@ -831,6 +831,7 @@ impl AgentPanel {
                 .await;
             if let Err(err) = added {
                 tracing::warn!(%err, "memory line not added");
+                cx.update(|cx| crate::saving::say(&err.notice(), cx));
             }
             let _ = this.update(cx, |_, cx| told::refresh(cx));
         })

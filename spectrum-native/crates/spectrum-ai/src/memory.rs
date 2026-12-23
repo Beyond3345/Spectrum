@@ -9,6 +9,8 @@ use crate::store::{StoreError, read_json, refused, write_json};
 use crate::workspace::unique_id;
 use parking_lot::Mutex;
 use serde_json::{Value, json};
+use spectrum_core::notices::ai::Key as N;
+use spectrum_core::{notice_fill, notice_text};
 use std::path::{Path, PathBuf};
 
 /// A bound on what reaches every prompt: this many lines, each this long at most.
@@ -79,9 +81,7 @@ impl Memory {
                 return Ok(lines);
             }
             if lines.len() >= MAX_MEMORY_LINES {
-                return refused(format!(
-                    "Spectrum remembers {MAX_MEMORY_LINES} lines at most for a project. Delete one first."
-                ));
+                return refused(notice_fill(N::MemoryFull, &[("count", &MAX_MEMORY_LINES)]));
             }
             lines.push(MemoryLine {
                 id: unique_id(),
@@ -96,7 +96,7 @@ impl Memory {
         self.change(|mut lines| {
             match lines.iter_mut().find(|l| l.id == id) {
                 Some(found) => found.text = line,
-                None => return refused("That line is no longer remembered."),
+                None => return refused(notice_text(N::MemoryLineGone)),
             }
             Ok(lines)
         })
@@ -107,7 +107,7 @@ impl Memory {
             let before = lines.len();
             lines.retain(|l| l.id != id);
             if lines.len() == before {
-                return refused("That line is no longer remembered.");
+                return refused(notice_text(N::MemoryLineGone));
             }
             Ok(lines)
         })
@@ -134,16 +134,19 @@ impl Memory {
 fn line_of(text: &str) -> Result<String, StoreError> {
     let line = text.trim();
     if line.is_empty() {
-        return refused("The line is empty.");
+        return refused(notice_text(N::MemoryLineEmpty));
     }
     if line
         .chars()
         .any(|c| c.is_control() || c == '\u{2028}' || c == '\u{2029}')
     {
-        return refused("Keep it to one line.");
+        return refused(notice_text(N::MemoryOneLine));
     }
     if line.chars().count() > MAX_MEMORY_CHARS {
-        return refused(format!("Keep it to {MAX_MEMORY_CHARS} characters."));
+        return refused(notice_fill(
+            N::MemoryTooLong,
+            &[("count", &MAX_MEMORY_CHARS)],
+        ));
     }
     Ok(line.to_owned())
 }

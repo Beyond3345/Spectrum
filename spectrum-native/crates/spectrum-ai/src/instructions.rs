@@ -15,6 +15,8 @@ use crate::workspace::{Files, agent_hidden_name, file_hash};
 use parking_lot::Mutex;
 use regex::Regex;
 use serde_json::{Map, Value, json};
+use spectrum_core::notice_fill;
+use spectrum_core::notices::ai::Key as N;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
@@ -224,8 +226,9 @@ impl Instructions {
     pub fn approve(&self, hash: &str) -> Result<(), StoreError> {
         let current = self.on_disk().map(|t| file_hash(t.as_bytes()));
         if current.as_deref() != Some(hash) {
-            return refused(format!(
-                "{INSTRUCTIONS_FILE} changed since it was shown. Read it again."
+            return refused(notice_fill(
+                N::InstructionsChanged,
+                &[("file", &INSTRUCTIONS_FILE)],
             ));
         }
         self.change(|d| {
@@ -342,9 +345,7 @@ impl Instructions {
             }
             let current = fs::read(self.root.join(rel)).ok().map(|b| file_hash(&b));
             if current.as_deref() != Some(hash.as_str()) {
-                return refused(format!(
-                    "“{rel}” changed since it was shown. Read it again."
-                ));
+                return refused(notice_fill(N::InstructionsChanged, &[("file", rel)]));
             }
         }
         self.change(|data| {

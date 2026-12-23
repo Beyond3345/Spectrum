@@ -86,20 +86,15 @@ impl ResearchPanel {
             cx.notify();
             return;
         };
-        cx.background_executor()
-            .spawn(async move {
-                let saved =
-                    spectrum_core::settings::update_app_settings(&paths.settings_file(), |s| {
-                        s.extra.insert(
-                            "researchPinnedSources".into(),
-                            Value::Array(pinned.into_iter().map(Value::String).collect()),
-                        );
-                    });
-                if let Err(err) = saved {
-                    tracing::warn!(%err, "couldn't save the pinned sources");
-                }
+        crate::saving::save_or_say(cx, move || {
+            spectrum_core::settings::update_app_settings(&paths.settings_file(), |s| {
+                s.extra.insert(
+                    "researchPinnedSources".into(),
+                    Value::Array(pinned.into_iter().map(Value::String).collect()),
+                );
             })
-            .detach();
+            .map_err(|e| e.notice())
+        });
         cx.notify();
     }
 
