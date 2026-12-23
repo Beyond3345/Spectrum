@@ -744,7 +744,7 @@ crate::area! {
         SourceFoundIn,
         /// The planned agent's card: why it can't be used yet.
         PlannedWorkBuddy,
-        /// OpenCode 2's card on Windows: why it is off there.
+        /// `OpenCode` 2's card on Windows: why it is off there.
         WindowsOpenCode,
         /// Qoder's card: why it is experimental.
         ExperimentalQoder,
