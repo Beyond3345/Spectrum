@@ -372,9 +372,10 @@ impl ReferenceHelper {
         }
         self.busy = true;
         self.status = tr(cx, R::RefLookingUp).into();
-        self.cards.clear();
-        self.others.clear();
+        // cards being edited and questions not answered yet stay
+        self.others.retain(|r| r.status == Status::Choose);
         cx.notify();
+        let sent = text.clone();
         let (root, paths) = (self.root.clone(), self.paths.clone());
         cx.spawn_in(window, async move |this, cx| {
             let out = spawn_tokio(async move {
@@ -396,23 +397,45 @@ impl ReferenceHelper {
             .map_err(|e| e.to_string())
             .and_then(|r| r);
             let _ = this.update_in(cx, |this, window, cx| {
-                this.busy = false;
-                match out {
-                    Ok(resolved) => {
-                        this.status.clear();
-                        this.input.update(cx, |i, cx| i.set_value("", window, cx));
-                        this.take(resolved, window, cx);
-                    }
-                    Err(e) => this.status = e,
-                }
-                cx.notify();
+                this.resolved(&sent, out, window, cx);
             });
         })
         .detach();
     }
 
-    /// A candidate picked from a title search, looked up as a draft.
-    fn choose(&mut self, candidate: String, window: &mut Window, cx: &mut Context<Self>) {
+    /// The lookup of `sent` is back. What was typed in the box since stays.
+    fn resolved(
+        &mut self,
+        sent: &str,
+        out: Result<Resolved, String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.busy = false;
+        match out {
+            Ok(resolved) => {
+                self.status.clear();
+                if self.input.read(cx).value().trim() == sent {
+                    self.input.update(cx, |i, cx| i.set_value("", window, cx));
+                }
+                self.take(resolved, window, cx);
+            }
+            Err(e) => self.status = e,
+        }
+        cx.notify();
+    }
+
+    /// A candidate picked from the title search of `input`, looked up as a draft.
+    fn choose(
+        &mut self,
+        input: String,
+        candidate: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.busy {
+            return;
+        }
         self.busy = true;
         cx.notify();
         let (root, paths) = (self.root.clone(), self.paths.clone());
@@ -429,18 +452,30 @@ impl ReferenceHelper {
             .map_err(|e| e.to_string())
             .and_then(|r| r);
             let _ = this.update_in(cx, |this, window, cx| {
-                this.busy = false;
-                match out {
-                    Ok(resolved) => {
-                        this.others.retain(|r| r.status != Status::Choose);
-                        this.take(resolved, window, cx);
-                    }
-                    Err(e) => this.status = e,
-                }
-                cx.notify();
+                this.chosen(&input, out, window, cx);
             });
         })
         .detach();
+    }
+
+    /// The candidate picked for `input` is looked up: only that question is answered.
+    fn chosen(
+        &mut self,
+        input: &str,
+        out: Result<Resolved, String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.busy = false;
+        match out {
+            Ok(resolved) => {
+                self.others
+                    .retain(|r| r.status != Status::Choose || r.input != input);
+                self.take(resolved, window, cx);
+            }
+            Err(e) => self.status = e,
+        }
+        cx.notify();
     }
 
     /// A blank card for an entry typed by hand.

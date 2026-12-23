@@ -675,7 +675,7 @@ impl ReferenceHelper {
                     &[("input", &r.input)],
                 )))
                 .children(r.candidates.iter().enumerate().map(|(i, c)| {
-                    let id = c.id.clone();
+                    let (input, id) = (r.input.clone(), c.id.clone());
                     div()
                         .id(("candidate", ix * 100 + i))
                         .p(px(4.))
@@ -700,7 +700,7 @@ impl ReferenceHelper {
                                 ),
                         )
                         .on_click(cx.listener(move |this, _, window, cx| {
-                            this.choose(id.clone(), window, cx);
+                            this.choose(input.clone(), id.clone(), window, cx);
                         }))
                 }))
                 .into_any_element(),

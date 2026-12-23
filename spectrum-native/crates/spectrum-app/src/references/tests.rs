@@ -97,3 +97,68 @@ fn an_edition_fills_the_cards_boxes(cx: &mut gpui_kit::TestAppContext) {
         assert_eq!(d.key, "mine");
     });
 }
+
+/// panels-14: a lookup's end leaves the other questions, the cards and what was typed meanwhile.
+#[gpui_kit::test]
+fn a_lookup_drops_nothing_still_open(cx: &mut gpui_kit::TestAppContext) {
+    use gpui_kit::{AppContext as _, VisualTestContext};
+    use spectrum_references::{Draft, ItemResult, Resolved, Status};
+    use spectrum_theme::{ColourStyle, ThemeMode};
+
+    cx.update(|cx| crate::init(ThemeMode::Light, ColourStyle::Spectrum, cx));
+    let mut made = None;
+    let window = cx.add_window(|window, cx| {
+        let h = cx.new(|cx| super::ReferenceHelper::new("/p".into(), None, window, cx));
+        made = Some(h.clone());
+        gpui_kit::base::Root::new(h, window, cx)
+    });
+    let helper = made.unwrap_or_else(|| panic!("no helper"));
+    let cx = VisualTestContext::from_window(window.into(), cx).into_mut();
+    let item = |input: &str, status: Status| ItemResult {
+        input: input.into(),
+        status,
+        key: String::new(),
+        bibtex: String::new(),
+        bib_file: String::new(),
+        title: String::new(),
+        authors: Vec::new(),
+        year: String::new(),
+        doi: String::new(),
+        message: String::new(),
+        candidates: Vec::new(),
+        draft: Some(Draft::default()),
+        source: String::new(),
+        verified: true,
+        work: String::new(),
+    };
+    let found = |results: Vec<ItemResult>| Resolved {
+        results,
+        bib_file: String::new(),
+        bib_included: false,
+        style: spectrum_references::Style::default(),
+        keys: Vec::new(),
+    };
+    helper.update_in(cx, |h, window, cx| {
+        let asked = vec![item("one", Status::Choose), item("two", Status::Choose)];
+        h.show_resolved(found(asked), window, cx);
+        h.chosen(
+            "one",
+            Ok(found(vec![item("10.1/a", Status::Draft)])),
+            window,
+            cx,
+        );
+        let left: Vec<&str> = h.others.iter().map(|r| r.input.as_str()).collect();
+        assert_eq!(left, ["two"], "the other question went too");
+        assert_eq!(h.cards.len(), 1);
+        h.input
+            .update(cx, |i, cx| i.set_value("the next one", window, cx));
+        h.resolved(
+            "10.1/b",
+            Ok(found(vec![item("10.1/b", Status::Draft)])),
+            window,
+            cx,
+        );
+        assert_eq!(h.input.read(cx).value(), "the next one", "typed meanwhile");
+        assert_eq!((h.cards.len(), h.others.len()), (2, 1));
+    });
+}
