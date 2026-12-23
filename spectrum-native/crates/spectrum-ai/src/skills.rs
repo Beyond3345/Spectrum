@@ -729,11 +729,11 @@ impl SkillStore {
             Ok(m) if m.is_file() => {}
             _ => return refused("That file isn’t in the skill."),
         }
-        let bytes = fs::read(&file)?;
-        if bytes.contains(&0) {
-            return refused("That file isn’t text.");
+        // never with replacement marks: Settings saves what it showed, and the marks would go into the file
+        match String::from_utf8(fs::read(&file)?) {
+            Ok(text) if !text.contains('\0') => Ok(text),
+            _ => refused("That file isn’t text."),
         }
-        Ok(String::from_utf8_lossy(&bytes).into_owned())
     }
 
     /// Writes a text file of one of the user's own skills; every name in `rel` must be sync-safe.
