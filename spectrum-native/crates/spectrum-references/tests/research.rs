@@ -570,3 +570,49 @@ async fn notes_and_pdfs_are_kept_once_per_result() {
     let s = get_session(root, "s1").unwrap();
     assert_eq!(s.results[0].pdf, "research/papers/Vaswani2017Attention.pdf");
 }
+
+/// A session file comes with a shared project. A note or PDF path it keeps that isn't in the result's own
+/// folder is not used: nothing is made outside the project, or in it where a note has no business.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_kept_path_outside_its_own_folder_is_not_used() {
+    use spectrum_references::research::open_note;
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("project");
+    std::fs::create_dir_all(root.join(".spectrum/research")).unwrap();
+    std::fs::write(dir.path().join("paper.pdf"), "%PDF-1.4 someone else's").unwrap();
+    let absolute = dir.path().join("absolute.md");
+    let session = serde_json::json!({ "id": "s1", "question": "attention", "sources": ["arxiv"], "runs": [], "results": [
+        { "id": "a", "title": "Attention is all you need", "authors": ["Ashish Vaswani"], "year": "2017", "note": "../outside.md", "pdf": "../paper.pdf" },
+        { "id": "b", "title": "Bert", "authors": ["Jacob Devlin"], "year": "2019", "note": absolute },
+        { "id": "c", "title": "Curl", "authors": ["A Hook"], "year": "2020", "note": ".git/hooks/pre-commit" },
+        { "id": "d", "title": "Dropout", "authors": ["Nitish Srivastava"], "year": "2014", "note": "research/notes/../../../outside.md" },
+        { "id": "e", "title": "Elmo", "authors": ["Matthew Peters"], "year": "2018", "note": "research/notes/mine.md", "pdf": "research/papers/mine.pdf" },
+    ]});
+    std::fs::write(root.join(".spectrum/research/s1.json"), session.to_string()).unwrap();
+    for rid in ["a", "b", "c", "d"] {
+        let note = open_note(&root, "s1", rid).await.unwrap();
+        assert!(
+            note.path.starts_with("research/notes/") && !note.path.contains(".."),
+            "{rid}: {}",
+            note.path
+        );
+        assert!(root.join(&note.path).is_file(), "{rid}");
+    }
+    assert!(!dir.path().join("outside.md").exists());
+    assert!(!absolute.exists());
+    assert!(!root.join(".git").exists());
+    let s = get_session(&root, "s1").unwrap();
+    assert_eq!(
+        s.results[0].pdf, "",
+        "a PDF outside the project is not the paper's"
+    );
+    // a path in its own folder is kept as it is
+    assert_eq!(
+        open_note(&root, "s1", "e").await.unwrap().path,
+        "research/notes/mine.md"
+    );
+    assert_eq!(
+        get_session(&root, "s1").unwrap().results[4].pdf,
+        "research/papers/mine.pdf"
+    );
+}

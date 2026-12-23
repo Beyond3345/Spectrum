@@ -16,7 +16,7 @@ use crate::ai::{DATA_RULE, Model, extract_json, untrusted};
 use crate::dedupe::build_bib_index;
 use crate::detect::detect_input;
 use crate::error::RefError;
-use crate::project::{project_files, read_bibs};
+use crate::project::{project_files, read_bibs, safe_join};
 use crate::resolve::{Resolver, iso_now};
 use crate::search::SearchConfig;
 use crate::zotero::Zotero;
@@ -71,8 +71,22 @@ fn read_session(root: &Path, id: &str) -> Result<ResearchSession, RefError> {
     let file = session_file(root, id)?;
     let text = std::fs::read_to_string(&file)
         .map_err(|_| RefError::NotFound("That research session wasn’t found.".into()))?;
-    serde_json::from_str(&text)
-        .map_err(|_| RefError::NotFound("That research session wasn’t found.".into()))
+    let mut session: ResearchSession = serde_json::from_str(&text)
+        .map_err(|_| RefError::NotFound("That research session wasn’t found.".into()))?;
+    // the file comes with a shared project: a note or PDF path it keeps counts only in the folder Spectrum
+    // keeps such files in, so nothing is made or opened anywhere else
+    for r in &mut session.results {
+        for (path, folder, ext) in [
+            (&mut r.note, "research/notes/", ".md"),
+            (&mut r.pdf, "research/papers/", ".pdf"),
+        ] {
+            if !(path.starts_with(folder) && path.ends_with(ext) && safe_join(root, path).is_some())
+            {
+                path.clear();
+            }
+        }
+    }
+    Ok(session)
 }
 
 pub(super) fn write_session(root: &Path, session: &ResearchSession) -> Result<(), RefError> {
