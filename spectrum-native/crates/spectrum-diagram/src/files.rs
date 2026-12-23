@@ -111,6 +111,18 @@ pub(crate) fn conflict_copy(rel: &str, when: &str) -> String {
     format!("{folder}{slash}{stem} (conflicted copy {when}){ext}")
 }
 
+/// Keeps `text` beside `rel` under its conflict name, or the next free one when another file has
+/// that name. The file it made.
+pub(crate) fn keep_copy(root: &Path, rel: &str, text: &str, when: &str) -> Result<String, String> {
+    let mut copy = conflict_copy(rel, when);
+    let mut n = 1;
+    while !create(root, &copy, text)? {
+        n += 1;
+        copy = conflict_copy(rel, &format!("{when} {n}"));
+    }
+    Ok(copy)
+}
+
 /// What deleting a diagram takes: its file, the PDF or PNG made from it beside it, and its folder
 /// when nothing else is left there; and the documents that still take it in.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

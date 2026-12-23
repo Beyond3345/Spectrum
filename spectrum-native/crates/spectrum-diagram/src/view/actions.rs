@@ -208,6 +208,7 @@ impl ComposerView {
             disk: Disk::InStep,
             edited_note: session.edited_by_hand(),
             gone: false,
+            kept: None,
             saving: None,
             reparse_task: None,
             commit_task: None,

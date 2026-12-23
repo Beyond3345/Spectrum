@@ -274,6 +274,8 @@ pub(crate) struct Editor {
     pub edited_note: bool,
     /// Deleted here: nothing saves it back.
     pub gone: bool,
+    /// The text a closing window kept in a copy beside the file: it isn't kept twice.
+    pub kept: Option<String>,
     /// The save being written, until it is done.
     pub saving: Option<Shared<Task<bool>>>,
     pub reparse_task: Option<Task<()>>,
@@ -352,13 +354,21 @@ impl ComposerView {
             load: None,
             // a window closed, a project left or the app quitting: what isn't saved is written
             _subscriptions: vec![
-                cx.on_release(|this: &mut Self, _| this.flush()),
+                cx.on_release(|this: &mut Self, _| {
+                    this.flush();
+                }),
                 cx.on_app_quit(|this: &mut Self, _| {
                     this.flush();
                     async {}
                 }),
             ],
         };
+        // the close button: a diagram that can't be written or kept stays open, and says so
+        let this = cx.weak_entity();
+        window.on_window_should_close(cx, move |window, cx| {
+            this.update(cx, |this, cx| this.flush_or_say(window, cx))
+                .unwrap_or(true)
+        });
         match file {
             Some(rel) => view.open(rel, window, cx),
             None => view.show_gallery(window, cx),

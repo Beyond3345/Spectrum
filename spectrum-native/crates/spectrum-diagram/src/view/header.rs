@@ -310,8 +310,9 @@ impl ComposerView {
                     cx.emit(ComposerEvent::OpenSettings);
                 }))
                 .item(item(t(Key::NewDiagram), true, |t, w, cx| {
-                    t.flush();
-                    t.show_gallery(w, cx);
+                    if t.flush_or_say(w, cx) {
+                        t.show_gallery(w, cx);
+                    }
                 }))
                 .separator()
                 .item(item(t(Key::DeleteDiagram), true, |t, w, cx| {

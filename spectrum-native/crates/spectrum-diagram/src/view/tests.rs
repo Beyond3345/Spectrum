@@ -581,6 +581,79 @@ fn a_value_typed_in_the_inspector_is_saved_without_return(cx: &mut TestAppContex
     assert_eq!(saved.matches(", a={").count(), 1, "{saved}");
 }
 
+/// The texts of the copies kept beside the ladder.
+fn kept_copies(root: &Path) -> Vec<String> {
+    std::fs::read_dir(root.join("diagrams"))
+        .unwrap()
+        .flatten()
+        .filter(|entry| entry.file_name().to_string_lossy().contains("conflicted copy"))
+        .map(|entry| std::fs::read_to_string(entry.path()).unwrap())
+        .collect()
+}
+
+/// patterns-04: the copy's name is another file's already.
+#[gpui_kit::test]
+fn a_diagram_closed_after_its_file_changed_is_kept_though_the_copys_name_is_taken(
+    cx: &mut TestAppContext,
+) {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("diagrams/ladder.tex");
+    let (view, resistors, cx) = ladder(cx, dir.path());
+    typing_a_value(&view, &resistors[..1], "10", cx);
+    std::fs::write(&file, "changed outside").unwrap();
+    // the names this second and the next ones would give
+    let now = chrono::Local::now();
+    for later in 0..4 {
+        let when = (now + chrono::Duration::seconds(later)).format("%Y-%m-%d %H%M%S");
+        let taken = crate::files::conflict_copy("diagrams/ladder.tex", &when.to_string());
+        std::fs::write(dir.path().join(taken), "someone else's").unwrap();
+    }
+    cx.update(|_, cx| view.update(cx, |v, _| v.flush()));
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "changed outside");
+    let mine = |text: &String| text.contains("a={$10$}");
+    let copies = kept_copies(dir.path());
+    assert_eq!(copies.iter().filter(|c| mine(c)).count(), 1, "{copies:?}");
+    assert_eq!(copies.len(), 5, "none of the others was written over");
+
+    // closing goes through it more than once (quit, then the window): still one copy
+    std::thread::sleep(Duration::from_millis(1100));
+    cx.update(|_, cx| view.update(cx, |v, _| v.flush()));
+    let copies = kept_copies(dir.path());
+    assert_eq!(copies.iter().filter(|c| mine(c)).count(), 1, "{copies:?}");
+}
+
+/// patterns-04: neither the file nor a copy can be written.
+#[cfg(unix)]
+#[gpui_kit::test]
+fn a_diagram_that_cannot_be_kept_says_so_and_stays_open(cx: &mut TestAppContext) {
+    use std::os::unix::fs::PermissionsExt as _;
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("diagrams");
+    let (view, resistors, cx) = ladder(cx, dir.path());
+    typing_a_value(&view, &resistors[..1], "10", cx);
+    std::fs::write(folder.join("ladder.tex"), "changed outside").unwrap();
+    let allow = |mode| std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(mode)).unwrap();
+    allow(0o555);
+    let failed = cx.update(|_, cx| view.update(cx, |v, _| v.flush()));
+    let closes = cx.update(|window, cx| view.update(cx, |v, cx| v.flush_or_say(window, cx)));
+    allow(0o755);
+    let (file, why) = failed.expect("the app's quit hears of it");
+    assert_eq!(file, folder.join("ladder.tex"));
+    assert!(!why.is_empty());
+    assert!(!closes, "the window stays");
+    let said = cx.update(|_, cx| cx.global::<spectrum_ui::LastNotice>().0.title.clone());
+    assert_eq!(said, "Couldn’t save ladder.tex");
+    // the banner offers the ways out, and the drawing is still here to save
+    cx.update(|_, cx| {
+        let editor = view.read(cx).editor().unwrap();
+        assert_eq!(editor.disk, super::Disk::ChangedOutside);
+        assert!(editor.session.is_changed());
+    });
+    // once it can be written, closing keeps it
+    assert!(cx.update(|window, cx| view.update(cx, |v, cx| v.flush_or_say(window, cx))));
+    assert_eq!(kept_copies(dir.path()).len(), 1);
+}
+
 /// diagram-a-03: the audit of 3.1.
 #[gpui_kit::test]
 fn undoing_a_canvas_change_keeps_what_was_typed_in_code_before_it(cx: &mut TestAppContext) {
