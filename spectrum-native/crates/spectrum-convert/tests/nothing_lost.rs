@@ -748,7 +748,10 @@ async fn citations_are_kept_wherever_the_bibliography_is_named() {
     let made = converted!(project(
         "main.typ",
         &[
-            ("main.typ", "= A\nSee @lee.\n#bibliography((\"works.yml\", \"gone.bib\"))\n"),
+            (
+                "main.typ",
+                "= A\nSee @lee.\n#bibliography((\"works.yml\", \"gone.bib\"))\n"
+            ),
             (
                 "works.yml",
                 "lee:\n  type: book\n  title: Three\n  author: Lee, Cy\n  date: 2022\n"
@@ -762,4 +765,44 @@ async fn citations_are_kept_wherever_the_bibliography_is_named() {
         "{}",
         made.notes
     );
+}
+
+// B-173
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn an_oddly_named_file_and_a_linked_folder_do_not_stop_a_conversion() {
+    let _slot = SLOTS.acquire().await.unwrap();
+    let tools = match support::latex_tools() {
+        Ok(tools) => tools,
+        Err(reason) => return support::skipped(&reason),
+    };
+    let (root, away) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    pictures(root.path());
+    pictures(away.path());
+    let write = |rel: &str, text: &str| std::fs::write(root.path().join(rel), text).unwrap();
+    write("Screenshot 10:32.png", "x");
+    write("a\\b.txt", "x");
+    write("main.typ", "= A\n#image(\"figs/a.png\")\n");
+    write(
+        "main.tex",
+        "\\documentclass{article}\\usepackage{graphicx}\\begin{document}\\section{A}\\includegraphics{figs/a.png}\\end{document}",
+    );
+    let link =
+        |to: &Path, rel: &str| std::os::unix::fs::symlink(to, root.path().join(rel)).unwrap();
+    link(away.path(), "figs");
+    link(root.path(), "loop");
+    link(Path::new("/nowhere/at/all"), "broken.txt");
+    for main in ["main.typ", "main.tex"] {
+        let made = converted_at(root.path(), main, &tools).await.unwrap();
+        assert!(
+            made.result.checks.ok,
+            "{:?}\n{}",
+            made.result.checks, made.text
+        );
+        assert!(made.staging.path().join("figs/a.png").is_file());
+        assert!(made.staging.path().join("Screenshot 10:32.png").is_file());
+        let note = made.result.notes.iter().find(|n| n.file == "broken.txt");
+        assert!(note.is_some(), "{}", made.notes);
+        assert!(!made.staging.path().join("loop").exists());
+    }
 }

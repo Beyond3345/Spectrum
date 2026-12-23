@@ -25,7 +25,7 @@ use record::{Record, picture_line};
 use sources::{content_of_body, source_class, swap_extension, tex_sources};
 
 use super::Conversion;
-use super::common::{Kept, bib_keys, conversion_record, keep_regions};
+use super::common::{Kept, bib_keys, conversion_record, copy_files, keep_regions};
 use super::compile::{ConvertOptions, pandoc, pandoc_for};
 use super::notes::{Note, NotesInput, lost_note, write_notes};
 use crate::ConvertError;
@@ -105,31 +105,20 @@ fn document_files(
 
 /// The files the new project keeps: images and data, the Typst drawings as the source of their
 /// pictures.
-fn copy_kept_files(
-    root: &Path,
-    staging: &Path,
-    files: &BTreeSet<String>,
-    bib_paths: &[String],
-    pictures: &[Picture],
-) -> Result<(), ConvertError> {
-    for rel in files {
+fn kept_files<'a>(
+    files: &'a BTreeSet<String>,
+    bib_paths: &'a [String],
+    pictures: &'a [Picture],
+) -> impl Iterator<Item = &'a String> {
+    files.iter().filter(move |rel| {
         let drawing = rel.starts_with("diagrams/")
             || pictures.iter().any(|p| p.include.as_ref() == Some(rel));
         if swap_extension(rel, ".typ", "").is_some() && !drawing {
-            continue;
+            return false;
         }
         let compiled_here = swap_extension(rel, ".pdf", ".typ").is_some_and(|t| files.contains(&t));
-        if bib_paths.contains(rel) || (compiled_here && !drawing) {
-            continue;
-        }
-        let from = safe_join(root, rel).ok_or_else(|| not_read(rel))?;
-        let to = safe_join(staging, rel).ok_or_else(|| not_read(rel))?;
-        if let Some(dir) = to.parent() {
-            std::fs::create_dir_all(dir).map_err(written(rel))?;
-        }
-        std::fs::copy(from, to).map_err(written(rel))?;
-    }
-    Ok(())
+        !bib_paths.contains(rel) && (drawing || !compiled_here)
+    })
 }
 
 /// Code in a sentence as the LaTeX the project was converted from had it, by its text; the first
@@ -394,6 +383,13 @@ pub(super) fn finish_project(project: &mut Project, doc: &str) -> (Vec<Region>, 
     if prepared.iter().any(|f| SOUL.is_match(&f.latex)) {
         ctx.used.add("soul");
     }
+    // a picture outside a figure
+    if prepared
+        .iter()
+        .any(|f| f.latex.contains("\\includegraphics"))
+    {
+        ctx.used.add("graphicx");
+    }
     let title = ctx
         .title_latex
         .get_or_insert_with(|| ctx.facts.title.clone().unwrap_or_default());
@@ -455,13 +451,9 @@ pub async fn typst_to_latex(
         .prefix("spectrum-convert-work-")
         .tempdir()
         .map_err(ConvertError::work_folder)?;
-    copy_kept_files(
-        root,
-        staging,
-        &files,
-        &project.bib_paths,
-        &project.ctx.pictures,
-    )?;
+    let kept = kept_files(&files, &project.bib_paths, &project.ctx.pictures);
+    let uncopied = copy_files(root, staging, kept);
+    project.ctx.notes.extend(uncopied);
     if !trim(&project.bib_text).is_empty() {
         let bib = format!("{}\n", trim(&project.bib_text));
         write(staging, "references.bib", bib.as_bytes())?;

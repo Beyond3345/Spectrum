@@ -19,7 +19,7 @@ use unknown::{keep_unknown, unknown_commands};
 
 use super::Conversion;
 use super::checks::listing_options;
-use super::common::{Kept, bib_keys, conversion_record, keep_regions};
+use super::common::{Kept, bib_keys, conversion_record, copy_files, keep_regions};
 use super::compile::{ConvertOptions, compile_scratch, pandoc, pandoc_for};
 use super::notes::{Note, NotesInput, lost_note, write_notes};
 use crate::ConvertError;
@@ -406,15 +406,9 @@ pub async fn latex_to_typst(
         .filter(|f| test(re!(r"(?i)\.(?:tex|ltx)$"), f))
         .cloned()
         .collect();
-    for rel in ctx.files.iter().filter(|rel| keeps(rel, &docs)) {
-        let (Some(from), Some(to)) = (safe_join(root, rel), safe_join(staging, rel)) else {
-            continue;
-        };
-        if let Some(dir) = to.parent() {
-            std::fs::create_dir_all(dir).map_err(io(rel))?;
-        }
-        std::fs::copy(from, to).map_err(io(rel))?;
-    }
+    let kept = ctx.files.iter().filter(|rel| keeps(rel, &docs));
+    let uncopied = copy_files(root, staging, kept);
+    ctx.notes.extend(uncopied);
     if !trim(&bib_text).is_empty() {
         write(staging, "refs.bib", format!("{}\n", trim(&bib_text)))?;
     }

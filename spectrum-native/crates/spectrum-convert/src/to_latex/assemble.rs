@@ -134,6 +134,11 @@ fn tidy(latex: &str) -> String {
     let out = LEFT_DOT.replace_all(&out, "\\bigl");
     let out = RIGHT_DOT.replace_all(&out, |m: &Captures<'_>| format!("\\bigr{}", &m[1]));
     let out = out.replace('≕', "\\eqqcolon ");
+    // a picture of no size outside a figure, as wide as one in a figure
+    let out = out.replace(
+        "\\pandocbounded{\\includegraphics[keepaspectratio]",
+        "{\\includegraphics[width=0.75\\linewidth]",
+    );
     let out = items_on_their_lines(&out);
     let out = ITEM.replace_all(&out, "  \\item");
     URL_END

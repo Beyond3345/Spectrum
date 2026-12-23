@@ -15,7 +15,7 @@ use languages::{apa_words, babel, chinese_words, cjk_lines, code_letters, font_l
 use pictures::{loads, picture_lines};
 
 use super::facts::{Facts, latex_paper};
-use super::state::{Ctx, TexSource, Used};
+use super::state::{Ctx, TexSource};
 use crate::js::{number, round, trim};
 use crate::latex_read::escape_tex_text;
 
@@ -458,7 +458,6 @@ pub(crate) fn latex_preamble(ctx: &mut Ctx) -> String {
     }
     let ctx = &*ctx;
     let f = &ctx.facts;
-    let used = &ctx.used;
     let pdf_lang = f.language();
     let lang = babel_of(f).unwrap_or("english");
     let paper = latex_paper(&f.paper).unwrap_or_else(|| "a4paper".to_owned());

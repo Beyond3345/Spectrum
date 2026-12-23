@@ -18,7 +18,8 @@ pub(crate) fn safe_join(root: &Path, rel: &str) -> Option<PathBuf> {
         match part {
             "" | "." => {}
             ".." => return None,
-            p if p.contains('\\') || p.contains(':') => return None,
+            // a path of its own on Windows, only letters of a name elsewhere
+            p if cfg!(windows) && p.contains(['\\', ':']) => return None,
             p => out.push(p),
         }
     }
@@ -116,11 +117,14 @@ const HIDDEN: &[&str] = &[
 ];
 
 /// Every file of the project, project-relative with `/`, in a stable order, without 2.8's hidden
-/// entries, as its `listFilesRecursive` listed them.
+/// entries, as its `listFilesRecursive` listed them. A linked folder's files are the project's, but
+/// for a link back to a folder already read or one the project is in.
 pub(crate) fn project_files(root: &Path) -> BTreeSet<String> {
     let mut out = BTreeSet::new();
-    let mut stack = vec![(root.to_path_buf(), String::new())];
-    while let Some((dir, rel)) = stack.pop() {
+    // each folder with the linked ones it was reached through
+    let mut stack = vec![(root.to_path_buf(), String::new(), Vec::<PathBuf>::new())];
+    let own = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
+    while let Some((dir, rel, through)) = stack.pop() {
         let Ok(entries) = std::fs::read_dir(&dir) else {
             continue;
         };
@@ -137,8 +141,14 @@ pub(crate) fn project_files(root: &Path) -> BTreeSet<String> {
             if HIDDEN.contains(&name.as_str()) {
                 continue;
             }
+            let target = || entry.path().canonicalize().ok().filter(|t| t.is_dir());
             if kind.is_dir() {
-                stack.push((entry.path(), path));
+                stack.push((entry.path(), path, through.clone()));
+            } else if let Some(target) = kind.is_symlink().then(target).flatten() {
+                if !own.starts_with(&target) && !through.contains(&target) {
+                    let through = through.iter().cloned().chain([target]).collect();
+                    stack.push((entry.path(), path, through));
+                }
             } else {
                 out.insert(path);
             }

@@ -503,7 +503,10 @@ fn left_out(rule: &Call<'_>) -> Vec<String> {
             name == "supplement"
                 || (name == "numbering"
                     && (is_none(v)
-                        || matches!(v.text(), "\"1.1\"" | "\"1.\"" | "\"1.1.\"" | "\"A.1\"")))
+                        || matches!(
+                            v.text(),
+                            "\"1\"" | "\"1.1\"" | "\"1.\"" | "\"1.1.\"" | "\"A.1\""
+                        )))
         }
         "math.equation" => name == "numbering" && (is_none(v) || v.text().contains("(1")),
         "figure" => name == "numbering" && (v.text() == "\"1\"" || v.text().contains("(\"1.1\")")),
