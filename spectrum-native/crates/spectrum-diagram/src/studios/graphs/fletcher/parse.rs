@@ -8,12 +8,13 @@ mod pieces;
 
 use self::node::read_node;
 use self::pieces::{option, options_of, point, settled, split_top_level, stroke_style};
+use super::super::geometry::BEND;
 use super::super::kept::keep_indent;
 use super::super::model::{FlowModel, Link, Side, next_id};
 use super::text::unescape_content;
 use super::{
-    AFTER, BEFORE, CLOSE, NODE_STROKE, OPEN, OPTIONS, box_json, edge_lines, fletcher_for, header,
-    link_json, node_lines, paint,
+    AFTER, BEFORE, CLOSE, NODE_STROKE, OPEN, OPTIONS, box_json, edge_lines, edge_lines_as,
+    fletcher_for, header, link_json, node_lines, paint,
 };
 use crate::format::Drawing;
 use crate::i18n::t;
@@ -198,7 +199,9 @@ impl EdgeDraft {
             .iter()
             .enumerate()
             .filter_map(|(i, arg)| {
-                let id = arg.strip_prefix('<')?.strip_suffix('>')?;
+                let name = arg.strip_prefix('<')?.strip_suffix('>')?;
+                // the side it leaves by is found by writing the arrow again
+                let id = name.split_once('.').map_or(name, |(id, _)| id);
                 (!id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'))
                     .then(|| (i, id.to_owned()))
             })
@@ -235,8 +238,8 @@ impl EdgeDraft {
             "angled".to_owned()
         } else {
             match option(&options, "bend") {
-                Some("30deg") => "curved",
-                Some(_) => "bend",
+                Some(bend) if bend == format!("{BEND}deg") => "bend",
+                Some(_) => "curved",
                 None => "straight",
             }
             .to_owned()
@@ -375,32 +378,42 @@ fn read_edge(
     } else {
         vec![None]
     };
+    // on the line is where a label is unless it says otherwise: the drawing's own word for it stays
+    let label_side = (draft.label_side.clone())
+        .filter(|side| side != "on")
+        .or_else(|| {
+            was.and_then(|l| l.label_side.clone())
+                .filter(|side| side == "on")
+        });
     let mut seen: Vec<(Side, Side)> = Vec::new();
-    for (from_side, to_side) in sides {
-        if seen.contains(&(from_side, to_side)) {
-            continue;
-        }
-        seen.push((from_side, to_side));
-        for sign in &sign {
-            let candidate = Link {
-                id: id.clone(),
-                from: draft.from.clone(),
-                to: draft.to.clone(),
-                from_side,
-                to_side,
-                route: route.clone(),
-                heads: draft.heads.clone(),
-                label: draft.label.clone(),
-                stroke: as_it_was(draft.stroke.clone(), was.and_then(|l| l.stroke.as_ref())),
-                dash: draft.dash.clone(),
-                width: draft.width,
-                label_side: draft.label_side.clone(),
-                label_pos: draft.label_pos,
-                sign: sign.clone(),
-            };
-            let lines = edge_lines(&candidate, model);
-            if reads_back(&lines, group) {
-                return Some((candidate, lines.len()));
+    sides.retain(|pair| {
+        let new = !seen.contains(pair);
+        seen.push(*pair);
+        new
+    });
+    for old in [false, true] {
+        for &(from_side, to_side) in &sides {
+            for sign in &sign {
+                let candidate = Link {
+                    id: id.clone(),
+                    from: draft.from.clone(),
+                    to: draft.to.clone(),
+                    from_side,
+                    to_side,
+                    route: route.clone(),
+                    heads: draft.heads.clone(),
+                    label: draft.label.clone(),
+                    stroke: as_it_was(draft.stroke.clone(), was.and_then(|l| l.stroke.as_ref())),
+                    dash: draft.dash.clone(),
+                    width: draft.width,
+                    label_side: label_side.clone(),
+                    label_pos: draft.label_pos,
+                    sign: sign.clone(),
+                };
+                let lines = edge_lines_as(&candidate, model, old);
+                if reads_back(&lines, group) {
+                    return Some((candidate, lines.len()));
+                }
             }
         }
     }

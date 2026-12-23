@@ -18,7 +18,9 @@ use super::geometry::{
     state_shape,
 };
 use super::kept::{indented, typed_as};
-use super::model::{CM_PER_UNIT, FlowBox, FlowModel, Link, Side, along, path_points, plain};
+use super::model::{
+    CM_PER_UNIT, FlowBox, FlowModel, Link, Side, along, facing, path_points, plain,
+};
 use crate::format::DiagramCode;
 use crate::studio::{Anchor, RawBlock, StudioError};
 use crate::studios::kit::typst_colour;
@@ -395,13 +397,26 @@ fn marks_of(link: &Link) -> String {
 }
 
 /// Where a label sits: on the line, or beside it.
-fn label_side(id: &str) -> Option<&'static str> {
+fn label_side(id: Option<&str>) -> &'static str {
     match id {
-        "on" => Some("center"),
-        "left" => Some("left"),
-        "right" => Some("right"),
-        _ => None,
+        Some("left") => "left",
+        Some("right") => "right",
+        _ => "center",
     }
+}
+
+/// How far a curved arrow bends, in degrees, positive to the left of the way it goes: as deep an arc
+/// as the canvas's curve between the same sides. Sides that curve it neither way get fletcher's old 30.
+#[allow(clippy::cast_possible_truncation, reason = "at most 61 degrees")]
+fn curve_bend(link: &Link, from: &FlowBox, to: &FlowBox) -> i32 {
+    let ((ax, ay), (bx, by)) = (from.anchor(link.from_side), to.anchor(link.to_side));
+    let ((ox, oy), (ix, iy)) = (link.from_side.direction(), link.to_side.direction());
+    let (dx, dy) = (bx - ax, by - ay);
+    // the canvas's y goes down, so the left of (dx, dy) is (dy, -dx)
+    let left = ((ox + ix) * dy - (oy + iy) * dx) / dx.hypot(dy).max(f64::EPSILON);
+    // `curve_controls`' reach, and a cubic's middle three quarters of the way to its controls
+    let degrees = (2. * (0.3915 * 0.75 * left).atan()).to_degrees().round() as i32;
+    if degrees == 0 { 30 } else { degrees }
 }
 
 /// What an edge's label needs: the link, the corners it turns at, and whether it has any.
@@ -409,6 +424,10 @@ struct EdgeOptions<'a> {
     link: &'a Link,
     points: &'a [(f64, f64)],
     via: bool,
+    /// A curved arrow's.
+    bend: i32,
+    /// As written before a label on the line said so (2.8 to 3.1).
+    old: bool,
 }
 
 impl EdgeOptions<'_> {
@@ -435,7 +454,7 @@ impl EdgeOptions<'_> {
             ];
         }
         match self.link.route.as_str() {
-            "curved" => vec!["bend: 30deg".into()],
+            "curved" => vec![format!("bend: {}deg", self.bend)],
             "bend" => vec![format!("bend: {BEND}deg")],
             _ => Vec::new(),
         }
@@ -453,7 +472,9 @@ impl EdgeOptions<'_> {
             return Vec::new();
         };
         let mut options = vec![format!("label: [{}]", text::content(text))];
-        if let Some(side) = self.link.label_side.as_deref().and_then(label_side) {
+        // fletcher's own default is beside the line
+        if !self.old || self.link.label_side.is_some() {
+            let side = label_side(self.link.label_side.as_deref());
             options.push(format!("label-side: {side}"));
         }
         if self.link.label_pos.is_some() || self.via {
@@ -469,6 +490,10 @@ impl EdgeOptions<'_> {
 /// An edge's `edge(…)` lines: its label and route, then a summing junction's sign as an edge with
 /// no line along the same route, as an edge has one label (2.8's `edgeCode`).
 pub(super) fn edge_lines(link: &Link, model: &FlowModel) -> Vec<String> {
+    edge_lines_as(link, model, false)
+}
+
+pub(super) fn edge_lines_as(link: &Link, model: &FlowModel, old: bool) -> Vec<String> {
     let (Some(from), Some(to)) = (model.find(&link.from), model.find(&link.to)) else {
         return Vec::new();
     };
@@ -494,10 +519,28 @@ pub(super) fn edge_lines(link: &Link, model: &FlowModel) -> Vec<String> {
         .take(points.len().saturating_sub(2))
         .map(|p| point(*p))
         .collect();
+    // fletcher aims a line at the middle of each box, which is right for the sides that face each
+    // other; any others are named
+    let named = !is_loop
+        && matches!(link.route.as_str(), "straight" | "curved")
+        && (link.from_side, link.to_side) != facing(from, to);
+    let end = |b: &FlowBox, side: Side| {
+        if named && b.shape != "takeoff" {
+            format!("<{}.{}>", b.id, side.anchor())
+        } else {
+            format!("<{}>", b.id)
+        }
+    };
     let over = EdgeOptions {
         link,
         points: &points,
         via: !via.is_empty(),
+        bend: if named {
+            curve_bend(link, from, to)
+        } else {
+            30
+        },
+        old,
     };
     let route = over.route();
     let mut options = route.clone();
@@ -505,9 +548,9 @@ pub(super) fn edge_lines(link: &Link, model: &FlowModel) -> Vec<String> {
     if let Some(stroke) = stroke_of(link, false) {
         options.push(stroke);
     }
-    let mut ends = vec![format!("<{}>", from.id)];
+    let mut ends = vec![end(from, link.from_side)];
     ends.extend(via);
-    ends.push(format!("<{}>", to.id));
+    ends.push(end(to, link.to_side));
     let ends = format!("edge({}, ", ends.join(", "));
     let mut lines = vec![format!(
         "{ends}\"{}\"{})",
@@ -576,11 +619,12 @@ pub fn code(
     Ok(code_of(&model, raw, typst_version))
 }
 
-/// An element's lines, as typed where they still say the same.
-fn push_element(body: &mut String, raw: &[RawBlock], id: &str, own: &[String]) {
+/// An element's lines, as typed where they still say the same, as this build or an `old` one writes it.
+fn push_element(body: &mut String, raw: &[RawBlock], id: &str, own: &[String], old: &[String]) {
     let says =
         |typed: &[&str], own: &[String]| typed.len() == own.len() && parse::reads_back(own, typed);
     let lines = typed_as(raw, id, own, says)
+        .or_else(|| typed_as(raw, id, old, says))
         .unwrap_or_else(|| own.iter().map(|line| format!("  {line},")).collect());
     for line in lines {
         body.push_str(&line);
@@ -607,11 +651,17 @@ pub(super) fn code_of(model: &FlowModel, raw: &[RawBlock], typst_version: &str) 
     }
     body.push_str(&raw_at(raw, ""));
     for b in drawing_order(&model.boxes) {
-        push_element(&mut body, raw, &b.id, &node_lines(b, version));
+        push_element(&mut body, raw, &b.id, &node_lines(b, version), &[]);
         body.push_str(&raw_at(raw, &b.id));
     }
     for link in &model.links {
-        push_element(&mut body, raw, &link.id, &edge_lines(link, model));
+        push_element(
+            &mut body,
+            raw,
+            &link.id,
+            &edge_lines(link, model),
+            &edge_lines_as(link, model, true),
+        );
         body.push_str(&raw_at(raw, &link.id));
     }
     // a kept line is never dropped: one whose element is gone ends the picture

@@ -1,7 +1,7 @@
 //! The fletcher writer and parser against 2.8's own check file (`fletcher.check.ts`) and the
 //! starters 2.8 writes with it: every case the check makes, then the files it saves and reads back.
 
-use super::super::model::FlowModel;
+use super::super::model::{FLETCHER_SHAPES, FlowModel};
 use super::*;
 use crate::catalogue::starter;
 use crate::format::{DiagramLanguage, Drawing, drawn_text, js_json, read_diagram_file};
@@ -203,7 +203,7 @@ fn arrows_take_their_marks_and_labels() {
     let body = written(&checked(), "");
     has(
         &body,
-        "edge(<n1>, <n2>, \"->\", label: [yes]),",
+        "edge(<n1>, <n2>, \"->\", label: [yes], label-side: center),",
         "a straight arrow with a label",
     );
     has(
@@ -219,7 +219,7 @@ fn arrows_take_their_marks_and_labels() {
     );
     has(
         &body,
-        "edge(<n3>, <n4>, \"..\", label: [no]),",
+        "edge(<n3>, <n4>, \"..\", label: [no], label-side: center),",
         "a dotted line with no heads",
     );
 }
@@ -373,7 +373,7 @@ fn labels_sit_along_a_route_as_fletcher_shares_it() {
     };
     has(
         &labelled(json!({})),
-        "\"->\", label: [x], label-pos: 0.5),",
+        "\"->\", label: [x], label-side: center, label-pos: 0.5),",
         "the middle, written",
     );
     has(
@@ -561,7 +561,7 @@ fn the_shapes_fletcher_has_and_their_own_lines() {
     );
     has(
         &body,
-        "edge(<q0>, <q1>, \"->\", bend: 20deg, label: [a]),",
+        "edge(<q0>, <q1>, \"->\", bend: 20deg, label: [a], label-side: center),",
         "a bent arrow",
     );
     has(
@@ -745,4 +745,123 @@ fn the_fletcher_starters_are_written_as_2_8_writes_them() {
             "{id}"
         );
     }
+}
+
+/// Two boxes side by side and an arrow between these sides.
+fn between(route: &str, sides: (&str, &str), more: Value) -> Value {
+    let mut link = json!({ "id": "e1", "from": "n1", "to": "n2", "fromSide": sides.0,
+        "toSide": sides.1, "route": route, "heads": "end" });
+    link.as_object_mut()
+        .unwrap()
+        .extend(more.as_object().unwrap().clone());
+    json!({
+        "boxes": [
+            { "id": "n1", "shape": "rectangle", "x": 0, "y": 0, "w": 8, "h": 4, "text": "A" },
+            { "id": "n2", "shape": "rectangle", "x": 16, "y": 0, "w": 8, "h": 4, "text": "B" }
+        ],
+        "links": [link]
+    })
+}
+
+/// diagram-b-30: the picture's arrow leaves by the sides the canvas's does and bends its way.
+#[test]
+fn an_arrow_leaves_by_its_own_sides_and_bends_as_on_the_canvas() {
+    for (route, sides, ends, bend) in [
+        (
+            "curved",
+            ("b", "b"),
+            "edge(<n1.south>, <n2.south>, ",
+            "bend: -61deg",
+        ),
+        (
+            "curved",
+            ("t", "t"),
+            "edge(<n1.north>, <n2.north>, ",
+            "bend: 61deg",
+        ),
+        (
+            "curved",
+            ("b", "l"),
+            "edge(<n1.south>, <n2.west>, ",
+            "bend: -",
+        ),
+        ("curved", ("r", "l"), "edge(<n1>, <n2>, ", "bend: 30deg"),
+        ("straight", ("r", "l"), "edge(<n1>, <n2>, ", ""),
+        ("straight", ("t", "l"), "edge(<n1.north>, <n2.west>, ", ""),
+    ] {
+        let drawn = between(route, sides, json!({}));
+        let body = written(&drawn, "");
+        assert!(body.contains(ends) && body.contains(bend), "{body}");
+        // and is read back with them
+        for current in [
+            None,
+            Some(&Drawing::new(
+                DiagramLanguage::Typst,
+                None,
+                Map::new(),
+                drawn.clone(),
+                &[],
+            )),
+        ] {
+            let parsed = parse(&body, current).unwrap();
+            assert_eq!(parsed.raw, [], "{body}");
+            assert_eq!(parsed.model["links"], drawn["links"], "{body}");
+        }
+    }
+}
+
+/// diagram-b-30: a line from a file of an older build stays on the canvas as it was typed.
+#[test]
+fn an_arrow_written_before_its_sides_were_is_still_read() {
+    let now = written(
+        &between("straight", ("r", "l"), json!({ "label": "a" })),
+        "",
+    );
+    let old = now.replace(", label-side: center", "");
+    assert_ne!(now, old);
+    let parsed = parse(&old, None).unwrap();
+    assert_eq!(parsed.model["links"][0]["label"], "a", "{old}");
+    assert_eq!(code(&parsed.model, &parsed.raw, "").unwrap().body, old);
+}
+
+/// Every shape has the sides an arrow names, whatever draws it.
+#[test]
+fn every_shapes_sides_compile() {
+    let shapes = FLETCHER_SHAPES.iter();
+    let mut boxes = Vec::new();
+    let mut links = Vec::new();
+    for (i, shape) in shapes.enumerate() {
+        let id = format!("n{}", i + 1);
+        boxes.push(
+            json!({ "id": id, "shape": shape, "x": 12 * i, "y": 0, "w": 8, "h": 4, "text": "A" }),
+        );
+        if i > 0 {
+            let side = ["t", "b"][i % 2];
+            links.push(json!({ "id": format!("e{i}"), "from": format!("n{i}"), "to": id,
+                "fromSide": side, "toSide": side, "route": "curved", "heads": "end", "label": "a" }));
+        }
+    }
+    let body = written(&json!({ "boxes": boxes, "links": links }), "");
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("t.typ"), &body).unwrap();
+    let run = std::process::Command::new("typst")
+        .args([
+            "compile",
+            "--input",
+            "spectrum-diagram=standalone",
+            "t.typ",
+            "t.pdf",
+        ])
+        .current_dir(dir.path())
+        .output();
+    let Ok(run) = run else {
+        eprintln!("skipped: needs typst");
+        return;
+    };
+    let said = String::from_utf8_lossy(&run.stderr);
+    if said.contains("failed to download") {
+        eprintln!("skipped: needs fletcher");
+        return;
+    }
+    assert!(run.status.success(), "{said}\n{body}");
 }

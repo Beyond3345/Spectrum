@@ -154,6 +154,8 @@ the crate; the ledger links here.
 
 - **`studios::graphs::fletcher`** (DC49, 2.8's `modes/fletcher/code.ts` over the backend's `latex/flowchart.js`):
   the Graphs model written as a Typst fletcher diagram, byte for byte 2.8.1's on its three fletcher starters.
+  Two differences since (B-268): a label on the line says `label-side: center`, and an arrow whose sides aren't the
+  ones facing each other names them (`<n1.south>`), a curved one bending as deep and to the same side as the canvas's.
   `fletcher_for(typst_version) -> "0.5.8" | "0.5.5"`, `code(model, raw, typst_version) -> Result<DiagramCode,
   StudioError>` (the import line follows the project's Typst version), `parse(picture, current: Option<&Drawing>) ->
   Result<Parsed, ParseError>` (every node and edge is written again, and only a line that comes back exactly is taken;
@@ -169,4 +171,5 @@ the crate; the ledger links here.
   with no container style, before it is rasterised), `RASTER_SCALE`, `png_size(png)` and `png_to_pdf(png, scale)`
   (one PDF page at the picture's CSS size, the PNG's pixels embedded as a Flate-compressed image).
   `draw_png(code) -> Result<Vec<u8>, String>` (11g-1: a Markdown ```mermaid block as the compile keeps it, light,
-  by the Mermaid CLI; blocking).
+  by the Mermaid CLI; blocking, 60 s at most). The CLI is looked for on `spectrum_compile::system_search_path()`,
+  which it also runs with (B-269).

@@ -29,8 +29,8 @@ fn lines_it_does_not_read_are_kept_where_they_were() {
             "  // my note\n  node((0.625cm, -0.625cm), [$q_0$]",
         )
         .replace(
-            "  edge(<n1>, <n2>, \"->\", bend: 20deg, label: [a]),\n",
-            "  edge(<n1>, <n2>, \"->\", bend: 20deg, label: [a]),\n  edge(<n1>, (3cm, -3cm), <n2>, \"->\"),\n",
+            "  edge(<n1>, <n2>, \"->\", bend: 20deg, label: [a], label-side: center),\n",
+            "  edge(<n1>, <n2>, \"->\", bend: 20deg, label: [a], label-side: center),\n  edge(<n1>, (3cm, -3cm), <n2>, \"->\"),\n",
         );
     let parsed = parse(&edited, Some(&drawing)).unwrap();
     assert_eq!(

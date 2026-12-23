@@ -315,8 +315,8 @@ fn fletcher_drawings_open_edit_and_round_trip_through_a_session() {
 
     // a comment typed into the code is kept, and survives the next canvas edit
     let edited = session.code().replace(
-        "  edge(<n1>, <n2>, \"->\", bend: 20deg, label: [a]),\n",
-        "  edge(<n1>, <n2>, \"->\", bend: 20deg, label: [a]),\n  // my note\n",
+        "  edge(<n1>, <n2>, \"->\", bend: 20deg, label: [a], label-side: center),\n",
+        "  edge(<n1>, <n2>, \"->\", bend: 20deg, label: [a], label-side: center),\n  // my note\n",
     );
     session.type_code(&edited);
     assert!(session.reparse());

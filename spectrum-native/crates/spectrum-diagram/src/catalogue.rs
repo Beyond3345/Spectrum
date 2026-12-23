@@ -4,7 +4,8 @@
 //!
 //! The data is 2.8.1's own, dumped by `tools/composer_dump` into `assets/diagram/`: the cards
 //! (`catalogue.json`), their line drawings (`thumbs.json`) and each starter's file exactly as 2.8
-//! writes it with Settings' defaults (`starters.json`), drawing and all.
+//! writes it with Settings' defaults (`starters.json`), drawing and all, but for the Typst state
+//! machine's labels, which are on their arrows as the canvas has them.
 
 use crate::format::{
     DIAGRAM_FOLDER, DiagramLanguage, Drawing, diagram_file_text, drawn_text, read_diagram_file,
