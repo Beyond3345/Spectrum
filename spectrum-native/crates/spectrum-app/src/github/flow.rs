@@ -12,7 +12,7 @@ use spectrum_core::UserNotice;
 use spectrum_git::{GitError, Moved, PullResult, PullState, RepoRef};
 use spectrum_i18n::Message as _;
 use spectrum_i18n::research::Key;
-use spectrum_ui::{Tone, ask, confirm, locale, show_notice, tr, tr_fill};
+use spectrum_ui::{Tone, ask, locale, question, show_notice, tr, tr_fill};
 
 use super::{Done, Job, count, hub, pull_summary};
 
@@ -109,7 +109,7 @@ fn finish(
                 allow_deletions: false,
             };
             let (p, again) = (project.clone(), after.clone());
-            ask(
+            question(
                 window,
                 cx,
                 Key::GitLinkTitle.fill(locale, &[("name", name)]),
@@ -129,19 +129,33 @@ fn finish(
                     ],
                 ),
                 Key::GitLink.text(locale).into(),
-                move |window, cx| run(p.clone(), next.clone(), again.clone(), window, cx),
+                false,
+                move |yes, window, cx| {
+                    if yes {
+                        run(p.clone(), next.clone(), again.clone(), window, cx);
+                    } else {
+                        again(&Outcome::Stopped, window, cx);
+                    }
+                },
             );
         }
         (_, Ok(Done::Pulled(result))) if result.state == PullState::Confirm => {
             let next = allowing_deletions(job);
             let (p, again) = (project.clone(), after.clone());
-            confirm(
+            question(
                 window,
                 cx,
                 Key::GitDeleteFilesTitle.fill(locale, &[("files", &files(result.deleting))]),
                 Key::GitDeleteFilesBody.text(locale).into(),
                 Key::GitDelete.text(locale).into(),
-                move |window, cx| run(p.clone(), next.clone(), again.clone(), window, cx),
+                true,
+                move |yes, window, cx| {
+                    if yes {
+                        run(p.clone(), next.clone(), again.clone(), window, cx);
+                    } else {
+                        again(&Outcome::Stopped, window, cx);
+                    }
+                },
             );
         }
         (_, Ok(Done::Pulled(result))) => {
@@ -219,13 +233,20 @@ pub fn ask_move(
 ) {
     let locale = locale(cx);
     let why = why.unwrap_or_else(|| Key::GitInSyncFolder.text(locale).into());
-    ask(
+    question(
         window,
         cx,
         Key::GitMoveTitle.text(locale).into(),
         Key::GitMoveBody.fill(locale, &[("why", &why)]),
         Key::GitMoveButton.text(locale).into(),
-        move |window, cx| move_here(project.clone(), after.clone(), window, cx),
+        false,
+        move |yes, window, cx| {
+            if yes {
+                move_here(project.clone(), after.clone(), window, cx);
+            } else {
+                after(&Outcome::Stopped, window, cx);
+            }
+        },
     );
 }
 

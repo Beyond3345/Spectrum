@@ -95,7 +95,11 @@ pub fn confirm(
     ok: String,
     on_ok: impl Fn(&mut Window, &mut App) + 'static,
 ) {
-    dialog(window, cx, title, message, ok, ButtonVariant::Danger, on_ok);
+    question(window, cx, title, message, ok, true, move |yes, w, cx| {
+        if yes {
+            on_ok(w, cx);
+        }
+    });
 }
 
 /// Asks before something that loses nothing (linking a project, moving a copy): as [`confirm`], with
@@ -108,30 +112,33 @@ pub fn ask(
     ok: String,
     on_ok: impl Fn(&mut Window, &mut App) + 'static,
 ) {
-    dialog(
-        window,
-        cx,
-        title,
-        message,
-        ok,
-        ButtonVariant::Primary,
-        on_ok,
-    );
+    question(window, cx, title, message, ok, false, move |yes, w, cx| {
+        if yes {
+            on_ok(w, cx);
+        }
+    });
 }
 
-fn dialog(
+/// [`confirm`] (`danger`) or [`ask`] for a caller that waits for the answer: `on_answer` hears a no too,
+/// from Cancel or Escape.
+pub fn question(
     window: &mut Window,
     cx: &mut App,
     title: String,
     message: String,
     ok: String,
-    variant: ButtonVariant,
-    on_ok: impl Fn(&mut Window, &mut App) + 'static,
+    danger: bool,
+    on_answer: impl Fn(bool, &mut Window, &mut App) + 'static,
 ) {
-    let on_ok = std::rc::Rc::new(on_ok);
+    let variant = if danger {
+        ButtonVariant::Danger
+    } else {
+        ButtonVariant::Primary
+    };
+    let on_answer = std::rc::Rc::new(on_answer);
     let cancel = tr(cx, Key::Cancel);
     window.open_alert_dialog(cx, move |dialog, _, _| {
-        let on_ok = on_ok.clone();
+        let (yes, no) = (on_answer.clone(), on_answer.clone());
         dialog
             .confirm()
             .title(title.clone())
@@ -140,7 +147,11 @@ fn dialog(
             .ok_variant(variant)
             .cancel_text(cancel)
             .on_ok(move |_, window, cx| {
-                on_ok(window, cx);
+                yes(true, window, cx);
+                true
+            })
+            .on_cancel(move |_, window, cx| {
+                no(false, window, cx);
                 true
             })
     });

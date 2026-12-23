@@ -636,3 +636,34 @@ fn a_zotero_sync_that_fails_says_so_once(cx: &mut TestAppContext) {
     t.update(|w, _, cx| w.zotero_synced(&SyncOutcome::Unreachable("closed".into()), cx));
 }
 
+/// settings-03: a caller that waits (the repository's spinner) hears a no.
+#[gpui_kit::test]
+fn a_no_to_moving_a_project_is_heard(cx: &mut TestAppContext) {
+    use crate::github::flow::{Outcome, Project, ask_move};
+    let mut t = open(&[("main.tex", TEXT)], cx);
+    // what opening the project still does, which may move the focus
+    t.pause();
+    let heard = Rc::new(RefCell::new(Vec::new()));
+    let sink = heard.clone();
+    let project = Project {
+        root: t.root.clone(),
+        name: "Paper".into(),
+    };
+    t.cx.update(|window, cx| {
+        let after = Rc::new(
+            move |o: &Outcome, _: &mut gpui_kit::Window, _: &mut gpui_kit::App| {
+                sink.borrow_mut().push(matches!(o, Outcome::Stopped));
+            },
+        );
+        ask_move(project, None, after, window, cx);
+    });
+    t.cx.run_until_parked();
+    let up = |t: &mut Loop<'_>| {
+        t.cx.update(gpui_kit::component::WindowExt::has_active_dialog)
+    };
+    assert!(up(&mut t), "the question is up");
+    t.cx.simulate_keystrokes("escape");
+    t.cx.run_until_parked();
+    assert!(!up(&mut t), "Escape didn't reach the question");
+    assert_eq!(*heard.borrow(), [true]);
+}
