@@ -699,3 +699,52 @@ fn copy_paste_and_delete_take_their_arrows_along() {
 }
 
 mod tikz_parity;
+
+#[test]
+fn a_long_flowchart_reads_back_with_every_arrow_its_own() {
+    let boxes: Vec<Value> = (0..400)
+        .map(|i| json!({ "id": format!("n{i}"), "shape": "rectangle", "x": 0, "y": i * 8, "w": 8, "h": 4, "text": format!("{i}") }))
+        .collect();
+    let links: Vec<Value> = (1..400)
+        .map(|i| {
+            json!({ "id": format!("e{i}"), "from": format!("n{}", i - 1), "to": format!("n{i}"),
+            "fromSide": "b", "toSide": "t", "route": "straight", "heads": "end" })
+        })
+        .collect();
+    let model = json!({ "boxes": boxes, "links": links });
+    let read = super::model::FlowModel::read(&model).unwrap();
+    let body: Vec<String> = (read.boxes.iter())
+        .flat_map(|b| super::tikz::box_lines(b))
+        .chain(
+            read.links
+                .iter()
+                .map(|l| super::tikz::link_line(l, &read).unwrap()),
+        )
+        .collect();
+    let picture = |body: &[String]| {
+        format!(
+            "{}\n{}\n{}\n",
+            super::tikz::OPEN,
+            body.join("\n"),
+            super::tikz::CLOSE
+        )
+    };
+    let ids = |body: &[String]| -> Vec<String> {
+        let parsed = super::parse::parse(&picture(body), Some(&model)).unwrap();
+        let links = parsed.model["links"].as_array().unwrap().clone();
+        links
+            .iter()
+            .map(|l| l["id"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let as_was: Vec<String> = read.links.iter().map(|l| l.id.clone()).collect();
+    assert_eq!(ids(&body), as_was);
+    // read in another order each is still the arrow it was, and one drawn twice is a new one
+    let mut other = body.clone();
+    let last = other.pop().unwrap();
+    other.insert(read.boxes.len(), last.clone());
+    other.push(last);
+    let ids = ids(&other);
+    assert_eq!((ids[0].as_str(), ids[1].as_str()), ("e399", "e1"));
+    assert_eq!(ids[399], "e400");
+}

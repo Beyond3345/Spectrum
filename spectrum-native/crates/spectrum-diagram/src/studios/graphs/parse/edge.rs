@@ -6,6 +6,7 @@ use crate::studios::graphs::model::{
 };
 use crate::studios::graphs::tikz::{colour_of, link_line, loop_angles, text_of};
 use regex::Regex;
+use std::collections::HashMap;
 use std::sync::LazyLock;
 
 #[derive(Clone, Copy)]
@@ -241,29 +242,67 @@ fn read_link(source: &str, id: &str, model: &FlowModel, old: Option<&Link>) -> O
     None
 }
 
-pub(super) fn read_edge(
-    source: &str,
-    model: &FlowModel,
-    current: Option<&FlowModel>,
-) -> Option<Link> {
-    if !source.starts_with(r"\draw") {
-        return None;
+/// Reads a picture's arrows one after another, each with the arrow of the drawing shown now it was
+/// written for: that one keeps its id, and what the code doesn't say of it.
+pub(super) struct Edges<'a> {
+    current: &'a [Link],
+    /// The current arrow has been read already.
+    read: Vec<bool>,
+    /// The current arrows by the line each writes, for as many boxes as were read by then. Written
+    /// once for them all: a line each time made a long picture slow to read.
+    lines: HashMap<String, Vec<usize>>,
+    boxes: Option<usize>,
+    /// The first arrow not read yet.
+    first: usize,
+    /// The number a new arrow's id takes.
+    next: String,
+}
+
+impl<'a> Edges<'a> {
+    pub fn new(current: Option<&'a FlowModel>) -> Self {
+        let current = current.map_or(&[][..], |m| &m.links);
+        Self {
+            current,
+            read: vec![false; current.len()],
+            lines: HashMap::new(),
+            boxes: None,
+            first: 0,
+            next: next_id("e", current.iter().map(|l| l.id.as_str())),
+        }
     }
-    let mut old = current
-        .into_iter()
-        .flat_map(|m| &m.links)
-        .filter(|old| !model.links.iter().any(|read| read.id == old.id));
-    let first = old.clone().next();
-    let prior = old
-        .find(|old| link_line(old, model).as_deref() == Some(source))
-        .or(first);
-    let id = next_id(
-        "e",
-        model.links.iter().map(|l| l.id.as_str()).chain(
-            current
-                .into_iter()
-                .flat_map(|m| m.links.iter().map(|l| l.id.as_str())),
-        ),
-    );
-    read_link(source, &id, model, prior)
+
+    pub fn read(&mut self, source: &str, model: &FlowModel) -> Option<Link> {
+        if !source.starts_with(r"\draw") {
+            return None;
+        }
+        // where an arrow goes hangs on its boxes
+        if self.boxes != Some(model.boxes.len()) {
+            self.boxes = Some(model.boxes.len());
+            self.lines.clear();
+            for (i, old) in self
+                .current
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| !self.read[*i])
+            {
+                if let Some(line) = link_line(old, model) {
+                    self.lines.entry(line).or_default().push(i);
+                }
+            }
+        }
+        while self.read.get(self.first) == Some(&true) {
+            self.first += 1;
+        }
+        let same = self.lines.get(source);
+        let same = same.and_then(|all| all.iter().find(|i| !self.read[**i]));
+        let prior = self.current.get(*same.unwrap_or(&self.first));
+        let link = read_link(source, &self.next, model, prior)?;
+        if link.id == self.next {
+            self.next = next_id("e", std::iter::once(link.id.as_str()));
+        }
+        for (old, read) in self.current.iter().zip(&mut self.read) {
+            *read |= old.id == link.id;
+        }
+        Some(link)
+    }
 }

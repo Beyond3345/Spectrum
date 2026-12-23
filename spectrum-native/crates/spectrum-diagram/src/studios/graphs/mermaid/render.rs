@@ -164,6 +164,9 @@ impl Drop for RenderDir {
     }
 }
 
+/// The longest side GPUI rasterises an SVG at.
+const MOST_PIXELS: f64 = 8192.;
+
 impl Raster {
     #[allow(
         clippy::cast_possible_truncation,
@@ -173,9 +176,11 @@ impl Raster {
         static RENDERER: LazyLock<SvgRenderer> = LazyLock::new(|| SvgRenderer::new(Arc::new(())));
 
         let (width, height) = svg_size(svg);
+        // a very wide or tall picture is drawn with fewer pixels, at the same size on the page
+        let scale = RASTER_SCALE.min(MOST_PIXELS / width.max(height));
         let pixels = |value: f64| {
-            let size = (value * RASTER_SCALE).ceil();
-            if !(1.0..=8192.0).contains(&size) {
+            let size = (value * scale).ceil().min(MOST_PIXELS);
+            if size.is_nan() || size < 1. {
                 return Err(RenderError::Size);
             }
             Ok(DevicePixels(size as i32))
@@ -208,8 +213,8 @@ impl Raster {
         )
         .map_err(ExportError::png)?;
         let (width, height) = png_size(&png)?;
-        let points = |pixels: u32| (f64::from(pixels) / RASTER_SCALE * 72. / 96.) as f32;
-        let pdf = png_to_pdf(&png, RASTER_SCALE);
+        let points = |pixels: u32| (f64::from(pixels) / scale * 72. / 96.) as f32;
+        let pdf = png_to_pdf(&png, scale);
 
         Ok(Self {
             picture: Picture { png, pdf },
@@ -241,6 +246,15 @@ mod tests {
         let message = error.to_string();
         assert!(message.contains("@mermaid-js/mermaid-cli"));
         assert!(message.contains("SPECTRUM_MERMAID_CLI"));
+    }
+
+    #[test]
+    fn a_picture_wider_than_the_raster_limit_is_drawn_at_its_own_size() {
+        let wide = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4096 20"></svg>"#;
+        let raster = Raster::from_svg(wide).unwrap();
+        assert_eq!(png_size(&raster.picture.png).unwrap(), (8192, 40));
+        assert!((raster.width - 3072.).abs() < 1., "{}", raster.width);
+        assert!((raster.height - 15.).abs() < 1., "{}", raster.height);
     }
 
     #[test]
