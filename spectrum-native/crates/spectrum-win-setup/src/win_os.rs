@@ -287,7 +287,7 @@ impl Setup {
         }
         let previous = read_inventory(dir)?;
         let legacy = (previous.is_empty() && dir.join(PROGRAM).is_file())
-            .then(|| migrate::stage_legacy(dir))
+            .then(|| migrate::stage_legacy(dir, staging.path()))
             .transpose()?;
         if let Err(error) = files::publish(staging.path(), dir, &previous, parent) {
             if let Some(legacy) = legacy {
@@ -295,7 +295,15 @@ impl Setup {
             }
             return Err(error.into());
         }
-        drop(legacy);
+        if let Some(left) = legacy.map(|legacy| legacy.left)
+            && !left.is_empty()
+        {
+            log_error(&format!(
+                "left in {} from the older Spectrum, as each holds something that isn't its own or is in use: {}",
+                dir.display(),
+                left.join(", ")
+            ));
+        }
         registry::register(&self.registry, dir, self.version, self.integration)?;
         registry::set_associations(&self.registry, dir, self.integration.associations)?;
         shell::set_shortcuts(&self.folders, dir, self.integration)?;

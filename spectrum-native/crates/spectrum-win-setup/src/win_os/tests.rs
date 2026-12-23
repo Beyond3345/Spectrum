@@ -213,6 +213,62 @@ fn another_vendors_spectrum_is_left_alone() {
     ));
 }
 
+/// B-338: 2.x's own files stayed after an upgrade. Its folder is `%LOCALAPPDATA%\Spectrum`, told by its files.
+#[test]
+fn an_upgrade_from_2_x_takes_its_files_and_a_failed_one_puts_them_back() {
+    let profile = Profile::new("v2");
+    let old = profile.local().join("Spectrum");
+    for file in [
+        PROGRAM,
+        "uninstall.exe",
+        "node.exe",
+        "backend/server.mjs",
+        "frontend/index.html",
+        "dictionaries/en_AU.dic",
+        "templates/manifest.json",
+    ] {
+        fs::create_dir_all(old.join(file).parent().unwrap()).unwrap();
+        fs::write(old.join(file), b"2.8.1").unwrap();
+    }
+    fs::write(old.join("frontend/notes.txt"), b"mine").unwrap();
+    let upgrade = || {
+        let setup = profile.setup(&["--silent", "--no-relaunch"]);
+        assert!(same_path(&setup.directory, &old));
+        assert_eq!(setup.action, Action::Update);
+        setup.execute(|_, _| {})
+    };
+
+    // the new helper.dll can't replace a folder, so nothing may change
+    fs::create_dir(old.join("helper.dll")).unwrap();
+    assert!(upgrade().is_err());
+    for file in [PROGRAM, "uninstall.exe", "node.exe", "backend/server.mjs"] {
+        assert_eq!(fs::read(old.join(file)).unwrap(), b"2.8.1", "{file}");
+    }
+    assert!(holds_spectrum(&old) && !old.join(INVENTORY).exists());
+
+    fs::remove_dir(old.join("helper.dll")).unwrap();
+    upgrade().unwrap();
+    assert_eq!(fs::read(old.join(PROGRAM)).unwrap(), b"MZ test application");
+    for gone in ["uninstall.exe", "node.exe", "backend"] {
+        assert!(!old.join(gone).exists(), "{gone}");
+    }
+    // a file of the person's own keeps its folder, and 3.x's folders aren't 2.x's to take
+    assert_eq!(fs::read(old.join("frontend/notes.txt")).unwrap(), b"mine");
+    assert!(old.join("frontend/index.html").is_file());
+    assert!(old.join("templates/manifest.json").is_file());
+
+    // still told as ours with node.exe and backend gone: a repair, then an uninstall
+    assert!(holds_spectrum(&old));
+    let repair = profile.setup(&["--silent", "--repair"]);
+    assert!(same_path(&repair.directory, &old));
+    repair.execute(|_, _| {}).unwrap();
+    let uninstall = profile.setup(&["--silent", "--uninstall"]);
+    assert!(same_path(&uninstall.directory, &old));
+    uninstall.execute(|_, _| {}).unwrap();
+    assert!(!old.join(PROGRAM).exists());
+    assert_eq!(fs::read(old.join("frontend/notes.txt")).unwrap(), b"mine");
+}
+
 #[test]
 fn publish_restores_previous_files_when_a_later_replacement_fails() {
     let root = tempfile::tempdir().unwrap();
