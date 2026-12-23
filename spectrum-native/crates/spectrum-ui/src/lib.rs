@@ -20,7 +20,7 @@ pub use controls::{
 };
 pub use locale::{locale, set_locale, tr, tr_fill};
 pub use notice::{
-    LastNotice, Tone, ask, confirm, notice_message, show_action, show_notice, show_undo,
+    LastNotice, Tone, ask, confirm, notice_message, question, show_action, show_notice, show_undo,
 };
 pub use palette::{PaletteEvent, PaletteItem, PaletteText, PaletteView};
 pub use rows::{

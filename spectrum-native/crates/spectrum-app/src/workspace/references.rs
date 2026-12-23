@@ -7,24 +7,28 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use gpui_kit::{
-    AnyElement, AppContext as _, Context, Entity, Focusable as _, IntoElement, Subscription, Window,
+    AnyElement, AppContext as _, Context, Entity, Focusable as _, IntoElement, Subscription, Task,
+    Window,
 };
 use spectrum_core::UserNotice;
 use spectrum_editor::{Edit, SelectionSet, Transaction};
 use spectrum_i18n::research::Key as R;
 use spectrum_references::{
-    CitationStandard, CiteSyntax, DocLanguage, Locator, SyncOptions, citation_command,
+    CitationStandard, CiteSyntax, DocLanguage, Locator, SyncOptions, SyncOutcome, citation_command,
     detect_setup, format_citation, one_edit, switch_standard,
 };
 use spectrum_theme::SidebarTab;
 use spectrum_ui::{Tone, show_notice, tr, tr_fill};
 
 use super::compile::slashed;
-use super::{FileKind, Jump, WorkspaceView};
+use super::{FileKind, Jump, WorkspaceEvent, WorkspaceView};
 use crate::actions::ToggleReferences;
 use crate::references::{ReferenceHelper, ReferencesEvent};
 use crate::research::{ResearchEvent, ResearchPanel, services};
 use crate::runtime::spawn_tokio;
+
+/// How long typing in the main document pauses before its bibliography setup is read again.
+const SETUP_PAUSE: Duration = Duration::from_millis(600);
 
 /// The Research panel and the Reference Helper, each made when first shown.
 #[derive(Default)]
@@ -35,6 +39,10 @@ pub(super) struct Refs {
     pub helper_shown: bool,
     pub open: bool,
     subscriptions: Vec<Subscription>,
+    /// Reads the main document's setup again once typing in it pauses.
+    setup_task: Option<Task<()>>,
+    /// The Zotero sync's fault last told of: said once, not at every try, until a sync works.
+    zotero_failed: Option<String>,
 }
 
 fn is_document(rel: &Path) -> bool {
@@ -90,7 +98,6 @@ impl WorkspaceView {
         let sub = cx.subscribe_in(&helper, window, Self::on_references_event);
         self.refs.subscriptions.push(sub);
         self.refs.helper = Some(helper.clone());
-        self.read_setup(cx);
         helper
     }
 
@@ -119,6 +126,7 @@ impl WorkspaceView {
     ) {
         if shown {
             let helper = self.reference_helper(window, cx);
+            self.read_setup(cx);
             helper.update(cx, |h, cx| h.focus_input(window, cx));
             self.refs.open = true;
             self.refs.helper_shown = true;
@@ -180,6 +188,7 @@ impl WorkspaceView {
         match event {
             ResearchEvent::Cite(keys) => self.insert_citation(keys.clone(), None, window, cx),
             ResearchEvent::BibWritten { added } => self.bib_written(added.clone(), cx),
+            ResearchEvent::ZoteroSynced(outcome) => self.zotero_synced(outcome, cx),
             ResearchEvent::Jump { file, line } => {
                 let line = usize::try_from(line.saturating_sub(1)).unwrap_or(0);
                 self.jump_to(Path::new(file), Jump::Line(line), window, cx);
@@ -302,16 +311,34 @@ impl WorkspaceView {
         let paths = cx.try_global::<crate::shell::Paths>().map(|p| p.0.clone());
         let root = self.root.clone();
         let pulling = crate::github::hub(cx).read(cx).pulling(&root);
-        cx.spawn(async move |_, _| {
+        cx.spawn(async move |this, cx| {
             let zotero = services::zotero(paths.as_ref());
             let options = SyncOptions {
                 added,
                 pulling,
                 ..SyncOptions::default()
             };
-            let _ = spawn_tokio(async move { zotero.sync_collection(&root, &options).await }).await;
+            let out =
+                spawn_tokio(async move { zotero.sync_collection(&root, &options).await }).await;
+            if let Ok(outcome) = out {
+                let _ = this.update(cx, |this, cx| this.zotero_synced(&outcome, cx));
+            }
         })
         .detach();
+    }
+
+    /// Says when a sync fails, once for each fault: the syncs start by themselves, so nothing else would.
+    /// Zotero closed, read-only or not allowed yet is no fault; the Zotero tab tells of those.
+    pub(super) fn zotero_synced(&mut self, outcome: &SyncOutcome, cx: &mut Context<Self>) {
+        match outcome {
+            SyncOutcome::Error(why) if self.refs.zotero_failed.as_ref() != Some(why) => {
+                self.refs.zotero_failed = Some(why.clone());
+                let notice = UserNotice::new(tr(cx, R::ZoteroSyncFailed), why.clone());
+                cx.emit(WorkspaceEvent::Failed(notice));
+            }
+            SyncOutcome::Synced { .. } => self.refs.zotero_failed = None,
+            _ => {}
+        }
     }
 
     /// The main document (else the open one), its text from the editor when it's open.
@@ -319,6 +346,26 @@ impl WorkspaceView {
         self.main_file
             .clone()
             .or_else(|| self.open_file.clone().filter(|f| is_document(f)))
+    }
+
+    /// An edit to the main document: its setup is read again once typing pauses, while the helper shows.
+    pub(super) fn setup_edited(&mut self, ix: usize, cx: &mut Context<Self>) {
+        if !self.reference_helper_open() || self.main_target().as_ref() != Some(&self.docs[ix].rel)
+        {
+            return;
+        }
+        self.refs.setup_task = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(SETUP_PAUSE).await;
+            let _ = this.update(cx, Self::read_setup);
+        }));
+    }
+
+    /// Another main document: what the last change did to the old one goes, and its setup is read.
+    pub(super) fn setup_of_new_main(&mut self, cx: &mut Context<Self>) {
+        if let Some(helper) = &self.refs.helper {
+            helper.update(cx, |h, _| h.change = None);
+        }
+        self.read_setup(cx);
     }
 
     /// Reads the main document's bibliography setup for the Reference Helper.

@@ -3,6 +3,10 @@
 //! the workspace (a "Before AI changes" checkpoint before the first), a binary file's bytes too; a file settled whole becomes the base of
 //! the agent's copy, applied or rejected, so the agent goes on from there (AG34).
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use gpui_kit::base::ElementExt as _;
 use gpui_kit::{
     AnyElement, AppContext as _, Context, FontWeight, IntoElement, ParentElement, SharedString,
     Styled, div, prelude::*, px,
@@ -16,6 +20,7 @@ use super::hunks::{self, Choice};
 use super::panel::{AgentPanel, AgentPanelEvent, ApplyRequest, Write};
 use super::transcript::Item;
 use super::view::{Tone, button};
+use crate::memo::{Memo, memo};
 
 /// One file under review: what is left of its change, and the file as it is now.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -42,6 +47,16 @@ impl LocalFile {
             &self.original,
             self.current.as_deref().unwrap_or_default(),
             &self.proposed,
+        )
+    }
+
+    /// [`Self::review`] as it is drawn, kept between redraws.
+    fn shown(&self) -> Rc<hunks::Review> {
+        thread_local!(static KEPT: Memo<Rc<hunks::Review>> = RefCell::default());
+        memo(
+            &KEPT,
+            (&self.original, &self.current, &self.proposed),
+            || Rc::new(self.review()),
         )
     }
 
@@ -103,7 +118,7 @@ impl AgentPanel {
     /// Review: the changes taken apart, against the open files' text, the others read off the UI thread.
     pub(super) fn local_review_open(&mut self, cx: &mut Context<Self>) {
         let changes = self.local.changes.clone();
-        let texts = (self.context)(cx).open_texts;
+        let texts = (self.context)(cx).open_texts(cx);
         let root = self.root.clone();
         cx.spawn(async move |this, cx| {
             let files = cx
@@ -446,13 +461,22 @@ impl AgentPanel {
             return false;
         };
         let at = places.iter().position(|p| *p == (fi, hi)).unwrap_or(0);
-        let deleted = files.get(fi).is_some_and(|f| f.deleted);
+        // deleted, binary, or only its line endings changed: a row of its own
+        let whole = files
+            .get(fi)
+            .is_some_and(|f| f.deleted || f.binary.is_some() || f.shown().hunks.is_empty());
         match key {
-            "j" | "down" => self.local.review_cursor = places[(at + 1).min(places.len() - 1)],
-            "k" | "up" => self.local.review_cursor = places[at.saturating_sub(1)],
+            "j" | "down" | "k" | "up" => {
+                self.local.review_cursor = if matches!(key, "j" | "down") {
+                    places[(at + 1).min(places.len() - 1)]
+                } else {
+                    places[at.saturating_sub(1)]
+                };
+                self.local.reveal.set(true);
+            }
             "a" | "r" => {
                 self.local.review_cursor = (fi, hi);
-                if deleted {
+                if whole {
                     self.local_file(fi, key == "a", cx);
                 } else {
                     self.local_hunk(fi, hi, key == "a", cx);
@@ -488,7 +512,7 @@ impl AgentPanel {
                 .child(tr(cx, T::LocalReviewKeys)),
         );
         for (fi, f) in files.iter().enumerate() {
-            let r = f.review();
+            let r = f.shown();
             let (added, removed) = hunks::count(&r.hunks);
             let head = div()
                 .px(px(10.))
@@ -539,14 +563,14 @@ impl AgentPanel {
                     )
                     .on_click(cx.listener(move |this, _, _, cx| this.local_file(fi, false, cx))),
                 );
+            let whole =
+                cursor == Some((fi, 0)) && (f.deleted || f.binary.is_some() || r.hunks.is_empty());
+            let reveal = || crate::foot::reveal(&self.local.scroll, &self.local.reveal);
             let mut card = div()
                 .rounded(px(RADIUS_CARD))
                 .border_1()
-                .border_color(if f.deleted && cursor == Some((fi, 0)) {
-                    theme.accent
-                } else {
-                    theme.border
-                })
+                .border_color(if whole { theme.accent } else { theme.border })
+                .when(whole, |d| d.on_prepaint(reveal()))
                 .overflow_hidden()
                 .flex()
                 .flex_col()
@@ -568,7 +592,9 @@ impl AgentPanel {
                             .border_b_1()
                             .border_color(theme.border)
                             .when(cursor == Some((fi, hi)), |d| {
-                                d.border_l_2().border_color(theme.accent)
+                                d.border_l_2()
+                                    .border_color(theme.accent)
+                                    .on_prepaint(reveal())
                             })
                             .flex()
                             .flex_col()
@@ -653,7 +679,7 @@ fn local_places(files: &[LocalFile]) -> Vec<(usize, usize)> {
             let n = if file.deleted || file.binary.is_some() {
                 1
             } else {
-                file.review().hunks.len().max(1)
+                file.shown().hunks.len().max(1)
             };
             (0..n).map(move |h| (f, h))
         })

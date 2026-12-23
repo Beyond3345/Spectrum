@@ -685,6 +685,9 @@ impl ShellView {
             window,
             |this, _, event, window, cx| match event {
                 WorkspaceEvent::ShowProjects => this.show_home(window, cx),
+                WorkspaceEvent::Failed(notice) => {
+                    spectrum_ui::show_notice(window, cx, notice, spectrum_ui::Tone::Error);
+                }
                 WorkspaceEvent::Switch(SwitchTo::Project(root)) => {
                     this.open_project(root.clone(), window, cx);
                 }

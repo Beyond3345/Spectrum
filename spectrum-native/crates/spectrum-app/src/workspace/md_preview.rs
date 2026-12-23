@@ -610,6 +610,7 @@ impl Render for MarkdownPreview {
                         blocks,
                         &theme,
                         &maths,
+                        None,
                     ))
                     .into_any_element(),
                 Piece::Picture(Some(path), _) | Piece::Mermaid(Some(path), _) => div()
@@ -646,6 +647,7 @@ impl Render for MarkdownPreview {
                         }],
                         &theme,
                         &maths,
+                        None,
                     ))
                     .child(
                         div()
@@ -665,6 +667,7 @@ impl Render for MarkdownPreview {
                         &[markdown::Block::Maths(tex.clone())],
                         &theme,
                         &maths,
+                        None,
                     )))
                     .child(
                         div()

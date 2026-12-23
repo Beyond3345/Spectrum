@@ -110,6 +110,10 @@ the crate; the ledger links here.
   Fix with AI in the panel when that fails (`offerFixAfterApply`).
 - Actions: `spectrum::ToggleAssistant` (Mod-L), `editor::SuggestCompletion` (Alt-/; Fast model, given up by typing, asked again
   after 600 ms of rest); both keys come from the editor's shortcut table (2e), so Settings can change them.
+- `foot.rs` (crate-private): `follow(&ScrollHandle)` keeps a thread at its foot unless the user scrolled up, `latest(..)` the
+  Latest button, `reveal(..)` brings the row a list's keys are on into view. `memo.rs`: `memo(&KEPT, key, make)`, what a panel
+  works out to draw, kept between redraws (never for what is written to a file). `markdown::parsed(text)` is `parse` kept so;
+  `markdown::render`'s last argument names the button that copies a code block (`None`: no button).
 - Tests: `assistant/tests.rs`, `tests/assistant.rs` (scripted model); snapshots `assistant-{streaming,hunks}-{light,dark}`.
 
 ## Language servers and checks in the editor (session 5c; `workspace/{language,lsp_items,rename,words}.rs`)
@@ -183,7 +187,7 @@ the crate; the ledger links here.
 - `research::ResearchPanel::new(root, Option<AppPaths>, SelectionFn, window, cx)` (the sidebar's Research tab, Blueprint 6):
   `reload`, `set_tab(Tab::{Search, Claims, Zotero})`, `set_sources_open`, `search`, `open_session(Option<id>)`,
   `find_citations`, `zotero_sync(added)`; `research::pin_in_settings(window, cx)` (its "Pin in Settings": Settings › Search & Web); emits `ResearchEvent::{Cite(keys), BibWritten { added }, Jump { file, line },
-  Open(rel), Task(ResearchTask)}`. `research::services::{load, zotero}` read settings and the keystore per lookup.
+  ZoteroSynced(SyncOutcome), Open(rel), Task(ResearchTask)}`; `WorkspaceEvent::Failed(UserNotice)` says a sync's fault once. `research::services::{load, zotero}` read settings and the keystore per lookup.
 - `references::ReferenceHelper::new(root, Option<AppPaths>, window, cx)` (Blueprint 6B, beside the Assistant): `resolve`,
   `set_document(text, DocLanguage)` (setup and the ON STANDARD CHANGE preview), `note_switch`, `set_setup`,
   `set_standard_open`, `show_resolved(Resolved)`, `focus_input`; emits `ReferencesEvent::{Cite { keys, locator },
@@ -214,7 +218,7 @@ the crate; the ledger links here.
 ## Document insights (session 11d; `insights.rs`, `insights/*.rs`, `workspace/insights.rs`)
 
 - `insights::InsightsPanel::new(root, cache_dir, cx)` (Blueprint 8, in the PDF pane's place): `refresh(Request { doc, files, open,
-  dirty, tools: Option<Arc<Toolchain>>, typst_version }, cx)` (scan and counts on the background executor), `clear`, `set_tab(Tab)`,
+  dirty, tools: Option<Arc<Toolchain>>, typst_version }, cx)` (scan and counts on the background executor, one at a time with the latest request waiting; texcount and `typst eval` run again only when a file they read changed on disk, or on Refresh; 20 s each), `clear`, `set_tab(Tab)`,
   `tab`, `report() -> Option<&Report { doc, insights, texcount, compiled, stale }>`, `is_busy`, `set_typst_words(Option<TypstWords>)`;
   emits `InsightsEvent::{Jump { file, line (from 0) }, Refresh}`. Tabs: Overview (tiles, section word bars, words, problems,
   submission metadata with Copy, the first to-dos), Headings, Figures, Tables, Equations, Labels, Citations, To-dos.
@@ -429,7 +433,7 @@ the crate; the ledger links here.
   `settings-{projects,github}-8b-*` (`SPECTRUM_SNAPSHOT_ONLY=github`; `SettingsView::set_github_status` shows an account
   without the keystore: a snapshot must never open Settings › GitHub for a data folder that has a github.json).
 - 11g-2 agent additions: `AgentPanel::take_task(prompt, skill, persona, plan, research, window, cx)` (Research's tasks);
-  the queue (`agent/queue.rs`, thread extra `spectrumQueue`); review PDF before/after (`agent/compare.rs`); local
+  the queue (`agent/queue.rs`, thread extra `spectrumQueue`); review PDF before/after (`agent/compare.rs`: the unsaved text, and what Apply would write); local
   agents' forms (`local_form.rs`), hunk review (`local_review.rs`), sessions history (`local_history.rs`) and 5-minute
   keep-alive (`local.rs`). `ResearchEvent::AddTodo { text, file, line }`.
 

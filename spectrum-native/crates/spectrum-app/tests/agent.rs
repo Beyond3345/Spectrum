@@ -697,3 +697,65 @@ fn saved_or_told(cx: &mut TestAppContext, words: usize) {
         "the thread isn't saved, and nothing says so"
     );
 }
+
+/// The review of one change to notes.txt.
+fn offer(s: &mut Setup<'_>, now: &str, proposed: &str) {
+    let change = vec![("notes.txt".into(), now.into(), proposed.into())];
+    let panel = s.panel.clone();
+    let shown =
+        s.cx.update(|window, cx| panel.update(cx, |p, cx| p.review_offered(change, window, cx)));
+    assert!(shown);
+}
+
+/// panels-24: J brings the change it goes to into view, and an edit half typed outlives a refresh of the tray.
+#[gpui_kit::test]
+fn the_review_shows_its_cursor_and_keeps_a_half_typed_edit(cx: &mut TestAppContext) {
+    let old: String = (0..400).fold(String::new(), |all, n| all + &format!("Line {n}\n"));
+    let new: String = (0..400).fold(String::new(), |all, n| {
+        all + &if n % 10 == 5 {
+            format!("LINE {n}\n")
+        } else {
+            format!("Line {n}\n")
+        }
+    });
+    let mut s = open(cx, Vec::new());
+    std::fs::write(s.root.join("notes.txt"), &old).unwrap();
+    offer(&mut s, &old, &new);
+    s.wait("the tray", |p, _| p.tray().len() == 1);
+    let panel = s.panel.clone();
+    s.cx.run_until_parked();
+    let keys = ["j"; 30].join(" ");
+    s.cx.simulate_keystrokes(&keys);
+    s.cx.run_until_parked();
+    let list = s.cx.debug_bounds("agent-review-list").unwrap();
+    let row = s.cx.debug_bounds("agent-hunk-0-30").unwrap();
+    assert!(
+        row.top() >= list.top() && row.bottom() <= list.bottom(),
+        "the change is at {row:?}, outside {list:?}"
+    );
+
+    s.cx.simulate_keystrokes("e");
+    s.cx.simulate_input("Mine: ");
+    s.cx.update(|_, cx| panel.update(cx, AgentPanel::refresh_tray));
+    for _ in 0..20 {
+        s.cx.run_until_parked();
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    s.cx.simulate_keystrokes("ctrl-enter");
+    s.wait("the edit saved", |_, root| {
+        read(root, "notes.txt").contains("Mine: ")
+    });
+}
+
+/// panels-24: a change of line endings alone answers A and R.
+#[gpui_kit::test]
+fn the_review_keys_settle_a_change_of_line_endings(cx: &mut TestAppContext) {
+    let mut s = open(cx, Vec::new());
+    offer(&mut s, NOTES, &NOTES.replace('\n', "\r\n"));
+    s.wait("the tray", |p, _| p.tray().len() == 1);
+    s.cx.run_until_parked();
+    s.cx.simulate_keystrokes("a");
+    s.wait("the endings changed", |p, root| {
+        p.tray().is_empty() && read(root, "notes.txt").contains("\r\n")
+    });
+}

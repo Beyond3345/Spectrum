@@ -183,6 +183,7 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::ZoteroAllow => "Allow Spectrum in Zotero…",
         Key::ZoteroCiteFrom => "Cite from Zotero…",
         Key::ZoteroSync => "Sync collection",
+        Key::ZoteroSyncFailed => "The Zotero collection wasn’t updated",
         Key::ZoteroDisconnect => "Disconnect",
         Key::RefInputPlaceholder => "DOI, arXiv ID, link or text",
         Key::RefOnStandardChange => "ON STANDARD CHANGE (E.G. {from} → {to}):",
@@ -815,6 +816,9 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::TableRuleHint => "Click between rows/cols to toggle rules",
         Key::TablePasteHint => {
             "Copy rows from Excel, Numbers or a CSV file, then paste them into a cell."
+        }
+        Key::TableClipped => {
+            "The grid takes {rows} rows and {cols} columns, so the rest wasn’t pasted."
         }
         Key::TableHeaderRow => "Header row",
         Key::TableEscape => "Escape special chars",

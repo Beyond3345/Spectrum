@@ -454,3 +454,216 @@ fn the_assistants_send_button_shows_in_the_smallest_window(cx: &mut TestAppConte
     let thread = t.cx.debug_bounds("assistant-thread").unwrap();
     assert!(thread.size.height >= px(60.), "the thread has {thread:?}");
 }
+
+/// More words than the Assistant's thread is tall.
+fn long(from: u32) -> String {
+    (from..from + 60).fold(String::new(), |all, n| {
+        all + "Paragraph " + &n.to_string() + ".\n\n"
+    })
+}
+
+impl Loop<'_> {
+    fn stream(&mut self, calls: &Calls, text: &str) {
+        let tx = calls.borrow().last().unwrap().clone();
+        tx.unbounded_send(StreamEvent::TextDelta(text.into()))
+            .unwrap();
+        // the words, then what they do to the layout
+        for _ in 0..3 {
+            self.cx.run_until_parked();
+            self.cx.update(|window, cx| window.draw(cx).clear(cx));
+        }
+    }
+
+    /// Whether a file under the project's `.spectrum` holds `text`.
+    fn kept(&self, text: &str) -> bool {
+        fn holds(dir: &Path, text: &str) -> bool {
+            std::fs::read_dir(dir)
+                .into_iter()
+                .flatten()
+                .flatten()
+                .any(|e| {
+                    let path = e.path();
+                    if path.is_dir() {
+                        holds(&path, text)
+                    } else {
+                        std::fs::read_to_string(&path).is_ok_and(|t| t.contains(text))
+                    }
+                })
+        }
+        holds(&self.root.join(".spectrum"), text)
+    }
+
+    fn wait_kept(&mut self, text: &str) -> bool {
+        for _ in 0..100 {
+            self.cx.run_until_parked();
+            if self.kept(text) {
+                return true;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        false
+    }
+}
+
+/// panels-20
+#[gpui_kit::test]
+fn an_answer_read_from_its_start_isnt_pulled_to_its_end(cx: &mut TestAppContext) {
+    let mut t = open(&[("main.tex", TEXT)], cx);
+    let calls = t.assistant();
+    t.ask();
+    t.stream(&calls, &long(0));
+    assert!(t.cx.debug_bounds("thread-latest").is_none(), "it follows");
+    let thread = t.cx.debug_bounds("assistant-thread").unwrap();
+    t.cx.simulate_event(gpui_kit::ScrollEvent {
+        position: thread.center(),
+        delta: gpui_kit::ScrollDelta::Pixels(gpui_kit::point(px(0.), px(400.))),
+        ..gpui_kit::ScrollEvent::default()
+    });
+    t.stream(&calls, &long(60));
+    let latest = t.cx.debug_bounds("thread-latest");
+    assert!(latest.is_some(), "the answer pulled the reader to its end");
+    t.cx.simulate_click(latest.unwrap().center(), gpui_kit::Modifiers::default());
+    t.stream(&calls, "More.\n");
+    assert!(
+        t.cx.debug_bounds("thread-latest").is_none(),
+        "followed again"
+    );
+}
+
+/// panels-21
+#[gpui_kit::test]
+fn a_stopped_answer_and_a_failed_ones_question_are_kept(cx: &mut TestAppContext) {
+    let mut t = open(&[("main.tex", TEXT)], cx);
+    let calls = t.assistant();
+    let panel = t.update(|w, _, _| w.assistant()).unwrap();
+    t.ask();
+    t.stream(&calls, "Half an answer");
+    t.cx.update(|_, cx| panel.update(cx, crate::assistant::AssistantPanel::stop));
+    assert!(t.wait_kept("Half an answer"), "the stopped answer is lost");
+    t.cx.update(|_, cx| panel.update(cx, crate::assistant::AssistantPanel::new_chat));
+
+    let question = |t: &mut Loop<'_>, text: &str| {
+        let ask = Ask::Chat(text.into());
+        t.cx.update(|_, cx| panel.update(cx, |p, cx| p.send(ask, cx)));
+        t.cx.run_until_parked();
+    };
+    question(&mut t, "Why is it so?");
+    let tx = calls.borrow().last().unwrap().clone();
+    tx.unbounded_send(StreamEvent::Error(spectrum_ai::LlmError::Unreadable))
+        .unwrap();
+    tx.close_channel();
+    assert!(t.wait_kept("Why is it so?"), "the failed question is lost");
+}
+
+/// panels-29
+#[gpui_kit::test]
+fn an_answer_and_its_code_can_be_copied(cx: &mut TestAppContext) {
+    let mut t = open(&[("main.tex", TEXT)], cx);
+    let calls = t.assistant();
+    t.ask();
+    t.stream(&calls, "Use this:\n\n```latex\n\\alpha\n```\n");
+    let tx = calls.borrow().last().unwrap().clone();
+    tx.unbounded_send(StreamEvent::Stop {
+        reason: StopReason::EndTurn,
+        message: AssistantMessage {
+            text: String::new(),
+            tool_calls: Vec::new(),
+            replay: None,
+        },
+    })
+    .unwrap();
+    tx.close_channel();
+    t.cx.run_until_parked();
+    t.cx.update(|window, cx| window.draw(cx).clear(cx));
+    let mut copied = |id: &'static str| {
+        let button = t.cx.debug_bounds(id).unwrap_or_else(|| panic!("no {id}"));
+        t.cx.simulate_click(button.center(), gpui_kit::Modifiers::default());
+        let item = t.cx.update(|_, cx| cx.read_from_clipboard());
+        item.and_then(|i| i.text()).unwrap_or_default()
+    };
+    assert_eq!(copied("m1-1-copy").trim_end(), "\\alpha");
+    assert_eq!(copied("m1-copy"), "Use this:\n\n```latex\n\\alpha\n```");
+}
+
+/// panels-15
+#[gpui_kit::test]
+fn the_reference_helper_follows_the_main_documents_setup(cx: &mut TestAppContext) {
+    let mut t = open(&[("main.tex", TEXT), ("two.tex", "\\cite{b}\n")], cx);
+    t.update(|w, window, cx| w.show_reference_helper(true, window, cx));
+    t.pause();
+    let files = |t: &mut Loop<'_>| {
+        t.update(|w, _, cx| {
+            let h = w.refs.helper.clone().unwrap();
+            format!("{:?}", h.read(cx).setup)
+        })
+    };
+    let before = files(&mut t);
+    t.type_in(
+        "main.tex",
+        "\\bibliographystyle{IEEEtran}\n\\bibliography{refs}\n",
+    );
+    t.pause();
+    assert_ne!(
+        files(&mut t),
+        before,
+        "the setup is as it was before typing"
+    );
+}
+
+/// The syncs start by themselves (B-311).
+#[gpui_kit::test]
+fn a_zotero_sync_that_fails_says_so_once(cx: &mut TestAppContext) {
+    use spectrum_references::SyncOutcome;
+    let mut t = open(&[("main.tex", TEXT)], cx);
+    let told = |t: &mut Loop<'_>, why: &str| {
+        t.cx.update(|_, cx| {
+            cx.set_global(spectrum_ui::LastNotice(
+                spectrum_core::UserNotice::new("", ""),
+                spectrum_ui::Tone::Info,
+            ));
+        });
+        let outcome = SyncOutcome::Error(why.into());
+        t.update(|w, _, cx| w.zotero_synced(&outcome, cx));
+        t.cx.run_until_parked();
+        t.cx.read(|cx| {
+            let notice = &cx.global::<spectrum_ui::LastNotice>().0;
+            spectrum_ui::notice_message(notice)
+        })
+    };
+    assert_eq!(told(&mut t, "Zotero said no."), "Zotero said no.");
+    assert_eq!(told(&mut t, "Zotero said no."), "", "the same fault again");
+    assert_eq!(told(&mut t, "Disk full."), "Disk full.");
+    t.update(|w, _, cx| w.zotero_synced(&SyncOutcome::Unreachable("closed".into()), cx));
+}
+
+/// settings-03: a caller that waits (the repository's spinner) hears a no.
+#[gpui_kit::test]
+fn a_no_to_moving_a_project_is_heard(cx: &mut TestAppContext) {
+    use crate::github::flow::{Outcome, Project, ask_move};
+    let mut t = open(&[("main.tex", TEXT)], cx);
+    // what opening the project still does, which may move the focus
+    t.pause();
+    let heard = Rc::new(RefCell::new(Vec::new()));
+    let sink = heard.clone();
+    let project = Project {
+        root: t.root.clone(),
+        name: "Paper".into(),
+    };
+    t.cx.update(|window, cx| {
+        let after = Rc::new(
+            move |o: &Outcome, _: &mut gpui_kit::Window, _: &mut gpui_kit::App| {
+                sink.borrow_mut().push(matches!(o, Outcome::Stopped));
+            },
+        );
+        ask_move(project, None, after, window, cx);
+    });
+    t.cx.run_until_parked();
+    let up = |t: &mut Loop<'_>| {
+        t.cx.update(gpui_kit::component::WindowExt::has_active_dialog)
+    };
+    assert!(up(&mut t), "the question is up");
+    t.cx.simulate_keystrokes("escape");
+    t.cx.run_until_parked();
+    assert!(!up(&mut t), "Escape didn't reach the question");
+    assert_eq!(*heard.borrow(), [true]);
+}

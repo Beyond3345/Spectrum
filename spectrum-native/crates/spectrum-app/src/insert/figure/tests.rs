@@ -266,7 +266,7 @@ fn new_images_never_take_a_name_that_is_there(cx: &mut TestAppContext) {
         for _ in 0..2 {
             let image = NewImage {
                 name: "cat.png".into(),
-                bytes: vec![1],
+                bytes: vec![1].into(),
                 note: String::new(),
                 preview: None,
             };

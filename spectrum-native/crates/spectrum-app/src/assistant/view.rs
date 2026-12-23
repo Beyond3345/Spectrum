@@ -294,6 +294,8 @@ impl AssistantPanel {
             .into_any_element();
         }
         let maths = |tex: &str| self.maths_view(tex, theme);
+        let copy = tr(cx, spectrum_ui::i18n::shell::Key::Copy);
+        let done = self.running.as_ref().is_none_or(|r| r.entry != ix);
         let thinking = e.text.is_empty() && self.running.as_ref().is_some_and(|r| r.entry == ix);
         div()
             .flex()
@@ -305,6 +307,7 @@ impl AssistantPanel {
                 &e.blocks,
                 theme,
                 &maths,
+                Some(copy),
             ))
             .when(thinking, |d| {
                 d.child(muted(
@@ -329,6 +332,14 @@ impl AssistantPanel {
             })
             .when_some(e.note.clone(), |d, note| {
                 d.child(muted(SpectrumIcon::Check.into(), theme.green, note.into()))
+            })
+            .when(done && !e.prose.trim().is_empty(), |d| {
+                d.child(div().flex().child(markdown::copy_button(
+                    format!("m{ix}-copy"),
+                    e.prose.trim().to_owned(),
+                    copy,
+                    theme,
+                )))
             })
             .into_any_element()
     }
@@ -508,6 +519,10 @@ impl Render for AssistantPanel {
         // and Memory chips with the thread, so the message box and Send stay in view
         let short = self.short;
         let this = cx.entity().downgrade();
+        let latest = self
+            .is_running()
+            .then(|| crate::foot::latest(&self.scroll, tr(cx, T::Latest), &theme))
+            .flatten();
         panel(&theme)
             .id("assistant")
             .debug_selector(|| "assistant-panel".into())
@@ -532,23 +547,32 @@ impl Render for AssistantPanel {
             .when(!short, |d| d.child(Self::actions(&theme, cx)))
             .child(
                 div()
-                    .id("assistant-thread")
-                    .debug_selector(|| "assistant-thread".into())
+                    .relative()
                     .flex_1()
                     .min_h_0()
-                    .overflow_y_scroll()
-                    .track_scroll(&self.scroll)
-                    .px(px(12.))
-                    .pb(px(10.))
                     .flex()
                     .flex_col()
-                    .gap(px(12.))
-                    .when(short, |d| d.child(Self::actions(&theme, cx)))
-                    .children(empty)
-                    .children(entries)
-                    .children(self.continue_card(&theme, cx))
-                    .when(self.fix_offer, |d| d.child(Self::fix_card(&theme, cx)))
-                    .when(short, |d| d.child(self.told_chips(&theme, cx))),
+                    .child(
+                        div()
+                            .id("assistant-thread")
+                            .debug_selector(|| "assistant-thread".into())
+                            .flex_1()
+                            .min_h_0()
+                            .overflow_y_scroll()
+                            .track_scroll(&self.scroll)
+                            .px(px(12.))
+                            .pb(px(10.))
+                            .flex()
+                            .flex_col()
+                            .gap(px(12.))
+                            .when(short, |d| d.child(Self::actions(&theme, cx)))
+                            .children(empty)
+                            .children(entries)
+                            .children(self.continue_card(&theme, cx))
+                            .when(self.fix_offer, |d| d.child(Self::fix_card(&theme, cx)))
+                            .when(short, |d| d.child(self.told_chips(&theme, cx))),
+                    )
+                    .children(latest),
             )
             .children(self.review_bar(&theme, window, cx))
             .child(self.composer(short, &theme, cx))

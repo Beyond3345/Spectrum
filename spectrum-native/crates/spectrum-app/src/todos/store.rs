@@ -9,6 +9,7 @@ use spectrum_core::todos::{
 };
 use spectrum_editor::{Buffer, Language};
 use spectrum_i18n::research::Key as K;
+use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -42,7 +43,12 @@ pub struct TodoStore {
     changes: u64,
     load_task: Task<()>,
     scan_task: Task<()>,
+    /// Where each link points in `texts`: asked for every row at every redraw, and each a search of the file.
+    places: RefCell<HashMap<String, Place>>,
 }
+
+/// A link's line, its last line, and whether its words are still there.
+type Place = (u32, Option<u32>, bool);
 
 impl EventEmitter<StoreEvent> for TodoStore {}
 
@@ -86,6 +92,7 @@ impl TodoStore {
             changes: 0,
             load_task: Task::ready(()),
             scan_task: Task::ready(()),
+            places: RefCell::default(),
         };
         this.load(cx);
         this
@@ -154,16 +161,21 @@ impl TodoStore {
 
     /// Finds the marks in the source again.
     pub fn scan(&mut self, files: ScanFiles, cx: &mut Context<Self>) {
-        let root = self.root.clone();
+        let (root, had) = (self.root.clone(), self.texts.clone());
         self.scan_task = cx.spawn(async move |this, cx| {
-            let (source, texts) = cx
+            let (source, texts, same) = cx
                 .background_executor()
-                .spawn(async move { scan_files(&root, files) })
+                .spawn(async move {
+                    let (source, texts) = scan_files(&root, files);
+                    let same = *had == texts;
+                    (source, texts, same)
+                })
                 .await;
             let _ = this.update(cx, |this, cx| {
-                if this.source != source || *this.texts != texts {
+                if this.source != source || !same {
                     this.source = source;
                     this.texts = Arc::new(texts);
+                    this.places.borrow_mut().clear();
                     cx.emit(StoreEvent::Changed);
                     cx.notify();
                 }
@@ -192,6 +204,7 @@ impl TodoStore {
             .map(|i| self.mine.remove(i));
         self.mine.push(todo.clone());
         self.changed(cx);
+        let id = todo.id.clone();
         let root = self.root.clone();
         cx.spawn(async move |this, cx| {
             let saved = cx
@@ -200,8 +213,8 @@ impl TodoStore {
                 .await;
             if let Err(err) = saved {
                 let _ = this.update(cx, |this, cx| {
-                    this.mine
-                        .retain(|t| Some(&t.id) != old.as_ref().map(|o| &o.id));
+                    // a new one has no earlier copy to put back: it goes
+                    this.mine.retain(|t| t.id != id);
                     this.mine.extend(old);
                     Self::failed(cx, K::TodoCouldntSave, &err);
                     this.changed(cx);
@@ -385,6 +398,16 @@ impl TodoStore {
     /// Where a line link points now: its line, for a range its last line too, and whether its words are still
     /// there (the editor's highlights override this for open files, see `todos::live`).
     pub fn where_is(&self, link: &core::LineLink) -> (u32, Option<u32>, bool) {
+        let key = format!("{link:?}");
+        if let Some(place) = self.places.borrow().get(&key) {
+            return *place;
+        }
+        let place = self.find(link);
+        self.places.borrow_mut().insert(key, place);
+        place
+    }
+
+    fn find(&self, link: &core::LineLink) -> Place {
         let Some(range) = &link.range else {
             return (self.line_of(link), None, true);
         };

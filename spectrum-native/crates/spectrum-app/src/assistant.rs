@@ -91,6 +91,8 @@ pub(crate) struct Entry {
     pub text: String,
     /// The answer's words as blocks, kept up to date while it streams.
     pub blocks: Vec<Block>,
+    /// Those words as written, without the edits: what Copy copies.
+    pub prose: String,
     /// Blocks of edits still being written.
     pub preparing: bool,
     pub error: bool,
@@ -108,6 +110,7 @@ impl Entry {
             user: true,
             text,
             blocks: Vec::new(),
+            prose: String::new(),
             preparing: false,
             error: false,
             cut: false,
@@ -370,19 +373,28 @@ impl AssistantPanel {
         cx.notify();
     }
 
-    /// Stops the answer being written; what it said so far stays.
+    /// Stops the answer being written; the question and what it said so far stay, in the kept chat too.
     pub fn stop(&mut self, cx: &mut Context<Self>) {
-        if let Some(running) = self.running.take() {
-            running.cancel.cancel();
-            if let Some(entry) = self.entries.get_mut(running.entry) {
-                entry.preparing = false;
-                if entry.text.is_empty() {
-                    entry.text = tr(cx, T::Stopped).into();
-                    entry.error = true;
-                }
-            }
-            cx.notify();
+        if self.cut_off(cx) {
+            self.save_chat(cx);
         }
+    }
+
+    /// Stops the answer being written, if one is.
+    fn cut_off(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some(running) = self.running.take() else {
+            return false;
+        };
+        running.cancel.cancel();
+        if let Some(entry) = self.entries.get_mut(running.entry) {
+            entry.preparing = false;
+            if entry.text.is_empty() {
+                entry.text = tr(cx, T::Stopped).into();
+                entry.error = true;
+            }
+        }
+        cx.notify();
+        true
     }
 
     pub fn new_chat(&mut self, cx: &mut Context<Self>) {
@@ -424,7 +436,7 @@ impl AssistantPanel {
             StreamEvent::TextDelta(text) => {
                 e.text.push_str(&text);
                 self.reparse(entry, cx);
-                self.scroll.scroll_to_bottom();
+                crate::foot::follow(&self.scroll);
             }
             StreamEvent::Stop { reason, message } => {
                 // a provider that sent its answer whole
@@ -458,6 +470,7 @@ impl AssistantPanel {
         let answer = assistant::parse_answer(&e.text);
         e.preparing = answer.open_block;
         e.blocks = markdown::parse(&answer.prose);
+        e.prose = answer.prose;
         for tex in markdown::display_maths(&e.blocks) {
             self.draw_maths(tex, cx);
         }
@@ -471,15 +484,17 @@ impl AssistantPanel {
             return;
         };
         e.preparing = false;
-        if e.error {
+        let failed = e.error;
+        // a failed answer's question too
+        self.save_chat(cx);
+        if failed {
             cx.notify();
             return;
         }
-        self.save_chat(cx);
         let Some(e) = self.entries.get_mut(entry) else {
             return;
         };
-        self.scroll.scroll_to_bottom();
+        crate::foot::follow(&self.scroll);
         let answer = assistant::parse_answer(&e.text);
         if answer.blocks.is_empty() {
             if running.ask.wants_edits() {
@@ -535,7 +550,7 @@ impl AssistantPanel {
         };
         e.note = Some(note);
         e.review = placed > 0;
-        self.scroll.scroll_to_bottom();
+        crate::foot::follow(&self.scroll);
         cx.notify();
     }
 
@@ -565,7 +580,7 @@ impl AssistantPanel {
     /// fix): a card with Fix with AI, never sent by itself.
     pub fn offer_fix(&mut self, cx: &mut Context<Self>) {
         self.fix_offer = true;
-        self.scroll.scroll_to_bottom();
+        crate::foot::follow(&self.scroll);
         cx.notify();
     }
 
@@ -602,7 +617,7 @@ impl AssistantPanel {
             let _ = this.update(cx, |this, cx| {
                 this.maths.insert(key, state);
                 // a drawn formula is taller than its source
-                this.scroll.scroll_to_bottom();
+                crate::foot::follow(&this.scroll);
                 cx.notify();
             });
         })

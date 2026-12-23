@@ -2,7 +2,10 @@
 //! now, counted ("3 files, +12 −4") and ordered for the review: new files, changed files, files to delete,
 //! a file the agent moved shown as one.
 
+use std::cell::RefCell;
+
 use super::hunks;
+use crate::memo::{Memo, memo};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum ChangeKind {
@@ -33,14 +36,27 @@ impl TrayChange {
         )
     }
 
+    /// The counts and the overlap the tray shows, kept between redraws: each is a diff of the whole file.
+    fn figures(&self) -> ((usize, usize), bool) {
+        thread_local!(static KEPT: Memo<((usize, usize), bool)> = RefCell::default());
+        memo(
+            &KEPT,
+            (&self.original, &self.current, &self.proposed),
+            || {
+                let hunks = self.review().hunks;
+                (hunks::count(&hunks), hunks.iter().any(|h| h.base.is_some()))
+            },
+        )
+    }
+
     /// Lines added and removed, against the file as it is.
     pub fn counts(&self) -> (usize, usize) {
-        hunks::count(&self.review().hunks)
+        self.figures().0
     }
 
     /// The user changed lines the agent changed too.
     pub fn overlaps(&self) -> bool {
-        self.review().hunks.iter().any(|h| h.base.is_some())
+        self.figures().1
     }
 }
 

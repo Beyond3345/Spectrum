@@ -17,6 +17,7 @@ use serde_json::Value;
 use spectrum_ai::agent::{Model, Picture};
 use spectrum_ai::{CancellationToken, Effort, EffortLevel};
 use spectrum_core::UserNotice;
+use spectrum_editor::SharedDocument;
 use spectrum_ui::i18n::agents::Key as T;
 use spectrum_ui::input::{InputEvent, TextareaState};
 use spectrum_ui::tr;
@@ -41,8 +42,28 @@ pub struct AgentContext {
     pub engine: Option<String>,
     /// The project's open to-dos, as the agent reads them.
     pub todos: Vec<Value>,
-    /// The open files' text, which is the file as it is now for the review.
-    pub open_texts: HashMap<String, String>,
+    /// The open files, whose text is the file as it is now for the review.
+    pub open: Vec<(String, Entity<SharedDocument>)>,
+}
+
+impl AgentContext {
+    /// Each open file's text: a copy of them all, so read when a review needs it, not to draw the panel.
+    pub fn open_texts(&self, cx: &App) -> HashMap<String, String> {
+        let text = |d: &Entity<SharedDocument>| d.read(cx).buffer().text();
+        self.open
+            .iter()
+            .map(|(p, d)| (p.clone(), text(d)))
+            .collect()
+    }
+
+    /// The text of the open files with typing not saved yet, as a save would write it.
+    pub fn unsaved_texts(&self, cx: &App) -> Vec<(String, String)> {
+        self.open
+            .iter()
+            .filter(|(_, d)| d.read(cx).document().is_dirty())
+            .map(|(p, d)| (p.clone(), d.read(cx).buffer().file_text()))
+            .collect()
+    }
 }
 
 pub type AgentContextFn = Rc<dyn Fn(&App) -> AgentContext>;
@@ -392,11 +413,14 @@ impl AgentPanel {
 
     /// The Agent button's dot: running, a question or plan waiting, or changes to review.
     pub fn dot(&self) -> Option<Dot> {
-        if self.running.is_some() {
+        if !self.local.waiting.is_empty() {
+            // a local agent's question or permission holds its turn up
+            Some(Dot::Waiting)
+        } else if self.running.is_some() || self.local.busy.is_some() {
             Some(Dot::Running)
         } else if thread::waiting_ask(&self.thread.messages).is_some() {
             Some(Dot::Waiting)
-        } else if !self.tray.is_empty() {
+        } else if !(self.tray.is_empty() && self.local.changes.is_empty()) {
             Some(Dot::Review)
         } else {
             None

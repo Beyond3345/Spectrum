@@ -112,6 +112,8 @@ pub enum WorkspaceEvent {
     ShowProjects,
     /// The project switcher picked another project, or Home at a folder.
     Switch(crate::switcher::SwitchTo),
+    /// Something done by itself in the background failed: a notice.
+    Failed(UserNotice),
 }
 
 /// Which folders are open in each project's Files tree, kept while the app runs so a project
@@ -1008,6 +1010,7 @@ impl WorkspaceView {
             return;
         }
         self.main_file = Some(rel.to_path_buf());
+        self.setup_of_new_main(cx);
         cx.notify();
         let root = self.root.clone();
         let stored = compile::slashed(rel);

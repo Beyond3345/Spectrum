@@ -337,6 +337,7 @@ crate::area! {
         ZoteroCiteFrom,
         /// Zotero › sync the project's collection.
         ZoteroSync,
+        ZoteroSyncFailed,
         /// Zotero › forget Zotero's key.
         ZoteroDisconnect,
         /// References › the resolve box's placeholder.
@@ -1353,6 +1354,7 @@ crate::area! {
         TableRuleHint,
         /// Paste CSV with nothing to paste.
         TablePasteHint,
+        TableClipped,
         /// The Header row tick.
         TableHeaderRow,
         /// The escape tick.

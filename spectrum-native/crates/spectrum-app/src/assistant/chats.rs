@@ -184,6 +184,10 @@ impl AssistantPanel {
 
     /// Opens a saved chat: its messages, model and effort.
     pub(crate) fn open_chat(&mut self, id: &str, cx: &mut Context<Self>) {
+        // the chat shown, its answer still being written: the file has less of it
+        if self.is_running() && id == self.chats.thread.id {
+            return;
+        }
         let Some(root) = self.chats.root.clone() else {
             return;
         };
@@ -230,6 +234,8 @@ impl AssistantPanel {
             return;
         };
         if id == self.chats.thread.id {
+            // not kept: a save now could bring the file back
+            self.cut_off(cx);
             self.new_chat(cx);
         }
         if id.is_empty() {

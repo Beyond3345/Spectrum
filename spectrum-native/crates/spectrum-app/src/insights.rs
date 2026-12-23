@@ -31,6 +31,7 @@ use spectrum_i18n::{Locale, Message};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::SystemTime;
 
 /// The panel's tabs, Overview first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -178,7 +179,29 @@ pub struct InsightsPanel {
     /// The project's to-dos; the scan's own source marks until given.
     todos: Option<TodoList>,
     tabs_scroll: ScrollHandle,
-    task: Task<()>,
+    /// What texcount or Typst last said, and of what: not asked again while that is the same on disk.
+    asked: Option<Arc<Asked>>,
+    /// The refresh under way, and the latest asked for since: one at a time, as a dropped one's texcount or
+    /// Typst would run on beside the next's.
+    task: Option<Task<()>>,
+    next: Option<Request>,
+}
+
+/// What the tools read: they see the saved files, never the editor's text.
+#[derive(Debug, PartialEq, Eq)]
+struct AskedOf {
+    doc: PathBuf,
+    tool: Option<PathBuf>,
+    labels: Vec<String>,
+    /// Each file with its time and size.
+    files: Vec<(PathBuf, Option<(SystemTime, u64)>)>,
+}
+
+#[derive(Debug)]
+struct Asked {
+    of: AskedOf,
+    texcount: Option<Texcount>,
+    compiled: Compiled,
 }
 
 impl EventEmitter<InsightsEvent> for InsightsPanel {}
@@ -204,7 +227,9 @@ impl InsightsPanel {
             typst_words: None,
             todos: None,
             tabs_scroll: ScrollHandle::new(),
-            task: Task::ready(()),
+            asked: None,
+            task: None,
+            next: None,
         }
     }
 
@@ -249,7 +274,8 @@ impl InsightsPanel {
 
     /// There is no document to look at (no main file and no document open).
     pub fn clear(&mut self, cx: &mut Context<Self>) {
-        self.task = Task::ready(());
+        // one under way ends by itself, and is not shown
+        self.next = None;
         self.report = None;
         self.no_document = true;
         self.busy = false;
@@ -257,20 +283,42 @@ impl InsightsPanel {
     }
 
     /// Reads the document again: the scan, then texcount or Typst's numbers, off the UI thread.
+    /// One at a time: the latest asked for meanwhile follows.
     pub fn refresh(&mut self, request: Request, cx: &mut Context<Self>) {
         self.busy = true;
         self.no_document = false;
         cx.notify();
-        let (root, cache) = (self.root.clone(), self.cache_dir.clone());
-        let work = cx.background_spawn(async move { gather(&root, &cache, request) });
-        self.task = cx.spawn(async move |this, cx| {
-            let report = work.await;
+        if self.task.is_some() {
+            self.next = Some(request);
+            return;
+        }
+        let (root, cache, asked) = (
+            self.root.clone(),
+            self.cache_dir.clone(),
+            self.asked.clone(),
+        );
+        let work = cx.background_spawn(async move { gather(&root, &cache, request, asked) });
+        self.task = Some(cx.spawn(async move |this, cx| {
+            let (report, asked) = work.await;
             let _ = this.update(cx, |this, cx| {
-                this.report = Some(Arc::new(report));
-                this.busy = false;
+                this.task = None;
+                this.asked = asked;
+                if !this.no_document {
+                    this.report = Some(Arc::new(report));
+                    this.busy = false;
+                }
+                if let Some(next) = this.next.take() {
+                    this.refresh(next, cx);
+                }
                 cx.notify();
             });
-        });
+        }));
+    }
+
+    /// Refresh, pressed: the tools are asked again whatever they said last.
+    fn refresh_pressed(&mut self, cx: &mut Context<Self>) {
+        self.asked = None;
+        cx.emit(InsightsEvent::Refresh);
     }
 
     fn jump(file: &Path, line: usize, cx: &mut Context<Self>) {
@@ -282,7 +330,12 @@ impl InsightsPanel {
 }
 
 /// The scan and the counts, blocking.
-fn gather(root: &Path, cache: &Path, request: Request) -> Report {
+fn gather(
+    root: &Path,
+    cache: &Path,
+    request: Request,
+    last: Option<Arc<Asked>>,
+) -> (Report, Option<Arc<Asked>>) {
     let Request {
         doc,
         files,
@@ -301,16 +354,44 @@ fn gather(root: &Path, cache: &Path, request: Request) -> Report {
         doc: doc.clone(),
         ..Report::default()
     };
+    // what the compile read: the document's files and the project's .bib files
+    let mut read_by_compile = insights.files.clone();
+    read_by_compile.extend(
+        files
+            .iter()
+            .filter(|f| f.extension().is_some_and(|e| e.eq_ignore_ascii_case("bib")))
+            .cloned(),
+    );
+    let on_disk = |rel: &PathBuf| {
+        let meta = std::fs::metadata(root.join(rel)).ok();
+        let at = meta.and_then(|m| Some((m.modified().ok()?, m.len())));
+        (rel.clone(), at)
+    };
+    let mut asked = None;
     match insights.language {
         Some(Language::Latex) => {
             let texcount = tools.as_ref().and_then(|t| t.engines.find("texcount"));
-            let inlined: String = insights
-                .files
-                .iter()
-                .filter_map(|f| read(f))
-                .collect::<Vec<_>>()
-                .join("\n");
-            report.texcount = Some(counts::texcount(texcount.as_deref(), root, &doc, &inlined));
+            let of = AskedOf {
+                doc: doc.clone(),
+                tool: texcount.clone(),
+                labels: Vec::new(),
+                files: insights.files.iter().map(on_disk).collect(),
+            };
+            let said = last.filter(|l| l.of == of).unwrap_or_else(|| {
+                let inlined: String = insights
+                    .files
+                    .iter()
+                    .filter_map(|f| read(f))
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                Arc::new(Asked {
+                    of,
+                    texcount: Some(counts::texcount(texcount.as_deref(), root, &doc, &inlined)),
+                    compiled: Compiled::default(),
+                })
+            });
+            report.texcount.clone_from(&said.texcount);
+            asked = Some(said);
             report.compiled = counts::latex_compiled(cache, &doc);
         }
         Some(Language::Typst) => {
@@ -324,22 +405,38 @@ fn gather(root: &Path, cache: &Path, request: Request) -> Report {
                 .as_ref()
                 .map(|t| (t.typst_fonts.clone(), t.typst_packages.clone()))
                 .unwrap_or_default();
-            report.compiled =
-                counts::typst_compiled(typst.as_deref(), root, &doc, &labels, &fonts, &packages);
+            // the PDF too: its time is part of what is reported
+            let mut read_by_typst = read_by_compile.clone();
+            read_by_typst.push(doc.with_extension("pdf"));
+            let of = AskedOf {
+                doc: doc.clone(),
+                tool: typst.clone(),
+                labels,
+                files: read_by_typst.iter().map(on_disk).collect(),
+            };
+            let said = last.filter(|l| l.of == of).unwrap_or_else(|| {
+                let compiled = counts::typst_compiled(
+                    typst.as_deref(),
+                    root,
+                    &doc,
+                    &of.labels,
+                    &fonts,
+                    &packages,
+                );
+                Arc::new(Asked {
+                    of,
+                    texcount: None,
+                    compiled,
+                })
+            });
+            report.compiled = said.compiled.clone();
+            asked = Some(said);
         }
         _ => {}
     }
-    // what the compile read: the document's files and the project's .bib files
-    let mut read_by_compile = insights.files.clone();
-    read_by_compile.extend(
-        files
-            .iter()
-            .filter(|f| f.extension().is_some_and(|e| e.eq_ignore_ascii_case("bib")))
-            .cloned(),
-    );
     report.stale = dirty || counts::stale(report.compiled.at, root, &read_by_compile);
     report.insights = insights;
-    report
+    (report, asked)
 }
 
 /// "1 reference to no label, 2 citations not in the .bib and 3 labels never referred to".

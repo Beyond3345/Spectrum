@@ -5,9 +5,13 @@
 //! would delete goes to the Bin, whole. Every write goes through the workspace, after the sitting's
 //! "Before AI changes" checkpoint.
 
+use std::cell::Cell;
+use std::rc::Rc;
+
+use gpui_kit::base::ElementExt as _;
 use gpui_kit::{
     AnyElement, App, AppContext as _, Context, Entity, FontWeight, IntoElement, KeyDownEvent,
-    ParentElement, SharedString, Styled, Window, div, prelude::*, px,
+    ParentElement, ScrollHandle, SharedString, Styled, Window, div, prelude::*, px,
 };
 use spectrum_theme::{RADIUS_CARD, SpectrumTheme};
 use spectrum_ui::i18n::agents::Key as T;
@@ -37,6 +41,9 @@ pub(super) struct ReviewState {
     files: Vec<FileReview>,
     /// The hunk J and K move between: (file, hunk).
     cursor: (usize, usize),
+    /// The list, and whether it has yet to show the cursor's row.
+    scroll: ScrollHandle,
+    reveal: Rc<Cell<bool>>,
     editing: Option<Editing>,
 }
 
@@ -50,25 +57,49 @@ fn file_review(c: &TrayChange) -> FileReview {
     }
 }
 
+/// Where hunk `ix` of `old` is in `new`: the nearest one that puts the same lines in the same lines' place, else
+/// (the user changed those since) the only one that puts the same lines in.
+fn same_hunk(old: &Review, ix: usize, new: &Review) -> Option<usize> {
+    let was = old.hunks.get(ix)?;
+    let lines = |r: &Review, h: &Hunk| r.mine[h.start..h.end].to_vec();
+    let from = lines(old, was);
+    let puts = || (0..new.hunks.len()).filter(|i| new.hunks[*i].lines == was.lines);
+    let same = puts()
+        .filter(|i| lines(new, &new.hunks[*i]) == from)
+        .min_by_key(|i| i.abs_diff(ix));
+    same.or_else(|| {
+        let mut alike = puts().filter(|_| !was.lines.is_empty());
+        alike.next().filter(|_| alike.next().is_none())
+    })
+}
+
 impl ReviewState {
     pub fn new(tray: &[TrayChange], _cx: &App) -> Self {
         Self {
             files: tray.iter().map(file_review).collect(),
             cursor: (0, 0),
+            scroll: ScrollHandle::new(),
+            reveal: Rc::default(),
             editing: None,
         }
     }
 
-    /// The tray changed (an apply, the user's edits): the review follows it, the cursor kept in range.
+    /// The tray changed (an apply, the user's edits): the review follows it, the cursor kept in range, and a
+    /// hunk being edited stays open while it is still there.
     pub fn sync(&mut self, tray: &[TrayChange]) {
-        self.files = tray.iter().map(file_review).collect();
+        let had = std::mem::replace(&mut self.files, tray.iter().map(file_review).collect());
+        self.editing = self.editing.take().and_then(|editing| {
+            let of = |files: &[FileReview]| files.iter().position(|f| f.path == editing.path);
+            let (old, new) = (&had[of(&had)?], &self.files[of(&self.files)?]);
+            let hunk = same_hunk(&old.review, editing.hunk, &new.review)?;
+            Some(Editing { hunk, ..editing })
+        });
         let file = self.cursor.0.min(self.files.len().saturating_sub(1));
         let last = self
             .files
             .get(file)
             .map_or(0, |f| f.review.hunks.len().saturating_sub(1));
         self.cursor = (file, self.cursor.1.min(last));
-        self.editing = None;
     }
 
     /// Every hunk in order, as (file, hunk).
@@ -88,6 +119,7 @@ impl ReviewState {
             .min(places.len().saturating_sub(1));
         if let Some(p) = places.get(next) {
             self.cursor = *p;
+            self.reveal.set(true);
         }
     }
 }
@@ -256,14 +288,20 @@ impl AgentPanel {
             .files
             .get(file)
             .is_some_and(|f| f.kind == ChangeKind::Deleted);
+        // a row of its own when nothing else changed
+        let endings = review
+            .files
+            .get(file)
+            .is_some_and(|f| f.review.hunks.is_empty() && f.review.eol.is_some());
         match event.keystroke.key.as_str() {
             "j" | "down" => review.step(1),
             "k" | "up" => review.step(-1),
             "a" if deleted => self.settle_deletion(file, true, cx),
             "r" if deleted => self.settle_deletion(file, false, cx),
+            "a" | "r" if endings => self.eol_choice(file, keys.key == "a", cx),
             "a" => self.apply_hunk(file, hunk, None, cx),
             "r" => self.reject_hunk(file, hunk, cx),
-            "e" if !deleted => self.begin_edit(file, hunk, window, cx),
+            "e" if !deleted && !endings => self.begin_edit(file, hunk, window, cx),
             "escape" => self.close_review(cx),
             _ => return,
         }
@@ -286,9 +324,11 @@ impl AgentPanel {
         let renames = super::tray::renames(&self.tray);
         let mut list = div()
             .id("agent-review-list")
+            .debug_selector(|| "agent-review-list".into())
             .flex_1()
             .min_h_0()
             .overflow_y_scroll()
+            .track_scroll(&review.scroll)
             .p(px(10.))
             .flex()
             .flex_col()
@@ -303,13 +343,19 @@ impl AgentPanel {
                 (ChangeKind::Deleted, _) => T::KindDelete,
             };
             let open = f.path.clone();
+            // a file that goes, or whose line endings alone change, is one row to the keys
+            let whole = review.cursor == (fi, 0) && f.review.hunks.is_empty();
             let mut card = div()
+                .flex_none()
                 .rounded(px(RADIUS_CARD))
                 .border_1()
-                .border_color(theme.border)
+                .border_color(if whole { theme.accent } else { theme.border })
                 .overflow_hidden()
                 .flex()
                 .flex_col()
+                .when(whole, |d| {
+                    d.on_prepaint(crate::foot::reveal(&review.scroll, &review.reveal))
+                })
                 .child(
                     div()
                         .id(SharedString::from(format!("agent-review-file-{fi}")))
@@ -583,7 +629,6 @@ impl AgentPanel {
     #[allow(
         clippy::too_many_arguments,
         clippy::too_many_lines,
-        clippy::unused_self,
         reason = "one hunk's card"
     )]
     fn hunk_view(
@@ -700,7 +745,12 @@ impl AgentPanel {
             .id(id("hunk"))
             .border_t_1()
             .border_color(theme.border)
-            .when(focused, |d| d.border_l_2().border_color(theme.accent))
+            .debug_selector(move || format!("agent-hunk-{fi}-{hi}"))
+            .when_some(self.review.as_ref().filter(|_| focused), |d, r| {
+                d.border_l_2()
+                    .border_color(theme.accent)
+                    .on_prepaint(crate::foot::reveal(&r.scroll, &r.reveal))
+            })
             .on_click(cx.listener(move |this, _, _, cx| {
                 if let Some(r) = &mut this.review {
                     r.cursor = (fi, hi);

@@ -880,7 +880,7 @@ impl InsightsPanel {
                 )
                 .on_click(cx.listener(|this, _, _, cx| {
                     if !this.busy {
-                        cx.emit(InsightsEvent::Refresh);
+                        this.refresh_pressed(cx);
                     }
                 })),
             )

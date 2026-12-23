@@ -564,7 +564,7 @@ mod tests {
         let insert = |t: &mut crate::workspace::tests::Loop, save: &str| {
             let request = InsertRequest {
                 text: "\\begin{table}\\end{table}".to_owned(),
-                save: vec![(save.to_owned(), vec![1])],
+                save: vec![(save.to_owned(), vec![1].into())],
                 ..InsertRequest::default()
             };
             t.cx.update(|_, cx| first.update(cx, |_, cx| cx.emit(FloatsEvent::Insert(request))));

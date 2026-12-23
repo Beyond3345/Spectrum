@@ -243,7 +243,7 @@ impl AgentPanel {
         }
         if let Some(running) = &mut self.running {
             running.live.add(event);
-            self.scroll.scroll_to_bottom();
+            crate::foot::follow(&self.scroll);
             cx.notify();
         }
     }
@@ -405,7 +405,7 @@ impl AgentPanel {
         super::queue::write(&mut self.thread, &self.queue);
         self.save_thread(cx);
         self.refresh_tray(cx);
-        self.scroll.scroll_to_bottom();
+        crate::foot::follow(&self.scroll);
         cx.emit(AgentPanelEvent::Changed);
         cx.notify();
         if let Some(text) = next {

@@ -197,3 +197,21 @@ fn each_alignment_button_takes_a_click(cx: &mut TestAppContext) {
         "clicked, and what the column has: {wrong:?}"
     );
 }
+
+/// panels-18: a thousand rows would be thousands of text boxes.
+#[gpui_kit::test]
+fn a_large_paste_fills_a_grid_that_can_be_drawn(cx: &mut TestAppContext) {
+    let (panel, cx) = tool(cx, Language::Latex);
+    let pasted = vec![vec!["1"; 30].join("\t"); 1000].join("\n");
+    panel.update_in(cx, |p, window, cx| {
+        p.table.at = (0, 0);
+        p.table.paste_rows(&pasted, window, cx);
+        assert!(p.table.clipped, "it says that some was left out");
+    });
+    let values = cx.update(|_, cx| panel.read(cx).table.values(cx));
+    assert_eq!((values.len(), values[0].len()), (MOST_ROWS, MOST_COLS));
+    panel.update_in(cx, |p, window, cx| {
+        p.table.paste_rows("a\tb", window, cx);
+        assert!(!p.table.clipped);
+    });
+}
