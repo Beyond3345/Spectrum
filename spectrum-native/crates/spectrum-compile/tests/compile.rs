@@ -589,3 +589,51 @@ async fn a_long_tectonic_log_with_an_error_at_its_end_is_a_failure() {
         outcome.log.len()
     );
 }
+
+/// compile-09: without a project cache a compile is a scratch build, which writes nothing in the project.
+#[tokio::test]
+async fn a_scratch_typst_build_leaves_the_projects_pdf_alone() {
+    let setup = Setup::new();
+    if setup.toolchain.engines.typst(None).is_none() {
+        return;
+    }
+    let own = setup.project().join("scratch.pdf");
+    std::fs::write(setup.project().join("scratch.typ"), "= Scratch\n").unwrap();
+    std::fs::write(&own, "the user's own").unwrap();
+    let mut request = setup.request("scratch.typ", LatexEngine::Auto);
+    request.cache_dir = None;
+    let (outcome, _) = setup.run(&request).await;
+    assert_eq!(outcome.status, CompileStatus::Succeeded, "{}", outcome.log);
+    assert!(outcome.pdf.is_some_and(|pdf| pdf.is_file()));
+    assert_eq!(outcome.pdf_copy, None);
+    assert_eq!(std::fs::read_to_string(&own).unwrap(), "the user's own");
+}
+
+/// compile-08: the kept Typst read the fonts when it started.
+#[tokio::test]
+async fn a_font_added_to_the_project_is_found_by_the_next_compile() {
+    let setup = Setup::new();
+    if setup.toolchain.engines.typst(None).is_none() {
+        return;
+    }
+    let fonts = setup.project().join("fonts");
+    std::fs::create_dir_all(&fonts).unwrap();
+    let bundled = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/fonts");
+    let add = |name: &str| std::fs::copy(bundled.join(name), fonts.join(name)).unwrap();
+    add("source-code-pro-latin-400-normal.ttf");
+    std::fs::write(
+        setup.project().join("font.typ"),
+        "#set text(font: \"Fira Code\")\nHello\n",
+    )
+    .unwrap();
+    let request = setup.request("font.typ", LatexEngine::Auto);
+    let (before, _) = setup.run(&request).await;
+    if !before.log.contains("unknown font family") {
+        eprintln!("skipped: Fira Code is installed on this computer");
+        return;
+    }
+    add("fira-code-latin-400-normal.ttf");
+    let (after, _) = setup.run(&request).await;
+    spectrum_compile::stop_typst_watch(Some(&setup.project()));
+    assert!(!after.log.contains("unknown font family"), "{}", after.log);
+}

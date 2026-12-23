@@ -58,8 +58,6 @@ pub(crate) async fn compile_scratch(
             };
         }
     };
-    let beside = root.join(main).with_extension("pdf");
-    let existed = beside.exists();
     let mut request = CompileRequest::new(
         root.to_path_buf(),
         PathBuf::from(main),
@@ -75,12 +73,6 @@ pub(crate) async fn compile_scratch(
         .collect();
     let outcome =
         spectrum_compile::compile(&options.toolchain, &request, None, &CancelToken::new()).await;
-    // the copy beside the source is the compile's, not the project's
-    if let Some(copy) = &outcome.pdf_copy
-        && !existed
-    {
-        let _ = std::fs::remove_file(copy);
-    }
     let pdf = outcome.pdf.as_ref().and_then(|p| std::fs::read(p).ok());
     for dir in [
         format!("{}-tmp", build.path().join("out").display()),
