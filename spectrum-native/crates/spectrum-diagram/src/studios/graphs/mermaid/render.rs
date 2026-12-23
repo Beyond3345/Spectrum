@@ -3,13 +3,14 @@
 use super::{ExportError, RASTER_SCALE, image_svg, png_size, png_to_pdf, svg_size};
 use gpui_kit::{DevicePixels, RenderImage, Size, SvgRenderer, SvgSize};
 use serde_json::Value;
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io;
-use std::path::PathBuf;
-use std::process::Command;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock};
+use std::time::{Duration, Instant};
 
 /// The files are kept in memory until the user exports or inserts a figure.
 pub(crate) struct Picture {
@@ -34,6 +35,8 @@ pub(crate) enum RenderError {
     Io(#[from] io::Error),
     #[error("Mermaid CLI couldn’t render the diagram: {0}")]
     Cli(String),
+    #[error("Mermaid CLI hadn’t drawn the diagram after {0} s, so it was stopped.")]
+    TimedOut(u64),
     #[error("The Mermaid renderer returned an invalid SVG.")]
     Svg,
     #[error("The Mermaid diagram is too large to draw at export resolution.")]
@@ -42,18 +45,30 @@ pub(crate) enum RenderError {
     Export(#[from] ExportError),
 }
 
-/// Send only the diagram source and its settings to the renderer, in a per-job directory.
+/// How long one picture may take: Mermaid CLI starts a browser, which can hang.
+const LIMIT: Duration = Duration::from_secs(60);
+
+/// Send only the diagram source and its settings to the renderer, in a per-job directory. The CLI is
+/// looked for where every other tool is, as an app opened from Finder has none of the shell's PATH.
 pub(crate) fn cli_svg(source: &str, config: &Value) -> Result<String, RenderError> {
-    let cli = std::env::var_os("SPECTRUM_MERMAID_CLI");
-    let default = if cfg!(windows) { "mmdc.cmd" } else { "mmdc" };
-    run_cli(
-        cli.as_deref().unwrap_or(OsStr::new(default)),
-        source,
-        config,
-    )
+    static PATH: LazyLock<OsString> = LazyLock::new(spectrum_compile::system_search_path);
+    let cli = std::env::var_os("SPECTRUM_MERMAID_CLI").unwrap_or_else(|| "mmdc".into());
+    run_cli(&cli, &PATH, LIMIT, source, config)
 }
 
-fn run_cli(cli: &OsStr, source: &str, config: &Value) -> Result<String, RenderError> {
+fn run_cli(
+    cli: &OsStr,
+    path: &OsStr,
+    limit: Duration,
+    source: &str,
+    config: &Value,
+) -> Result<String, RenderError> {
+    let cli = if Path::new(cli).components().count() > 1 {
+        PathBuf::from(cli)
+    } else {
+        spectrum_compile::find_executable(&cli.to_string_lossy(), path)
+            .ok_or(RenderError::MissingCli)?
+    };
     let dir = RenderDir::new()?;
     fs::write(dir.0.join("diagram.mmd"), source)?;
     fs::write(dir.0.join("config.json"), config.to_string())?;
@@ -63,8 +78,17 @@ fn run_cli(cli: &OsStr, source: &str, config: &Value) -> Result<String, RenderEr
         use std::os::windows::process::CommandExt as _;
         command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     }
-    let output = command
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt as _;
+        command.process_group(0);
+    }
+    // to a file, as a browser left running would hold a pipe open
+    let said = dir.0.join("stderr.txt");
+    let mut child = command
         .current_dir(&dir.0)
+        // the CLI is a script `node` runs, found the same way
+        .env("PATH", path)
         .args([
             "-i",
             "diagram.mmd",
@@ -73,15 +97,31 @@ fn run_cli(cli: &OsStr, source: &str, config: &Value) -> Result<String, RenderEr
             "-c",
             "config.json",
         ])
-        .output()
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(fs::File::create(&said)?)
+        .spawn()
         .map_err(|error| match error.kind() {
             io::ErrorKind::NotFound => RenderError::MissingCli,
             _ => RenderError::Io(error),
         })?;
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr);
+    let started = Instant::now();
+    let status = loop {
+        if let Some(status) = child.try_wait()? {
+            break status;
+        }
+        if started.elapsed() > limit {
+            spectrum_compile::kill_group(child.id());
+            child.wait()?;
+            return Err(RenderError::TimedOut(limit.as_secs()));
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    if !status.success() {
+        let stderr = fs::read(&said)?;
+        let stderr = String::from_utf8_lossy(&stderr);
         let detail = if stderr.trim().is_empty() {
-            output.status.to_string()
+            status.to_string()
         } else {
             stderr.trim().chars().take(2000).collect()
         };
@@ -190,6 +230,8 @@ mod tests {
         let missing = dir.path().join("not-installed");
         let error = run_cli(
             missing.as_os_str(),
+            OsStr::new(""),
+            LIMIT,
             "flowchart LR",
             &super::super::config(false),
         )
@@ -221,23 +263,81 @@ mod tests {
         assert!(matches!(Raster::from_svg("invalid"), Err(RenderError::Svg)));
     }
 
+    /// A program at `dir/name` that runs this script.
+    #[cfg(unix)]
+    fn program(dir: &Path, name: &str, script: &str) -> PathBuf {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let file = dir.join(name);
+        fs::write(&file, script).unwrap();
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o700)).unwrap();
+        file
+    }
+
     #[cfg(unix)]
     #[test]
     fn cli_receives_the_source_and_strict_configuration_in_a_temporary_directory() {
-        use std::os::unix::fs::PermissionsExt as _;
-
         let dir = tempfile::tempdir().unwrap();
-        let cli = dir.path().join("fake-mmdc");
         let script = r#"#!/bin/sh
 set -e
 grep -q 'A --> B' "$2"
 grep -q '"securityLevel":"strict"' "$6"
 printf '<svg>test</svg>' > "$4"
 "#;
-        fs::write(&cli, script).unwrap();
-        fs::set_permissions(&cli, fs::Permissions::from_mode(0o700)).unwrap();
+        let cli = program(dir.path(), "fake-mmdc", script);
         let config = super::super::applied(false, "%%{init: {\"securityLevel\":\"loose\"}}%%");
-        let svg = run_cli(cli.as_os_str(), "flowchart LR\n  A --> B", &config).unwrap();
+        let path = OsStr::new("/usr/bin:/bin");
+        let source = "flowchart LR\n  A --> B";
+        let svg = run_cli(cli.as_os_str(), path, LIMIT, source, &config).unwrap();
         assert_eq!(svg, "<svg>test</svg>");
+    }
+
+    /// diagram-b-31: `mmdc` and the program that runs it are in a folder this process's own PATH
+    /// doesn't have.
+    #[cfg(unix)]
+    #[test]
+    fn the_cli_and_its_node_are_found_on_the_path_given() {
+        let dir = tempfile::tempdir().unwrap();
+        let node = "#!/bin/sh\nprintf '<svg>node</svg>' > \"$5\"\n";
+        program(dir.path(), "spectrum-fake-node", node);
+        let script = "#!/usr/bin/env spectrum-fake-node\n";
+        program(dir.path(), "spectrum-fake-mmdc", script);
+        let path = format!("{}:/usr/bin:/bin", dir.path().display());
+        let run = |path: &str| {
+            let cli = OsStr::new("spectrum-fake-mmdc");
+            run_cli(cli, OsStr::new(path), LIMIT, "flowchart LR", &Value::Null)
+        };
+        assert_eq!(run(&path).unwrap(), "<svg>node</svg>");
+        assert!(matches!(run("/usr/bin:/bin"), Err(RenderError::MissingCli)));
+    }
+
+    /// diagram-b-31
+    #[cfg(unix)]
+    #[test]
+    fn a_cli_that_hangs_is_stopped_with_what_it_started() {
+        let dir = tempfile::tempdir().unwrap();
+        let script = "#!/bin/sh\nsleep 30 &\necho $! > \"$0.pid\"\nwait\n";
+        let cli = program(dir.path(), "slow", script);
+        let limit = Duration::from_millis(1500);
+        let started = Instant::now();
+        let path = OsStr::new("/usr/bin:/bin");
+        let error = run_cli(cli.as_os_str(), path, limit, "", &Value::Null).unwrap_err();
+        assert!(matches!(error, RenderError::TimedOut(1)), "{error}");
+        assert!(started.elapsed() < Duration::from_secs(15));
+        let pid = fs::read_to_string(dir.path().join("slow.pid")).unwrap();
+        let alive = || {
+            let ps = Command::new("ps")
+                .args(["-p", pid.trim()])
+                .output()
+                .unwrap();
+            ps.status.success()
+        };
+        while alive() {
+            assert!(
+                started.elapsed() < Duration::from_secs(20),
+                "its browser still runs"
+            );
+            std::thread::sleep(Duration::from_millis(50));
+        }
     }
 }
