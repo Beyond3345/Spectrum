@@ -43,6 +43,10 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::ZoteroCouldntExport => "Zotero 無法匯出「{item}」（HTTP {status}）。",
         Key::ZoteroPickerHttp => "Zotero 的引用選擇器回應 HTTP {status}。",
         Key::ZoteroItemGone => "該項目已不在你的 Zotero 文獻庫中。",
+        Key::CouldntWriteTo => "無法寫入 {file}：{why}",
+        Key::BibNotUtf8 => {
+            "它不是以 UTF-8 儲存（較舊的檔案常是 Latin-1），因此沒有加入任何內容。請先將它轉換為 UTF-8。"
+        }
         Key::ZoteroNoCollection => "Zotero 沒有建立收藏集：{why}。",
         Key::ZoteroKeptChanging => {
             "Spectrum 將項目加入收藏集時，Zotero 一直在變更該項目。下次會再試一次。"
