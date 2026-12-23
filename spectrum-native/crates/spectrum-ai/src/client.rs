@@ -83,14 +83,27 @@ impl LlmConfig {
 }
 
 /// Sends model calls. Cheap to clone; keeps Ollama's model details and the servers that refused a cache key.
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct LlmClient {
-    /// Built again when the proxy changes (`spectrum_core::net`).
+    /// Built again when the proxy changes (`spectrum_core::net`). A redirect to another host is not
+    /// followed: reqwest would take the `x-api-key` header and the whole prompt along.
     pub(crate) http: Arc<spectrum_core::net::SharedClient>,
     /// `/api/show` answers by `base model`, kept for the session.
     pub(crate) shown: Arc<Mutex<HashMap<String, Value>>>,
     /// The servers that refused a prompt cache key, by host: asked once, not at every step of a run.
     no_cache_key: Arc<Mutex<HashSet<String>>>,
+}
+
+impl Default for LlmClient {
+    fn default() -> Self {
+        Self {
+            http: Arc::new(spectrum_core::net::SharedClient::new(|b| {
+                b.redirect(crate::mcp::same_origin_redirects())
+            })),
+            shown: Arc::default(),
+            no_cache_key: Arc::default(),
+        }
+    }
 }
 
 type Tx = UnboundedSender<StreamEvent>;

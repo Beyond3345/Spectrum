@@ -597,3 +597,26 @@ async fn pasted_bibtex_keeps_its_strings_joined_values_and_the_lines_beside_it()
     }
     assert!(wrong.is_empty(), "{wrong:?}\n{written}");
 }
+
+/// references-17: whoever registered a DOI chooses where doi.org sends the lookup.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_doi_that_redirects_to_this_computer_is_not_followed() {
+    let inside = Server::start(|_| reply_json(200, "{}")).await;
+    let to = format!("{}/admin", inside.base);
+    let doi = Server::start(move |_| Reply {
+        status: 302,
+        headers: vec![("location".into(), to.clone())],
+        body: String::new(),
+    })
+    .await;
+    let resolver = Resolver::new(Http::new(Endpoints::local(&doi.base)));
+    let dir = project(&[("main.tex", ""), ("references.bib", "")]);
+    let out = resolve_references(&resolver, dir.path(), "10.1234/moved", "", None, false)
+        .await
+        .unwrap();
+    assert_eq!(out.results[0].status, Status::Error);
+    assert!(
+        inside.requests.lock().is_empty(),
+        "the local service was asked"
+    );
+}

@@ -90,7 +90,7 @@ static URL_CLIENT: spectrum_core::net::SharedClient = spectrum_core::net::Shared
 
 /// rmcp's default: only a same-origin 307 or 308 is followed (each keeps the method and body, and no
 /// session id or header goes to another host), at most 10.
-fn same_origin_redirects() -> reqwest::redirect::Policy {
+pub(crate) fn same_origin_redirects() -> reqwest::redirect::Policy {
     reqwest::redirect::Policy::custom(|attempt| {
         let keeps_body = matches!(
             attempt.status(),
