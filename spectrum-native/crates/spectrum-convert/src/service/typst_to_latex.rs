@@ -33,8 +33,8 @@ use crate::js::trim;
 use crate::regions::{Region, RegionFile, finish_regions, region_note};
 use crate::tex::{project_files, read_rel, safe_join};
 use crate::to_latex::{
-    Ctx, Picture, State, assemble_latex, babel_of, cjk_in, latex_preamble, mark_typst_input,
-    out_path, prepare_typst, re, typst_facts, typst_path,
+    Ctx, Picture, State, assemble_latex, babel_of, cjk_in, latex_preamble, letters_in,
+    mark_typst_input, no_code_letter, out_path, prepare_typst, re, typst_facts, typst_path,
 };
 use crate::typst_read::{Uses, typst_uses};
 
@@ -270,7 +270,8 @@ fn language(files: &[Converted], bib_text: &str, ctx: &mut Ctx, doc: &str) {
         text.push(bib_text);
     }
     let language = ctx.facts.language();
-    let cjk = cjk_in(&text.join("\n"), &language);
+    let text = text.join("\n");
+    let cjk = cjk_in(&text, &language);
     ctx.cjk = cjk;
     if let Some(cjk) = cjk {
         let korean = if cjk.korean {
@@ -311,6 +312,15 @@ pub(super) fn finish_project(project: &mut Project, doc: &str) -> (Vec<Region>, 
             .iter_mut()
             .map(|f| RegionFile {
                 src: &f.src,
+    ctx.letters = letters_in(&text);
+    let unprinted = no_code_letter(&ctx.letters);
+    if cjk.is_none() && !unprinted.is_empty() {
+        ctx.notes.push(Note::new(
+            doc,
+            None,
+            format!("pdfLaTeX prints a question mark in the code for each of these: {unprinted}. XeLaTeX and LuaLaTeX print them where the font has them."),
+        ));
+    }
                 out: &f.out,
                 text: &mut f.latex,
             })

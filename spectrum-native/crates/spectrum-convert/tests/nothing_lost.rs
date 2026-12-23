@@ -11,6 +11,7 @@
 #[path = "support.rs"]
 mod support;
 
+use spectrum_compile::LatexEngine;
 use spectrum_convert::{Conversion, ConvertError, latex_to_typst, typst_to_latex};
 use std::path::Path;
 use support::Tools;
@@ -50,8 +51,12 @@ async fn converted(main: &str, source: &str, tools: &Tools) -> Result<Converted,
     let root = tempfile::tempdir().unwrap();
     pictures(root.path());
     std::fs::write(root.path().join(main), source).unwrap();
+    converted_at(root.path(), main, tools).await
+}
+
+async fn converted_at(root: &Path, main: &str, tools: &Tools) -> Result<Converted, ConvertError> {
     let staging = tempfile::tempdir().unwrap();
-    let (from, to, options) = (root.path(), staging.path(), &tools.options);
+    let (from, to, options) = (root, staging.path(), &tools.options);
     let result = if Path::new(main).extension().is_some_and(|e| e == "tex") {
         latex_to_typst(from, main, to, options, &|_| {}).await?
     } else {
@@ -84,14 +89,20 @@ async fn to_typst(packages: &str, body: &str) -> Option<Result<Converted, Conver
 
 /// A Typst document converted to LaTeX.
 async fn to_latex(source: &str) -> Option<Result<Converted, ConvertError>> {
+    to_latex_by(LatexEngine::Auto, source).await
+}
+
+/// A Typst document converted to LaTeX, compiled by this engine.
+async fn to_latex_by(engine: LatexEngine, source: &str) -> Option<Result<Converted, ConvertError>> {
     let _slot = SLOTS.acquire().await.unwrap();
-    let tools = match support::latex_tools() {
+    let mut tools = match support::latex_tools() {
         Ok(tools) => tools,
         Err(reason) => {
             support::skipped(&reason);
             return None;
         }
     };
+    tools.options.engine = engine;
     Some(converted("main.typ", source, &tools).await)
 }
 
@@ -636,4 +647,54 @@ async fn margins_by_the_spine_compile() {
         "{}",
         made.text
     );
+}
+
+// B-317
+#[tokio::test(flavor = "multi_thread")]
+async fn russian_ukrainian_and_greek_compile_with_pdflatex() {
+    for (lang, babel, text) in [
+        ("ru", "russian", "Привет, мир"),
+        ("uk", "ukrainian", "Їжак і ґанок"),
+        ("el", "greek", "Γειά σου Κόσμε"),
+        ("en", "australian", "The words мир and κόσμος"),
+    ] {
+        let source = format!(
+            "#set text(lang: \"{lang}\")\n#outline()\n= {text}\n{text}: *{text}*, _{text}_, `{text}`, café. See @smith.\n\n#bibliography(\"refs.bib\")\n"
+        );
+        let made = converted!(to_latex_by(LatexEngine::PdfLatex, &source));
+        assert!(
+            made.result.checks.ok,
+            "{lang}: {:?}\n{}",
+            made.result.checks, made.text
+        );
+        assert!(
+            made.text.contains(&format!("[{babel}]{{babel}}")),
+            "{}",
+            made.text
+        );
+    }
+}
+
+// B-319
+#[tokio::test(flavor = "multi_thread")]
+async fn captioned_code_beyond_ascii_compiles_with_every_engine() {
+    for engine in [LatexEngine::PdfLatex, LatexEngine::XeLatex] {
+        let made = converted!(to_latex_by(
+            engine,
+            "#figure(```python\nprint(\"Привет ≤ é → κ ☃\") # ключ\n```, caption: [Код]) <c>\n\nSee @c and ```py x = \"é\"```.\n"
+        ));
+        assert!(
+            made.result.checks.ok,
+            "{engine:?}: {:?}\n{}",
+            made.result.checks, made.text
+        );
+        assert!(
+            made.text.contains(
+                "[language=Python, caption={Код}, label={c}]\nprint(\"Привет ≤ é → κ ☃\") # ключ\n"
+            ),
+            "{}",
+            made.text
+        );
+        assert!(made.notes.contains("each of these: ☃."), "{}", made.notes);
+    }
 }

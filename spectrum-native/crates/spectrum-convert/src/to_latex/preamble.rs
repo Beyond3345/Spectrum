@@ -10,7 +10,8 @@ mod languages;
 mod pictures;
 
 pub(crate) use languages::{Cjk, cjk_in};
-use languages::{babel, chinese_words, cjk_lines};
+pub(crate) use languages::{Letters, letters_in, no_code_letter};
+use languages::{apa_words, babel, chinese_words, cjk_lines, code_letters, font_lines};
 use pictures::{loads, picture_lines};
 
 use super::facts::{Facts, latex_paper};
@@ -211,25 +212,14 @@ fn page_group(ctx: &Ctx, lang: &str) -> Vec<String> {
                 "the document's language"
             },
         ),
-        commented("\\usepackage{iftex}", "tells which TeX engine is running"),
-        commented("\\ifPDFTeX", "for pdfLaTeX only:"),
-        commented(
-            "  \\usepackage[T1]{fontenc}",
-            "proper accented letters, and text that copies cleanly from the PDF",
-        ),
-        commented(
-            "  \\usepackage{lmodern}",
-            "Latin Modern, a crisp scalable version of the default font",
-        ),
-        commented(
-            "\\fi",
-            "XeLaTeX, LuaLaTeX and Tectonic already use Unicode fonts",
-        ),
         commented(
             "\\usepackage{microtype}",
             "small spacing tweaks so lines break more evenly",
         ),
     ];
+    // before microtype, which looks at the fonts; babel wants a Cyrillic font there already
+    let at = group.len() - 1 - usize::from(ctx.letters.cyrillic);
+    group.splice(at..at, font_lines(&ctx.letters, lang));
     if let Some(cjk) = ctx.cjk {
         // before microtype, which looks at the fonts
         let at = group.len() - 1;
@@ -304,7 +294,8 @@ fn figures_group(ctx: &Ctx, pictures: &[&TexSource]) -> Vec<String> {
 }
 
 /// The code group: listings and its look, and the pseudocode packages.
-fn code_group(used: &Used) -> Vec<String> {
+fn code_group(ctx: &Ctx) -> Vec<String> {
+    let used = &ctx.used;
     let mut group = Vec::new();
     if used.has("code") {
         group.push(commented(
@@ -330,6 +321,7 @@ fn code_group(used: &Used) -> Vec<String> {
     }
     if used.has("code") {
         group.extend(LISTINGS_STYLE.iter().map(|l| (*l).to_owned()));
+        group.extend(code_letters(&ctx.letters));
     }
     group
 }
@@ -401,8 +393,8 @@ fn references_group(ctx: &Ctx, lang: &str) -> Vec<String> {
             if style == "apa" { "APA 7" } else { style }
         ),
     ];
-    if lang == "australian" && style == "apa" {
-        group.push("\\DeclareLanguageMapping{australian}{british-apa}".to_owned());
+    if let Some(words) = apa_words(lang).filter(|_| style == "apa") {
+        group.push(format!("\\DeclareLanguageMapping{{{lang}}}{{{words}-apa}}"));
     }
     group.push(commented(
         "\\usepackage{xurl}",
@@ -481,7 +473,7 @@ pub(crate) fn latex_preamble(ctx: &mut Ctx) -> String {
     if !figures.is_empty() {
         groups.push([vec!["% Figures and tables".to_owned()], figures].concat());
     }
-    let code = code_group(used);
+    let code = code_group(ctx);
     if !code.is_empty() {
         groups.push([vec!["% Code".to_owned()], code].concat());
     }

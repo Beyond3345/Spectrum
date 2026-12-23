@@ -537,7 +537,7 @@ static WRITTEN_SHOWS: LazyLock<Regex> = LazyLock::new(|| {
         r"|ref: it => \{ let panel = it\.element |raw\.where\(block: true\): it => block\()"
     ))
 });
-static SPACES: LazyLock<Regex> = LazyLock::new(|| re(r"\s+"));
+static SPACES: LazyLock<Regex> = LazyLock::new(|| re(r"(?:\s+//.*|\s+)+"));
 
 /// A set or show rule on one line, shortened.
 fn shown(text: &str) -> String {

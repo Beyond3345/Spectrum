@@ -6,6 +6,7 @@ use regex::{Captures, Regex};
 
 use super::assemble::Assembler;
 use super::jsre::{fre, re};
+use super::preamble::cjk_in;
 use super::state::{AlgLine, Align, Block, Kind, Table, TitleItem};
 use crate::floats::{TableEnv, table_latex};
 use crate::js::{number, replace_all, round, trim};
@@ -238,8 +239,8 @@ impl Assembler<'_> {
         label_name: Option<&str>,
     ) -> String {
         let label_name = label_name.filter(|l| !l.is_empty());
-        // listings reads plain ASCII only under pdfLaTeX
-        if !code.is_ascii() && caption.is_none() && label_name.is_none() {
+        // listings can lose its place in Chinese, Japanese and Korean
+        if cjk_in(code, "").is_some() && caption.is_none() && label_name.is_none() {
             return format!("\\begin{{verbatim}}\n{code}\n\\end{{verbatim}}");
         }
         let mut options = Vec::new();

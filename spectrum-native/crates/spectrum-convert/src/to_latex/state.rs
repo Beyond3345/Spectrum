@@ -9,7 +9,7 @@ use regex::Regex;
 
 use super::facts::Facts;
 use super::jsre::re;
-use super::preamble::Cjk;
+use super::preamble::{Cjk, Letters};
 use crate::floats::{FigureAlign, FigureSize, TableModel};
 use crate::regions::RegionDraft;
 use crate::service::Note;
@@ -404,6 +404,7 @@ pub(crate) struct Ctx {
     pub pdf_title: String,
     /// The LaTeX holds text only a CJK font can write.
     pub cjk: Option<Cjk>,
+    pub letters: Letters,
     pub regions: Vec<RegionDraft>,
     /// Reading a file the document imports, of which only the definitions count.
     pub importing: bool,
