@@ -62,6 +62,10 @@ impl SettingsView {
         let engine = match &job {
             Job::Install(e) | Job::Remove(e) => e.clone(),
         };
+        let removed = match &job {
+            Job::Remove(EngineDownload::Typst(v)) => Some(v.clone()),
+            _ => None,
+        };
         let name = match &engine {
             EngineDownload::Typst(v) => format!("Typst {v}"),
             other => other.name().to_owned(),
@@ -146,6 +150,11 @@ impl SettingsView {
                         Tone::Error,
                     ),
                 };
+                if result.is_ok()
+                    && let Some(version) = &removed
+                {
+                    this.typst_removed(version, cx);
+                }
                 // a download the user stopped needs no word about it
                 if result.is_ok() || !asked_to_stop.is_cancelled() {
                     let detail = result.err().unwrap_or_default();
@@ -153,12 +162,20 @@ impl SettingsView {
                 }
                 crate::workspace::forget_toolchain(cx);
                 this.load_engines(cx);
+                cx.emit(super::SettingsEvent::EnginesChanged);
                 if restart {
                     crate::quit::each_workspace(cx, crate::workspace::WorkspaceView::start_servers);
                 }
             });
         })
         .detach();
+    }
+
+    /// The default Typst was removed: the built-in one takes its place.
+    pub(super) fn typst_removed(&mut self, version: &str, cx: &mut Context<Self>) {
+        if self.settings.compile_defaults.typst_version == version {
+            self.change(|s| s.compile_defaults.typst_version.clear(), cx);
+        }
     }
 
     /// How far the download has got, and its Cancel.
@@ -250,11 +267,24 @@ impl SettingsView {
                     .disabled(busy)
                     .on_click(cx.listener({
                         let version = version.clone();
-                        move |this, _, window, cx| {
-                            this.engine_job(
-                                Job::Remove(EngineDownload::Typst(version.clone())),
+                        move |_, _, window, cx| {
+                            let (view, version) = (cx.entity().downgrade(), version.clone());
+                            let (title, detail, ok) = (
+                                tr_fill(cx, S::RemoveTypst, &[("version", &version)]),
+                                tr(cx, S::RemoveTypstDetail).to_owned(),
+                                tr(cx, S::Remove).to_owned(),
+                            );
+                            spectrum_ui::confirm(
                                 window,
                                 cx,
+                                title,
+                                detail,
+                                ok,
+                                move |window, cx| {
+                                    let job = Job::Remove(EngineDownload::Typst(version.clone()));
+                                    let _ = view
+                                        .update(cx, |this, cx| this.engine_job(job, window, cx));
+                                },
                             );
                         }
                     }))

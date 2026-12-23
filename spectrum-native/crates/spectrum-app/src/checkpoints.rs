@@ -10,8 +10,8 @@ mod view;
 use std::path::PathBuf;
 
 use gpui_kit::{
-    App, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, ScrollHandle,
-    Subscription, Task, Window,
+    App, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, ListAlignment,
+    ListState, Subscription, Task, Window, px,
 };
 use spectrum_core::UserNotice;
 use spectrum_git::history::{self, ChangeStatus, Checkpoint, FileChange, Reason};
@@ -79,7 +79,8 @@ pub struct CheckpointsPanel {
     renaming: Option<Renaming>,
     diff: Option<Diff>,
     focus_handle: FocusHandle,
-    scroll: ScrollHandle,
+    /// The rows drawn, only those in view: a year of compiles leaves thousands.
+    rows: ListState,
     reading: Option<Task<()>>,
     diff_task: Option<Task<()>>,
     _subscriptions: Vec<Subscription>,
@@ -250,12 +251,11 @@ impl CheckpointsPanel {
         let label = cx.new(|cx| {
             InputState::new(window, cx).placeholder(tr(cx, K::CheckpointLabelPlaceholder))
         });
-        let subscription =
-            cx.subscribe_in(&label, window, |this, _, event: &InputEvent, window, cx| {
-                if let InputEvent::PressEnter { .. } = event {
-                    this.save(window, cx);
-                }
-            });
+        let subscription = cx.subscribe_in(&label, window, |this, _, event: &InputEvent, _, cx| {
+            if let InputEvent::PressEnter { .. } = event {
+                this.save(cx);
+            }
+        });
         let mut panel = Self {
             root,
             list: None,
@@ -265,7 +265,7 @@ impl CheckpointsPanel {
             renaming: None,
             diff: None,
             focus_handle: cx.focus_handle(),
-            scroll: ScrollHandle::new(),
+            rows: ListState::new(0, ListAlignment::Top, px(200.)),
             reading: None,
             diff_task: None,
             _subscriptions: vec![subscription],
@@ -314,15 +314,32 @@ impl CheckpointsPanel {
     }
 
     /// Save checkpoint: hands the label to the workspace, which saves the files first.
-    pub fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn save(&mut self, cx: &mut Context<Self>) {
         if self.busy {
             return;
         }
         let label = self.label.read(cx).value().trim().to_owned();
-        self.label.update(cx, |i, cx| i.set_value("", window, cx));
         self.busy = true;
         cx.emit(CheckpointsEvent::Save(label));
         cx.notify();
+    }
+
+    #[cfg(test)]
+    pub(crate) fn type_label(&mut self, label: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.label
+            .update(cx, |i, cx| i.set_value(label.to_owned(), window, cx));
+    }
+
+    #[cfg(test)]
+    pub(crate) fn typed_label(&self, cx: &App) -> String {
+        self.label.read(cx).value().to_string()
+    }
+
+    /// The checkpoint labelled `label` is saved: the box is free for the next one's.
+    pub(crate) fn label_used(&mut self, label: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if self.label.read(cx).value().trim() == label {
+            self.label.update(cx, |i, cx| i.set_value("", window, cx));
+        }
     }
 
     /// Runs `work` off the UI thread, then reads the list again; a failure is a toast.

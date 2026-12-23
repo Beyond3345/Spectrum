@@ -186,6 +186,8 @@ mod imp {
 
     const PROGID: &str = "Beyond3345.Spectrum.Document";
     const CLASSES: &str = r"Software\Classes";
+    /// The `ProgID`'s value naming the kinds registered for it.
+    const KINDS: &str = "SpectrumKinds";
 
     /// The command Explorer runs for this copy.
     fn command() -> Option<String> {
@@ -195,11 +197,17 @@ mod imp {
 
     /// Spectrum under "Open with" for every kind (a `ProgID` and each extension's `OpenWithProgids`),
     /// never taking a default: Windows keeps that choice with the user. Written again only when this
-    /// copy's path changed.
+    /// copy's path or the kinds changed.
     pub fn on_start(_data_dir: &Path) {
         let Some(command) = command() else { return };
-        let open = format!(r"{CLASSES}\{PROGID}\shell\open\command");
-        if reg_get(&open, None).as_deref() == Some(command.as_str()) {
+        let progid = format!(r"{CLASSES}\{PROGID}");
+        let open = format!(r"{progid}\shell\open\command");
+        // what the last start wrote, noted once all of it was: a later version's new kinds, or a start that
+        // failed part-way, write it again
+        let kinds = spectrum_core::project::OPENABLE.join(" ");
+        if reg_get(&open, None).as_deref() == Some(command.as_str())
+            && reg_get(&progid, Some(KINDS)).as_deref() == Some(kinds.as_str())
+        {
             return;
         }
         let icon = std::env::current_exe()
@@ -227,7 +235,7 @@ mod imp {
                 )
             });
         }
-        if let Err(err) = written {
+        if let Err(err) = written.and_then(|()| reg_set(&progid, Some(KINDS), Some(&kinds))) {
             tracing::warn!(%err, "couldn't put Spectrum under Open with");
         }
         associations_changed();

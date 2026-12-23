@@ -50,8 +50,19 @@ impl FirstRunView {
     pub fn new(paths: AppPaths, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let focus_handle = cx.focus_handle();
         focus_handle.focus(window, cx);
-        let detect = paths.clone();
-        cx.spawn_in(window, async move |this, cx| {
+        let mut this = Self {
+            focus_handle,
+            paths,
+            status: None,
+        };
+        this.reload(cx);
+        this
+    }
+
+    /// Looks the engines and the model up (again): Settings, opened from a card, may have changed them.
+    pub fn reload(&mut self, cx: &mut Context<Self>) {
+        let detect = self.paths.clone();
+        cx.spawn(async move |this, cx| {
             let status = cx
                 .background_executor()
                 .spawn(async move { status::detect(&detect) })
@@ -59,11 +70,23 @@ impl FirstRunView {
             let _ = this.update(cx, |this, cx| this.set_status(status, cx));
         })
         .detach();
-        Self {
-            focus_handle,
-            paths,
-            status: None,
+    }
+
+    /// The settings changed: whether a model is set.
+    pub fn use_settings(
+        &mut self,
+        settings: &spectrum_core::settings::AppSettings,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(status) = &mut self.status {
+            status.model = status::has_model(settings);
+            cx.notify();
         }
+    }
+
+    /// What the cards say; `None` while the engines are looked for.
+    pub fn status(&self) -> Option<&EngineStatus> {
+        self.status.as_ref()
     }
 
     /// What the cards say (snapshot tests set it; the page looks it up itself).

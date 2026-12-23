@@ -276,13 +276,28 @@ pub(super) fn field_row(
             set,
             placeholder,
         } => {
+            let colour = matches!(field.keys, ["accentCustom" | "syncHighlightCustom"]);
+            let own = id.clone();
             let commit = Rc::new(
                 move |v: &mut SettingsView,
-                      text: String,
-                      _: &mut Window,
+                      mut text: String,
+                      window: &mut Window,
                       cx: &mut Context<SettingsView>| {
-                    if text != get(&v.settings) {
-                        v.change(move |s| set(s, text.clone()), cx);
+                    if text == get(&v.settings) {
+                        return;
+                    }
+                    if colour && !text.trim().is_empty() {
+                        match typed_colour(&text).filter(|c| c.len() == 7) {
+                            Some(hex) => {
+                                // the box shows it as it is kept
+                                if let Some(input) = v.inputs.get(&own) {
+                                    let shown = hex.clone();
+                                    input.update(cx, |i, cx| i.set_value(shown, window, cx));
+                                }
+                                text = hex;
+                            }
+                            None => return not_a_colour(window, cx),
+                        }
                     }
                     v.change(move |s| set(s, text.clone()), cx);
                 },

@@ -890,8 +890,19 @@ impl ShellView {
                 self.sync_settings = settings.sync_settings;
                 self.follow_settings(turned_on, std::time::Duration::from_secs(2), window, cx);
                 crate::settings::apply::apply(&settings, cx);
-                if let Screen::Workspace(w) = &self.screen {
-                    w.update(cx, |w, cx| w.use_settings(settings, window, cx));
+                match &self.screen {
+                    Screen::Workspace(w) => {
+                        w.update(cx, |w, cx| w.use_settings(settings, window, cx));
+                    }
+                    Screen::FirstRun(page) => {
+                        page.update(cx, |p, cx| p.use_settings(&settings, cx));
+                    }
+                    Screen::Home(_) | Screen::ThemePreview(_) => {}
+                }
+            }
+            SettingsEvent::EnginesChanged => {
+                if let Screen::FirstRun(page) = &self.screen {
+                    page.update(cx, FirstRunView::reload);
                 }
             }
             SettingsEvent::Close => self.close_settings(window, cx),

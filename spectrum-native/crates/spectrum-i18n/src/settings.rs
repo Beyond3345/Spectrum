@@ -1770,5 +1770,23 @@ crate::area! {
         SkCantShow,
         /// Skills. A skill's file: back to the saved text.
         SkRevert,
+        /// Asked before a Typst version is removed.
+        RemoveTypst,
+        /// Under the question.
+        RemoveTypstDetail,
+        /// A default folder that isn’t there.
+        NoSuchFolder,
+        /// Under it.
+        NoSuchFolderDetail,
+        /// The skills' groups.
+        SkGroupResearch,
+        /// See above.
+        SkGroupWriting,
+        /// See above.
+        SkGroupReview,
+        /// See above.
+        SkGroupSubmission,
+        /// The skills you made or imported.
+        SkGroupYours,
     }
 }

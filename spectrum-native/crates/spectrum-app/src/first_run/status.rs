@@ -3,7 +3,7 @@
 
 use spectrum_compile::{EngineManifest, Engines, bundled_dir, system_search_path, with_tex_folder};
 use spectrum_core::AppPaths;
-use spectrum_core::settings::load_app_settings;
+use spectrum_core::settings::{AppSettings, load_app_settings};
 use std::path::Path;
 
 /// The document engines as the setup page shows them.
@@ -75,8 +75,13 @@ pub fn detect(paths: &AppPaths) -> EngineStatus {
             .typst(None)
             .map(|_| engines.built_in_typst_version().to_owned()),
         pandoc: engines.pandoc().is_some(),
-        model: !settings.llm_provider.is_empty() || !settings.llm_api_key.is_empty(),
+        model: has_model(&settings),
     }
+}
+
+/// Whether the settings name a model for the assistant and agents: a provider chosen, or a key given.
+pub(super) fn has_model(settings: &AppSettings) -> bool {
+    !settings.llm_provider.is_empty() || !settings.llm_api_key.is_empty()
 }
 
 #[cfg(test)]

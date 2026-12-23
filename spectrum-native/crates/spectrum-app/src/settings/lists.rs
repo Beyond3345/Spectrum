@@ -188,13 +188,14 @@ impl SettingsView {
                       text: String,
                       window: &mut Window,
                       cx: &mut Context<Self>| {
-                    let text = text.trim().to_owned();
-                    if !text.is_empty() && spectrum_theme::parse_hex(&text).is_none() {
-                        let notice =
-                            UserNotice::new(tr(cx, S::NotAColour), tr(cx, S::NotAColourDetail));
-                        Self::say(window, cx, &notice, Tone::Error);
-                        return;
-                    }
+                    let text = if text.trim().is_empty() {
+                        String::new()
+                    } else {
+                        match super::rows::typed_colour(&text) {
+                            Some(hex) => hex,
+                            None => return super::rows::not_a_colour(window, cx),
+                        }
+                    };
                     v.change(
                         move |s| {
                             let map = if dark {

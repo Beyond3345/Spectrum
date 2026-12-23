@@ -809,3 +809,93 @@ fn prices_just_fetched_are_the_ones_shown(cx: &mut gpui_kit::TestAppContext) {
         assert_eq!(shown.and_then(|l| l.synced_at), Some(at));
     }
 }
+
+/// settings-21: only a folder that is there is kept as the place for new projects, in full.
+#[gpui_kit::test]
+fn a_default_folder_that_is_not_there_is_refused(cx: &mut gpui_kit::TestAppContext) {
+    let mut t = crate::workspace::tests::open(&[("one.tex", "one\n")], cx);
+    let view = settings_view(Pane::System, &mut t);
+    let there = t.root.with_file_name("papers");
+    std::fs::create_dir(&there).unwrap();
+    let missing = t.root.with_file_name("gone");
+    for typed in [&there, &missing] {
+        let typed = typed.to_string_lossy().into_owned();
+        t.cx.update(|window, cx| {
+            view.update(cx, |v, cx| v.set_projects_dir(&typed, window, cx));
+        });
+        for _ in 0..40 {
+            t.cx.run_until_parked();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    }
+    let kept = t.cx.read(|cx| view.read(cx).settings.projects_dir.clone());
+    assert_eq!(kept, there.to_string_lossy());
+}
+
+/// settings-21: a key entered while another agent's change runs waits for it, and is not dropped.
+#[gpui_kit::test]
+fn an_agents_change_waits_for_the_one_under_way(cx: &mut gpui_kit::TestAppContext) {
+    let mut t = crate::workspace::tests::open(&[("one.tex", "one\n")], cx);
+    let view = settings_view(Pane::Appearance, &mut t);
+    let (tx, rx) = std::sync::mpsc::channel();
+    t.cx.update(|window, cx| {
+        view.update(cx, |v, cx| {
+            for id in ["claude", "codex"] {
+                let tx = tx.clone();
+                let job: super::agents::Job = Box::new(move |_| {
+                    let _ = tx.send(id);
+                    Ok(None)
+                });
+                v.agent_job(id, "Saving", job, window, cx);
+            }
+            assert_eq!(v.state.agents.waiting.len(), 1);
+        });
+    });
+    for _ in 0..200 {
+        t.cx.run_until_parked();
+        if t.cx
+            .read(|cx| view.read(cx).state.agents.waiting.is_empty())
+        {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    t.cx.run_until_parked();
+    let wait = std::time::Duration::from_secs(5);
+    assert_eq!(rx.recv_timeout(wait), Ok("claude"));
+    assert_eq!(rx.recv_timeout(wait), Ok("codex"));
+}
+
+/// settings-21: removing the default Typst goes back to the built-in one; removing another doesn't.
+#[gpui_kit::test]
+fn removing_the_default_typst_resets_the_default(cx: &mut gpui_kit::TestAppContext) {
+    let mut t = crate::workspace::tests::open(&[("one.tex", "one\n")], cx);
+    let view = settings_view(Pane::Appearance, &mut t);
+    let after = t.cx.update(|_, cx| {
+        view.update(cx, |v, cx| {
+            v.change(|s| s.compile_defaults.typst_version = "0.13.1".into(), cx);
+            ["0.12.0", "0.13.1"].map(|removed| {
+                v.typst_removed(removed, cx);
+                v.settings.compile_defaults.typst_version.clone()
+            })
+        })
+    });
+    assert_eq!(after, ["0.13.1", ""]);
+}
+
+/// settings-21: a colour is taken in any of its usual forms, and anything else refused.
+#[test]
+fn a_typed_colour_is_read_or_refused() {
+    use super::rows::typed_colour;
+    for (typed, kept) in [
+        ("0A84FF", Some("#0a84ff")),
+        (" #0a84ff ", Some("#0a84ff")),
+        ("#fff", Some("#ffffff")),
+        ("#0a84ff80", Some("#0a84ff80")),
+        ("blue", None),
+        ("#12345", None),
+        ("", None),
+    ] {
+        assert_eq!(typed_colour(typed).as_deref(), kept, "{typed}");
+    }
+}

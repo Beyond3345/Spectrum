@@ -59,6 +59,8 @@ pub enum SettingsEvent {
     Close,
     ShowProjects,
     ShowSetupPage,
+    /// An engine was downloaded or removed.
+    EnginesChanged,
 }
 
 /// What a text field does with its text when Return is pressed or it loses focus.

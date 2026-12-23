@@ -169,6 +169,9 @@ impl WorkspaceView {
                     }
                     return;
                 }
+                if let Some(panel) = this.checkpoints_panel().cloned() {
+                    panel.update(cx, |p, cx| p.label_used(&label, window, cx));
+                }
                 let message = match created.skipped.len() {
                     0 => tr_fill(cx, K::CheckpointSaved, &[("number", &number)]),
                     1 => tr_fill(
@@ -238,6 +241,9 @@ impl WorkspaceView {
                             this.checkpoints_changed(cx);
                             match done {
                                 Ok(_) => {
+                                    if let Some(panel) = this.checkpoints_panel().cloned() {
+                                        panel.update(cx, |p, cx| p.label_used(&shown, window, cx));
+                                    }
                                     let notice = UserNotice::new(
                                         tr_fill(
                                             cx,

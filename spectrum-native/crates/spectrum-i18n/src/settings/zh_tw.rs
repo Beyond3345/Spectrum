@@ -944,6 +944,17 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::SkBuiltIn => "內建：製作副本後即可修改",
         Key::SkCantShow => "無法顯示這個檔案：它不是文字檔，或大小超過 1 MB。",
         Key::SkRevert => "還原",
+        Key::RemoveTypst => "要移除 Typst {version} 嗎？",
+        Key::RemoveTypstDetail => {
+            "設為使用這個版本的專案，在重新下載之前將無法編譯。如果它是你的預設版本，預設會改回內建的 Typst。"
+        }
+        Key::NoSuchFolder => "找不到這個資料夾",
+        Key::NoSuchFolderDetail => "{path} 沒有資料夾。請先建立，或選擇其他資料夾。",
+        Key::SkGroupResearch => "研究",
+        Key::SkGroupWriting => "寫作",
+        Key::SkGroupReview => "審閱",
+        Key::SkGroupSubmission => "投稿",
+        Key::SkGroupYours => "你的技能",
         _ => return None,
     })
 }

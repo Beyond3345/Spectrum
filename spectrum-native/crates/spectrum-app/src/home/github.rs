@@ -3,7 +3,6 @@
 //! offers Link…, and one not on this computer Get from GitHub, which clones it into the projects folder
 //! with its own id. Also a project's Sync with GitHub (its ··· menu).
 
-use std::path::PathBuf;
 use std::rc::Rc;
 
 use gpui_kit::{
@@ -141,10 +140,8 @@ impl HomeView {
     fn get_from_github(&mut self, row: &RepoRow, window: &mut Window, cx: &mut Context<Self>) {
         self.github.busy = Some(key(row));
         let parent = spectrum_core::settings::load_app_settings(&self.paths.settings_file())
-            .ok()
-            .map(|s| s.projects_dir)
-            .filter(|d| !d.is_empty())
-            .map_or_else(|| self.paths.projects_dir.clone(), PathBuf::from);
+            .unwrap_or_default()
+            .projects_folder(&self.paths);
         let getting = hub(cx).update(cx, |hub, cx| {
             hub.get(
                 row.repo.owner.clone(),

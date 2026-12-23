@@ -306,24 +306,41 @@ impl SettingsView {
     }
 
     /// Keeps a default folder for new projects, refusing one inside a sync app's folder (2.8's rule).
-    fn set_projects_dir(&mut self, typed: &str, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn set_projects_dir(
+        &mut self,
+        typed: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let typed = typed.trim().to_owned();
         if typed == self.settings.projects_dir {
             return;
         }
         cx.spawn_in(window, async move |this, cx| {
-            let folder = PathBuf::from(&typed);
-            let synced = cx
+            // the folder in full, whether it is there, and the sync app whose folder it is in
+            let (typed, there, synced) = cx
                 .background_spawn(async move {
-                    let home = std::env::home_dir()?;
+                    let Some(home) = std::env::home_dir().filter(|_| !typed.is_empty()) else {
+                        return (typed, true, None);
+                    };
+                    let folder = spectrum_core::settings::typed_folder(&typed, &home);
                     let roots = spectrum_core::paths::detect_sync_roots(&home);
-                    spectrum_core::paths::place_of(&folder, &home, &roots)
-                        .map(|p| p.provider.label())
+                    let place = spectrum_core::paths::place_of(&folder, &home, &roots);
+                    (
+                        folder.display().to_string(),
+                        folder.is_dir(),
+                        place.map(|p| p.provider.label()),
+                    )
                 })
-                .await
-                .filter(|_| !typed.is_empty());
+                .await;
             let _ = this.update_in(cx, |this, window, cx| {
-                if let Some(app) = synced {
+                if !there {
+                    let notice = UserNotice::new(
+                        tr(cx, S::NoSuchFolder),
+                        tr_fill(cx, S::NoSuchFolderDetail, &[("path", &typed)]),
+                    );
+                    Self::say(window, cx, &notice, Tone::Error);
+                } else if let Some(app) = synced {
                     let notice = UserNotice::new(
                         tr_fill(cx, S::FolderSynced, &[("app", &app)]),
                         tr(cx, S::FolderSyncedDetail),
@@ -415,7 +432,7 @@ impl SettingsView {
             (
                 S::ProjectsFolder,
                 S::ProjectsFolderHelp,
-                p.projects_dir.clone(),
+                self.settings.projects_folder(p),
             ),
             (S::Logs, S::LogsHelp, p.log_dir.clone()),
         ];
@@ -456,7 +473,7 @@ impl SettingsView {
             std::env::consts::ARCH,
             self.paths.data_dir.display(),
             self.paths.log_dir.display(),
-            self.paths.projects_dir.display(),
+            self.settings.projects_folder(&self.paths).display(),
         );
         if let Some(report) = &self.state.tools {
             for c in report

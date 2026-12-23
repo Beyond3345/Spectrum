@@ -673,10 +673,14 @@ impl ConvertView {
                     .iter()
                     .enumerate()
                     .map(|(i, s)| {
-                        let mark = if i < last || !self.running {
+                        let mark = if i < last {
                             "✓"
-                        } else {
+                        } else if self.running {
                             "…"
+                        } else if self.error.is_some() {
+                            "✗"
+                        } else {
+                            "✓"
                         };
                         format!("{mark} {}", step_label(s, locale(cx)))
                     })

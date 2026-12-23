@@ -7,7 +7,7 @@ mod currency;
 mod project;
 
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -388,7 +388,29 @@ fn is_language_tag(tag: &str) -> bool {
         && parts.all(|p| (2..=8).contains(&p.len()) && p.bytes().all(|b| b.is_ascii_alphanumeric()))
 }
 
+/// A folder as typed: `~` is the home folder, and one without a root is in it ("Documents/Spectrum").
+pub fn typed_folder(typed: &str, home: &Path) -> PathBuf {
+    let typed = typed.trim();
+    match typed.strip_prefix('~') {
+        Some("") => home.to_path_buf(),
+        Some(rest) if rest.starts_with(['/', '\\']) => {
+            home.join(rest.trim_start_matches(['/', '\\']))
+        }
+        // an absolute path takes the home folder's place
+        _ => home.join(typed),
+    }
+}
+
 impl AppSettings {
+    /// Where new projects go: the default folder chosen, else Spectrum's own.
+    pub fn projects_folder(&self, paths: &crate::AppPaths) -> PathBuf {
+        let home = std::env::home_dir().filter(|_| !self.projects_dir.trim().is_empty());
+        home.map_or_else(
+            || paths.projects_dir.clone(),
+            |home| typed_folder(&self.projects_dir, &home),
+        )
+    }
+
     /// Settings from parsed JSON, field by field, then the ranges 2.8's `parse` keeps. `None` for a non-object.
     pub fn from_value(value: Value) -> Option<Self> {
         let Value::Object(map) = value else {
@@ -472,6 +494,24 @@ pub fn update_app_settings(
 mod tests {
     use super::*;
     use serde_json::json;
+
+    /// settings-21: `~/Papers` and `Papers` are in the home folder, for every place that makes a project.
+    #[test]
+    fn a_typed_projects_folder_is_in_the_home_folder() {
+        let home = std::env::home_dir().unwrap();
+        for typed in ["~/Papers", " ~/Papers ", "Papers"] {
+            assert_eq!(typed_folder(typed, &home), home.join("Papers"), "{typed}");
+        }
+        assert_eq!(typed_folder("~", &home), home);
+        let full = home.join("elsewhere");
+        assert_eq!(typed_folder(&full.to_string_lossy(), Path::new("/x")), full);
+
+        let paths = crate::AppPaths::new("/d".into(), "/l".into(), "/own".into());
+        let mut s = AppSettings::default();
+        assert_eq!(s.projects_folder(&paths), Path::new("/own"));
+        s.projects_dir = "~/Papers".into();
+        assert_eq!(s.projects_folder(&paths), home.join("Papers"));
+    }
 
     /// core-11: a newer Spectrum's choice in a group is left out alone, not with the rest of the group.
     #[test]

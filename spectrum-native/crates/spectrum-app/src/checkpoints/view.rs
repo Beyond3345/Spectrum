@@ -42,7 +42,67 @@ pub(super) fn counts(added: u64, removed: u64, theme: &SpectrumTheme) -> impl In
         .child(div().text_color(theme.red).child(format!("−{removed}")))
 }
 
+/// A line of the tab.
+enum Row {
+    Help,
+    Error(String),
+    Reading,
+    Nothing,
+    Day(String),
+    /// A checkpoint, by its place in the list.
+    Card(usize),
+    /// How many there are, and the clean-up menu.
+    Foot,
+}
+
 impl CheckpointsPanel {
+    fn row(&self, row: &Row, cx: &mut Context<Self>) -> AnyElement {
+        let theme = cx.global::<SpectrumTheme>().clone();
+        let list = self.list.as_deref().unwrap_or_default();
+        match row {
+            Row::Help => small(tr(cx, K::CheckpointHelp), theme.text_tertiary).into_any_element(),
+            Row::Error(error) => small(error.clone(), theme.red)
+                .py(px(4.))
+                .into_any_element(),
+            Row::Reading => div()
+                .px(px(4.))
+                .py(px(6.))
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .child(icon(SpectrumIcon::Spinner, 12., theme.text_tertiary))
+                .child(small(tr(cx, K::CheckpointReading), theme.text_tertiary))
+                .into_any_element(),
+            Row::Nothing => small(tr(cx, K::CheckpointNone), theme.text_secondary)
+                .py(px(4.))
+                .into_any_element(),
+            Row::Day(day) => small(day.clone(), theme.text_tertiary)
+                .pt(px(2.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .into_any_element(),
+            Row::Card(ix) => match list.get(*ix) {
+                Some(c) => self.card(c, &theme, cx),
+                None => div().into_any_element(),
+            },
+            Row::Foot => div()
+                .px(px(4.))
+                .pt(px(2.))
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap(px(8.))
+                .child(small(
+                    match list.len() {
+                        1 => tr(cx, K::CheckpointCountOne).to_owned(),
+                        n => tr_fill(cx, K::CheckpointCountMany, &[("n", &n)]),
+                    },
+                    theme.text_tertiary,
+                ))
+                .child(Self::cleanup(&theme, cx))
+                .into_any_element(),
+        }
+    }
+
     fn top_bar(&self, theme: &SpectrumTheme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         div()
             .flex_none()
@@ -82,7 +142,7 @@ impl CheckpointsPanel {
                 )
                 .icon(SpectrumIcon::Checkpoint)
                 .disabled(self.busy)
-                .on_click(cx.listener(|this, _, window, cx| this.save(window, cx))),
+                .on_click(cx.listener(|this, _, _, cx| this.save(cx))),
             )
     }
 
@@ -225,61 +285,35 @@ impl CheckpointsPanel {
 impl Render for CheckpointsPanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.global::<SpectrumTheme>().clone();
-        let list = self.list.clone();
-        let mut rows: Vec<AnyElement> = Vec::new();
-        if let Some(error) = &self.error {
-            rows.push(
-                small(error.clone(), theme.red)
-                    .py(px(4.))
-                    .into_any_element(),
-            );
-        }
-        match &list {
-            None if self.error.is_none() => rows.push(
-                div()
-                    .px(px(4.))
-                    .py(px(6.))
-                    .flex()
-                    .items_center()
-                    .gap(px(6.))
-                    .child(icon(SpectrumIcon::Spinner, 12., theme.text_tertiary))
-                    .child(small(tr(cx, K::CheckpointReading), theme.text_tertiary))
-                    .into_any_element(),
-            ),
-            Some(list) if list.is_empty() => rows.push(
-                small(tr(cx, K::CheckpointNone), theme.text_secondary)
-                    .py(px(4.))
-                    .into_any_element(),
-            ),
+        let mut rows = vec![Row::Help];
+        rows.extend(self.error.clone().map(Row::Error));
+        match &self.list {
+            None if self.error.is_none() => rows.push(Row::Reading),
+            Some(list) if list.is_empty() => rows.push(Row::Nothing),
             _ => {}
         }
-        for (day, group) in by_day(list.as_deref().unwrap_or_default(), locale(cx)) {
-            rows.push(
-                small(day, theme.text_tertiary)
-                    .pt(px(2.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .into_any_element(),
-            );
-            for c in group {
-                rows.push(self.card(c, &theme, cx));
-            }
+        let list = self.list.as_deref().unwrap_or_default();
+        let mut ix = 0;
+        for (day, group) in by_day(list, locale(cx)) {
+            rows.push(Row::Day(day));
+            rows.extend((ix..ix + group.len()).map(Row::Card));
+            ix += group.len();
         }
-        let foot = list.as_ref().filter(|l| !l.is_empty()).map(|l| {
-            div()
-                .px(px(4.))
-                .pt(px(2.))
-                .flex()
-                .flex_wrap()
-                .items_center()
-                .gap(px(8.))
-                .child(small(
-                    match l.len() {
-                        1 => tr(cx, K::CheckpointCountOne).to_owned(),
-                        n => tr_fill(cx, K::CheckpointCountMany, &[("n", &n)]),
-                    },
-                    theme.text_tertiary,
-                ))
-                .child(Self::cleanup(&theme, cx))
+        if !list.is_empty() {
+            rows.push(Row::Foot);
+        }
+        if rows.len() != self.rows.item_count() {
+            let top = self.rows.logical_scroll_top();
+            self.rows.reset(rows.len());
+            self.rows.scroll_to(top);
+        }
+        let draw = cx.processor(move |this, ix: usize, _, cx| match rows.get(ix) {
+            Some(row) => div()
+                .px(px(8.))
+                .pb(px(5.))
+                .child(this.row(row, cx))
+                .into_any_element(),
+            None => div().into_any_element(),
         });
         div()
             .size_full()
@@ -298,17 +332,11 @@ impl Render for CheckpointsPanel {
                     .id("checkpoint-rows")
                     .flex_1()
                     .min_h_0()
-                    .overflow_y_scroll()
-                    .track_scroll(&self.scroll)
-                    .px(px(8.))
                     .pt(px(4.))
-                    .pb(px(8.))
+                    .pb(px(3.))
                     .flex()
                     .flex_col()
-                    .gap(px(5.))
-                    .child(small(tr(cx, K::CheckpointHelp), theme.text_tertiary))
-                    .children(rows)
-                    .children(foot),
+                    .child(gpui_kit::list(self.rows.clone(), draw).flex_1().min_h_0()),
             )
     }
 }

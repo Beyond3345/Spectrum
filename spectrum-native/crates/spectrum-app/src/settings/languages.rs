@@ -32,7 +32,9 @@ pub(crate) struct Disk {
     pub languagetool_on: bool,
     /// The project's own list; None when it uses yours.
     pub project: Option<Vec<String>>,
-    /// Downloaded dictionaries no list uses, and their size.
+    /// Every language on your list or a project's of Home's.
+    keep: Vec<String>,
+    /// Downloaded dictionaries no list uses.
     pub unused: Vec<String>,
 }
 
@@ -46,7 +48,12 @@ pub(crate) struct LanguagesState {
     pub search: Option<Entity<InputState>>,
 }
 
-fn read_disk(data: &std::path::Path, project: Option<&std::path::Path>, yours: &[String]) -> Disk {
+fn read_disk(
+    paths: &spectrum_core::AppPaths,
+    project: Option<&std::path::Path>,
+    yours: &[String],
+) -> Disk {
+    let data = paths.data_dir.as_path();
     let catalogue = Catalogue::bundled();
     let states = catalogue
         .languages
@@ -54,10 +61,18 @@ fn read_disk(data: &std::path::Path, project: Option<&std::path::Path>, yours: &
         .map(|e| (e.tag.clone(), dictionary_state(data, e)))
         .collect::<HashMap<_, _>>();
     let project_list = project.map(crate::workspace::project_languages);
-    let keep: Vec<&String> = yours
+    let registry =
+        spectrum_core::project::load_registry(&paths.registry_file()).unwrap_or_default();
+    let mut keep: Vec<String> = registry
+        .projects
         .iter()
-        .chain(project_list.iter().flatten().flatten())
+        .filter_map(|p| crate::workspace::project_languages(&p.path))
+        .chain(project_list.clone().flatten())
+        .flatten()
+        .chain(yours.iter().cloned())
         .collect();
+    keep.sort_unstable();
+    keep.dedup();
     let unused = states
         .iter()
         .filter(|(t, s)| **s == DictionaryState::Downloaded && !keep.contains(t))
@@ -68,6 +83,7 @@ fn read_disk(data: &std::path::Path, project: Option<&std::path::Path>, yours: &
         languagetool_installed: installed_java(data, &LanguageToolPins::bundled()).is_some(),
         languagetool_on: spectrum_checkers::languagetool_on(data),
         project: project_list.flatten(),
+        keep,
         unused,
     }
 }
@@ -137,14 +153,14 @@ fn row(theme: &SpectrumTheme) -> gpui_kit::Div {
 impl SettingsView {
     /// Reads the dictionaries' states, LanguageTool's and the project's list in the background.
     pub(super) fn load_languages(&mut self, cx: &mut Context<Self>) {
-        let data = self.paths.data_dir.clone();
+        let paths = self.paths.clone();
         let project: Option<PathBuf> = self.project.clone();
         let yours = self.settings.languages.clone();
         let generation = cx.try_global::<Languages>().map_or(0, |l| l.generation);
         self.state.languages.generation = generation;
         cx.spawn(async move |this, cx| {
             let disk = cx
-                .background_spawn(async move { read_disk(&data, project.as_deref(), &yours) })
+                .background_spawn(async move { read_disk(&paths, project.as_deref(), &yours) })
                 .await;
             let _ = this.update(cx, |this, cx| {
                 let first = this.state.languages.disk.is_none();
@@ -396,14 +412,7 @@ impl SettingsView {
                 .filter_map(|t| catalogue.entry(t))
                 .map(LanguageEntry::download_bytes)
                 .sum();
-            let keep: Vec<String> = self
-                .settings
-                .languages
-                .iter()
-                .chain(disk.project.iter().flatten())
-                .cloned()
-                .collect();
-            let data = self.paths.data_dir.clone();
+            let (data, keep) = (self.paths.data_dir.clone(), disk.keep.clone());
             actions = actions.child(div().flex_1()).child(
                 PillButton::secondary(
                     "languages-prune",
@@ -622,6 +631,23 @@ impl SettingsView {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// settings-21: Remove unused keeps what any project on Home checks, not only the open one.
+    #[test]
+    fn another_projects_languages_are_in_use() {
+        let tmp = tempfile::tempdir().unwrap();
+        let paths = spectrum_core::AppPaths::new(
+            tmp.path().join("data"),
+            tmp.path().join("logs"),
+            tmp.path().join("Spectrum"),
+        );
+        let other = tmp.path().join("other");
+        std::fs::create_dir_all(&other).unwrap();
+        spectrum_core::project::open_folder(&paths.registry_file(), &other).unwrap();
+        crate::workspace::set_project_languages(&other, Some(vec!["de".into()])).unwrap();
+        let disk = read_disk(&paths, None, &["en-AU".into()]);
+        assert_eq!(disk.keep, ["de", "en-AU"]);
+    }
 
     #[test]
     fn rows_say_what_spells_and_checks_each_language() {

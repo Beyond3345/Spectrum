@@ -865,3 +865,79 @@ fn an_insights_row_opens_its_place_by_key(cx: &mut TestAppContext) {
     let shown = t.update(|w, _, _| w.open_file().map(Path::to_path_buf));
     assert_eq!(shown, Some(PathBuf::from("two.tex")));
 }
+
+/// panels-31: issues found in a text whose tab was closed don't point into the one opened after it.
+#[gpui_kit::test]
+fn a_checked_file_opened_again_is_checked_again(cx: &mut TestAppContext) {
+    let mut t = open(
+        &[("main.tex", "This is an test.\n"), ("b.tex", "Fine.\n")],
+        cx,
+    );
+    t.update(|w, window, cx| w.set_grammar_open(true, window, cx));
+    t.wait("the check", |w, cx| {
+        w.grammar().is_some_and(|g| !g.read(cx).issues().is_empty())
+    });
+    t.update(|w, window, cx| w.close_tab(Path::new("main.tex"), window, cx));
+    t.pause();
+    let before = "A longer line than there was.\n";
+    std::fs::write(
+        t.root.join("main.tex"),
+        format!("{before}This is an test.\n"),
+    )
+    .unwrap();
+    t.open_file("main.tex");
+    t.wait("the issue where it is now", |w, cx| {
+        w.grammar().is_some_and(|g| {
+            let issues = g.read(cx).issues();
+            !issues.is_empty() && issues.iter().all(|i| i.lint.range.start > before.len())
+        })
+    });
+}
+
+/// panels-31: a line the project's memory refuses stays in its box.
+#[gpui_kit::test]
+fn a_refused_memory_line_stays_typed(cx: &mut TestAppContext) {
+    let mut t = open(&[("main.tex", TEXT)], cx);
+    t.update(super::super::WorkspaceView::show_instructions);
+    let sheet = t.update(|w, _, _| w.instructions_sheet()).unwrap();
+    let long = "word ".repeat(400);
+    let after = |t: &mut Loop, line: &str| {
+        t.cx.update(|window, cx| {
+            sheet.update(cx, |s, cx| s.type_line(line, window, cx));
+        });
+        for _ in 0..40 {
+            t.cx.run_until_parked();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        t.cx.read(|cx| sheet.read(cx).typed_line(cx))
+    };
+    assert_eq!(after(&mut t, &long), long, "refused, and lost");
+    assert_eq!(
+        after(&mut t, "Use SI units"),
+        "",
+        "kept, so the box is free"
+    );
+}
+
+/// settings-21: a checkpoint's label stays in its box until the checkpoint is saved.
+#[gpui_kit::test]
+fn a_label_stays_until_its_checkpoint_is_saved(cx: &mut TestAppContext) {
+    let mut t = open(&[("main.tex", TEXT)], cx);
+    t.update(|w, window, cx| w.open_tools_tab(ToolsTab::Versions, window, cx));
+    t.wait("the panel", |w, _| w.checkpoints_panel().is_some());
+    let panel = t.update(|w, _, _| w.checkpoints_panel().cloned()).unwrap();
+    let typed = |t: &mut Loop| t.cx.read(|cx| panel.read(cx).typed_label(cx));
+    t.cx.update(|window, cx| {
+        panel.update(cx, |p, cx| {
+            p.type_label("Draft", window, cx);
+            p.save(cx);
+        });
+    });
+    assert_eq!(typed(&mut t), "Draft", "gone before it was saved");
+    let now = panel.clone();
+    t.wait("the label to be used", move |_, cx| {
+        now.read(cx).typed_label(cx).is_empty()
+    });
+    let saved = spectrum_git::history::list(&t.root).unwrap();
+    assert!(saved.iter().any(|c| c.label == "Draft"));
+}

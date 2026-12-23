@@ -34,6 +34,8 @@ pub(crate) struct AgentsState {
     pub open: Option<&'static str>,
     /// The agent being worked on, and what is happening ("Testing…").
     pub busy: Option<(&'static str, &'static str)>,
+    /// Changes asked for while another was under way, in order.
+    pub(super) waiting: std::collections::VecDeque<(&'static str, &'static str, Job)>,
     /// Where to look instead of this computer (snapshots: fake install trees).
     pub places: Option<Places>,
 }
@@ -143,7 +145,7 @@ fn tilde(path: &std::path::Path) -> String {
     }
 }
 
-type Job = Box<dyn FnOnce(&LocalAgents) -> Result<Option<String>, String> + Send>;
+pub(super) type Job = Box<dyn FnOnce(&LocalAgents) -> Result<Option<String>, String> + Send>;
 
 /// What Copy existing login says it copied.
 fn copied_logins(n: usize, locale: spectrum_i18n::Locale) -> String {
@@ -189,7 +191,7 @@ impl SettingsView {
     }
 
     /// Runs a blocking change for one agent, says how it went, then lists the agents again.
-    fn agent_job(
+    pub(super) fn agent_job(
         &mut self,
         id: &'static str,
         busy: &'static str,
@@ -197,7 +199,9 @@ impl SettingsView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // a key or a host entered meanwhile waits its turn
         if self.state.agents.busy.is_some() {
+            self.state.agents.waiting.push_back((id, busy, job));
             return;
         }
         self.state.agents.busy = Some((id, busy));
@@ -217,8 +221,12 @@ impl SettingsView {
                         Self::say(window, cx, &notice, Tone::Error);
                     }
                 }
-                this.forget_fields("agent-");
+                // what was typed for another agent stays
+                this.inputs.retain(|field, _| {
+                    !(field.starts_with("agent-") && field.ends_with(&format!("-{id}")))
+                });
                 this.load_agents(cx);
+                this.next_agent_job(window, cx);
                 cx.notify();
             });
         })
@@ -257,9 +265,16 @@ impl SettingsView {
                     Self::say(window, cx, &notice, Tone::Error);
                 }
                 this.load_agents(cx);
+                this.next_agent_job(window, cx);
             });
         })
         .detach();
+    }
+
+    fn next_agent_job(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some((id, busy, job)) = self.state.agents.waiting.pop_front() {
+            self.agent_job(id, busy, job, window, cx);
+        }
     }
 
     /// Asks first, naming the package and both versions, then installs (or updates to) the pinned adapter.

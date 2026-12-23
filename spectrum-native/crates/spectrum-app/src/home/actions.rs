@@ -347,10 +347,8 @@ impl HomeView {
     /// Where a new project goes on disk: the open Home folder's place under the projects folder.
     pub(super) fn new_location(&self) -> PathBuf {
         let base = spectrum_core::settings::load_app_settings(&self.paths.settings_file())
-            .ok()
-            .map(|s| s.projects_dir)
-            .filter(|d| !d.is_empty())
-            .map_or_else(|| self.paths.projects_dir.clone(), PathBuf::from);
+            .unwrap_or_default()
+            .projects_folder(&self.paths);
         self.tree.project_location(&base, self.here().as_deref())
     }
 

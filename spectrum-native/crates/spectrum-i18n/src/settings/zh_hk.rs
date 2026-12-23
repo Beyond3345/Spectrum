@@ -71,6 +71,9 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         }
         Key::SkChangedHere => Some("已為這個項目變更"),
         Key::SkBuiltIn => Some("內置：製作副本後即可修改"),
+        Key::RemoveTypstDetail => Some(
+            "設為使用這個版本的項目，在重新下載之前將無法編譯。如果它是你的預設版本，預設會改回內置的 Typst。",
+        ),
         _ => None,
     }
 }

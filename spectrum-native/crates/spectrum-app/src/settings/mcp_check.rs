@@ -48,19 +48,18 @@ pub enum CheckState {
 pub fn command_words(line: &str) -> Vec<String> {
     let mut words = Vec::new();
     let mut chars = line.chars().peekable();
-    while let Some(&c) = chars.peek() {
+    while let Some(c) = chars.peek() {
         if c.is_whitespace() {
             chars.next();
             continue;
         }
+        // a quote can start anywhere in a word, as in a shell: --root="/Users/me/My Papers"
         let mut word = String::new();
-        if c == '"' || c == '\'' {
-            chars.next();
-            word.extend(chars.by_ref().take_while(|&x| x != c));
-        } else {
-            while let Some(&x) = chars.peek().filter(|x| !x.is_whitespace()) {
+        while let Some(x) = chars.next_if(|x| !x.is_whitespace()) {
+            if x == '"' || x == '\'' {
+                word.extend(chars.by_ref().take_while(|&y| y != x));
+            } else {
                 word.push(x);
-                chars.next();
             }
         }
         words.push(word);
@@ -172,6 +171,10 @@ mod tests {
 
     #[test]
     fn typed_commands_hosts_and_ports_are_read_as_2_8_read_them() {
+        assert_eq!(
+            command_words(r#"--root="/Users/me/My Papers" -x'a "b"'c"#),
+            ["--root=/Users/me/My Papers", "-xa \"b\"c"]
+        );
         assert_eq!(
             command_words(r#"npx -y "my server" 'a b' c"#),
             ["npx", "-y", "my server", "a b", "c"]

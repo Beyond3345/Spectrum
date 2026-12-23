@@ -40,6 +40,8 @@ pub(crate) enum SkillView {
 #[derive(Default)]
 pub(crate) struct SkillsState {
     pub list: Option<Vec<Skill>>,
+    /// Why the skills couldn't be read.
+    pub failed: Option<String>,
     pub share: Option<ShareStatus>,
     /// Switches change the open project alone.
     pub in_project: bool,
@@ -128,8 +130,16 @@ impl SettingsView {
                 .await;
             let _ = this.update(cx, |this, cx| {
                 match list {
-                    Ok(list) => this.state.skills.list = Some(list),
-                    Err(err) => tracing::warn!(%err, "can't list the skills"),
+                    Ok(list) => {
+                        this.state.skills.list = Some(list);
+                        this.state.skills.failed = None;
+                    }
+                    Err(err) => {
+                        tracing::warn!(%err, "can't list the skills");
+                        let why = err.notice();
+                        let why = format!("{}\n{}", why.title, why.detail);
+                        this.state.skills.failed = Some(why.trim().to_owned());
+                    }
                 }
                 this.state.skills.share = Some(share);
                 this.state.skills.busy = false;
@@ -474,12 +484,17 @@ impl SettingsView {
         );
         match &self.state.skills.list {
             None => {
+                let failed = self.state.skills.failed.clone();
                 out = out.child(
                     div()
                         .p(px(8.))
                         .text_size(px(12.))
-                        .text_color(theme.text_tertiary)
-                        .child(tr(cx, S::SkReading)),
+                        .text_color(if failed.is_some() {
+                            theme.red
+                        } else {
+                            theme.text_tertiary
+                        })
+                        .child(failed.unwrap_or_else(|| tr(cx, S::SkReading).to_owned())),
                 );
             }
             Some(list) => {

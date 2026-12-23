@@ -1009,5 +1009,16 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::SkBuiltIn => "Built in: duplicate it to make changes",
         Key::SkCantShow => "This file can’t be shown: it isn’t text, or it’s over 1 MB.",
         Key::SkRevert => "Revert",
+        Key::RemoveTypst => "Remove Typst {version}?",
+        Key::RemoveTypstDetail => {
+            "Projects set to this version won’t compile until it’s downloaded again. If it’s your default, the default goes back to the built-in Typst."
+        }
+        Key::NoSuchFolder => "That folder isn’t there",
+        Key::NoSuchFolderDetail => "There’s no folder at {path}. Make it first, or choose another.",
+        Key::SkGroupResearch => "Research",
+        Key::SkGroupWriting => "Writing",
+        Key::SkGroupReview => "Review",
+        Key::SkGroupSubmission => "Submission",
+        Key::SkGroupYours => "Your skills",
     }
 }

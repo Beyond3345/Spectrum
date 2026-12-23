@@ -263,10 +263,8 @@ pub fn move_here(project: Project, after: After, window: &mut Window, cx: &mut A
     let locale = locale(cx);
     let moving = cx.background_spawn(async move {
         let parent = spectrum_core::settings::load_app_settings(&paths.settings_file())
-            .ok()
-            .map(|s| s.projects_dir)
-            .filter(|d| !d.is_empty())
-            .map_or_else(|| paths.projects_dir.clone(), PathBuf::from);
+            .unwrap_or_default()
+            .projects_folder(&paths);
         let id = spectrum_core::project::read_meta(&root)?
             .map(|m| m.id)
             .unwrap_or_default();
