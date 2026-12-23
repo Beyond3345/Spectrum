@@ -104,7 +104,7 @@ fn scan(dir: &Path, check: Check, found: &mut Vec<String>) {
 
 fn us_spellings(path: &Path, text: &str, found: &mut Vec<String>) {
     for (n, line) in text.lines().enumerate() {
-        if line.trim_start().starts_with("//") {
+        if line.trim_start().starts_with("//") || line.ends_with("// LaTeX's own name") {
             continue;
         }
         for lit in literals(line) {
