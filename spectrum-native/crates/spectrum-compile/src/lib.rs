@@ -19,7 +19,7 @@ mod trust;
 mod warm_up;
 
 pub use blocked::blocked_notes;
-pub use encoding::OldEncoding;
+pub use encoding::{OldEncoding, decode_named};
 pub use engines::{
     Asset, DownloadError, DownloadEvent, Downloader, EngineDownload, EngineList, EngineManifest,
     Engines, OnDemand, PandocFound, PandocList, PandocMinimum, PandocRelease, Release, TARGET,

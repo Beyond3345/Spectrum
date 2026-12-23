@@ -80,5 +80,5 @@ the crate; the ledger links here.
   `.edit(doc, page, x, y) -> EditHit { file, line, column }`, `.view(doc, file, line) -> Vec<SyncBox>`;
   errors `SynctexError` (NotCompiled, NoSource, NotInPdf, OutsideProject, Io, Meta), Display is user copy.
 - `OldEncoding::read(bytes, known) -> Option<(text, Option<OldEncoding>)>` (UTF-8, else the encoding named or likeliest that
-  gives the same bytes back), `OldEncoding::write(encoding, text) -> (bytes, now_utf_8)`, `.name()`.
+  gives the same bytes back), `OldEncoding::write(encoding, text) -> (bytes, now_utf_8)`, `.name()`. `decode_named(bytes, label) -> Option<text>`: a web page's bytes in the charset it names.
 - `decode_synctex(bytes, label)`, `windows_code_page_label(code_page)`.

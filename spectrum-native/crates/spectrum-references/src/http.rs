@@ -4,9 +4,10 @@
 
 use std::fmt::Write as _;
 use std::net::IpAddr;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
 
+use regex::Regex;
 use reqwest::header::HeaderMap;
 use serde_json::Value;
 use spectrum_core::net::SharedClient;
@@ -14,6 +15,7 @@ use tokio::sync::Mutex;
 use url::Url;
 
 use crate::error::RefError;
+use crate::text::re;
 
 /// The base address of every service, without a trailing slash.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -132,6 +134,11 @@ fn host_port(u: &Url) -> String {
     }
 }
 
+static CHARSET: LazyLock<Regex> = LazyLock::new(|| re(r#"charset\s*=\s*["']?([\w:.-]+)"#));
+static PAGE_CHARSET: LazyLock<Regex> = LazyLock::new(|| {
+    re(r#"(?i)<(?:meta\b[^>]*?\bcharset|\?xml\b[^>]*?\bencoding)\s*=\s*["']?\s*([\w:.-]+)"#)
+});
+
 /// An answer read whole.
 #[derive(Debug, Clone)]
 pub(crate) struct Reply {
@@ -145,8 +152,21 @@ impl Reply {
         (200..300).contains(&self.status)
     }
 
+    /// The body in the encoding its header or the page itself names, else as UTF-8.
     pub fn text(&self) -> String {
-        String::from_utf8_lossy(&self.body).into_owned()
+        let kind = self.header("content-type").to_lowercase();
+        let named = |re: &Regex, text: &str| {
+            re.captures(text)
+                .and_then(|c| spectrum_compile::decode_named(&self.body, &c[1]))
+        };
+        named(&CHARSET, &kind)
+            .or_else(|| {
+                let page = kind.is_empty() || kind.contains("html") || kind.contains("xml");
+                let top = &self.body[..self.body.len().min(4096)];
+                page.then(|| named(&PAGE_CHARSET, &String::from_utf8_lossy(top)))
+                    .flatten()
+            })
+            .unwrap_or_else(|| String::from_utf8_lossy(&self.body).into_owned())
     }
 
     pub fn json(&self) -> Option<Value> {
@@ -522,6 +542,41 @@ pub(crate) fn query(pairs: &[(&str, &str)]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// references-19
+    #[test]
+    fn a_page_is_read_in_the_encoding_it_names() {
+        let read = |kind: &str, head: &str, body: &[u8]| {
+            let mut headers = HeaderMap::new();
+            headers.insert("content-type", kind.parse().unwrap());
+            let body = [head.as_bytes(), body].concat();
+            let reply = Reply {
+                status: 200,
+                headers,
+                body,
+            };
+            reply.text()[head.len()..].to_owned()
+        };
+        let gbk = b"\xcd\xf5\xd0\xa1\xc3\xf7";
+        assert_eq!(read("text/html; charset=GBK", "", gbk), "王小明");
+        for head in [
+            "<meta charset=\"gb2312\">",
+            "<META http-equiv=Content-Type content=\"text/html; charset=gb2312\">",
+            "<?xml version=\"1.0\" encoding='GBK'?>",
+        ] {
+            assert_eq!(read("text/html", head, gbk), "王小明", "{head}");
+        }
+        assert_eq!(
+            read("text/html; charset=\"Big5\"", "", b"\xa4\xa4\xa4\xe5"),
+            "中文"
+        );
+        // the server's word before the page's, and UTF-8 when neither says or the name is unknown
+        let utf8 = "王小明".as_bytes();
+        let meta = "<meta charset=\"gbk\">";
+        assert_eq!(read("text/html; charset=utf-8", meta, utf8), "王小明");
+        assert_eq!(read("text/html", "", utf8), "王小明");
+        assert_eq!(read("text/html; charset=made-up", "", utf8), "王小明");
+    }
 
     #[test]
     fn private_addresses_are_known() {

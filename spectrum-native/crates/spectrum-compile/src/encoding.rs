@@ -61,6 +61,13 @@ impl OldEncoding {
     }
 }
 
+/// Bytes in the encoding a web page or its server names (`gb2312`, `Big5`), read as a browser reads them. `None`:
+/// no encoding of that name.
+pub fn decode_named(bytes: &[u8], label: &str) -> Option<String> {
+    let encoding = Encoding::for_label(label.as_bytes())?;
+    Some(encoding.decode(bytes).0.into_owned())
+}
+
 /// The encoding the file's preamble names.
 fn named(bytes: &[u8]) -> Option<&'static Encoding> {
     static INPUTENC: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
