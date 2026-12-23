@@ -11,7 +11,7 @@ use super::model::{REGIONS, SHADES, Values};
 /// How far from its circle's label point a name may sit and still be that set's.
 const NAME_REACH: f64 = 1.2;
 use crate::studios::kit::labels::{Anchor, LabelBox};
-use crate::studios::kit::{P, escape_tex, num};
+use crate::studios::kit::{P, label_tex, label_text, num};
 
 /// What the picture says.
 #[derive(Clone, Debug, PartialEq)]
@@ -88,9 +88,11 @@ fn read_node(line: &str) -> Option<(Option<Anchor>, P, String)> {
 /// The inside of a `{…}` at the start of the text, its own braces and all.
 fn braces(text: &str) -> Option<&str> {
     let rest = text.trim_start().strip_prefix('{')?;
-    let mut depth = 1;
+    let (mut depth, mut escaped) = (1, false);
     for (i, c) in rest.char_indices() {
         match c {
+            _ if escaped => escaped = false,
+            '\\' => escaped = true,
             '{' => depth += 1,
             '}' => {
                 depth -= 1;
@@ -102,25 +104,6 @@ fn braces(text: &str) -> Option<&str> {
         }
     }
     None
-}
-
-/// The text as 2.8's `escapeTex` left it, its own `%` back.
-fn unescape_tex(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut slashes = 0usize;
-    for c in text.chars() {
-        if c == '\\' {
-            slashes += 1;
-            out.push(c);
-            continue;
-        }
-        if c == '%' && slashes % 2 == 1 {
-            out.pop();
-        }
-        out.push(c);
-        slashes = 0;
-    }
-    out
 }
 
 /// A path's numbers, and its shape with each number replaced by `#`.
@@ -172,7 +155,7 @@ fn expected_paths(values: &Values) -> Vec<(u32, String)> {
     let names: Vec<String> = [values.a.as_str(), values.b.as_str(), values.c.as_str()]
         .into_iter()
         .take(circles.len())
-        .map(|text| escape_tex(text.trim(), "%"))
+        .map(|text| label_tex(text.trim()))
         .collect();
     let placed = names_of(&circles, &names);
     let boxes: Vec<LabelBox> = placed.iter().map(|name| name.bounds).collect();
@@ -255,7 +238,7 @@ pub(crate) fn parse(picture: &str) -> Parsed {
     });
     if let Some(ix) = corner {
         let (_, _, tex) = anchored.remove(ix);
-        values.u = unescape_tex(&tex);
+        values.u = label_text(&tex);
     } else if frame.is_some() {
         values.u = String::new();
     }
@@ -277,7 +260,7 @@ pub(crate) fn parse(picture: &str) -> Parsed {
             && d < NAME_REACH
         {
             used[n] = true;
-            names[i] = Some(unescape_tex(&anchored[n].2));
+            names[i] = Some(label_text(&anchored[n].2));
         }
     }
     // a name put somewhere else by hand goes to the first set that hasn't one
@@ -285,7 +268,7 @@ pub(crate) fn parse(picture: &str) -> Parsed {
         .iter()
         .enumerate()
         .filter(|(n, _)| !used.get(*n).copied().unwrap_or(true))
-        .map(|(_, (_, _, tex))| unescape_tex(tex));
+        .map(|(_, (_, _, tex))| label_text(tex));
     for slot in &mut names {
         if slot.is_none() {
             *slot = spare.next();
@@ -319,7 +302,7 @@ pub(crate) fn parse(picture: &str) -> Parsed {
     for (p, tex) in texts {
         let mask = mask_of(&circles, p);
         if values.has_region(mask) {
-            values.set_text(mask, &unescape_tex(&tex));
+            values.set_text(mask, &label_text(&tex));
         }
     }
     Parsed { values, raw }

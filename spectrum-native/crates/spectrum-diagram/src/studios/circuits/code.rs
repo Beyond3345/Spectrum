@@ -16,6 +16,7 @@ use crate::draw::annotate::{self, Annotation, anchor_for};
 use crate::draw::{coordinate, num, sets};
 use crate::format::{DiagramCode, js_number};
 use crate::studio::{Anchor, RawBlock};
+use crate::studios::kit::label_tex;
 use crate::units::{UnitWriter, maths_packages};
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
@@ -57,8 +58,9 @@ pub fn style_code(style: &CircuitStyle, signs: bool) -> (String, String) {
 
 /// Text the user typed is maths unless it brings its own `$…$`.
 pub fn maths(text: &str) -> String {
+    let text = label_tex(text);
     if text.contains('$') {
-        text.to_owned()
+        text
     } else {
         format!("${text}$")
     }
@@ -397,7 +399,7 @@ impl<'a> Writer<'a> {
             let mut keys = el.options.clone();
             keys.extend(turns);
             if let Some(text) = text.filter(|t| !t.trim().is_empty()) {
-                keys.push(format!("pic text={{{text}}}"));
+                keys.push(format!("pic text={{{}}}", label_tex(text)));
             }
             return format!("\\pic{}{name} at {at} {{{}}};", bracketed(&keys), pic.tikz);
         }
@@ -414,7 +416,7 @@ impl<'a> Writer<'a> {
         let mut line = format!(
             "\\node{}{name} at {at} {{{}}};",
             bracketed(&keys),
-            text.unwrap_or("")
+            label_tex(text.unwrap_or(""))
         );
         // Label pins: a small letter beside each pin, a line each after the part
         for spot in pin_texts(el) {

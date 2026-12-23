@@ -11,7 +11,9 @@ use super::model::{
     clip_line, placed,
 };
 use crate::format::{DiagramCode, js_number};
-use crate::studios::kit::{P, Thickness, as_thickness, at, colour_option, num, width_option};
+use crate::studios::kit::{
+    P, Thickness, as_thickness, at, colour_option, label_tex, num, width_option,
+};
 use crate::units::maths_packages;
 use regex::{Captures, Regex};
 use serde_json::{Map, Value};
@@ -227,7 +229,7 @@ struct Writer<'a> {
 impl Writer<'_> {
     /// A text as it's written, its vector names in the Style's notation.
     fn tex(&mut self, text: &str) -> String {
-        let written = notate(text, self.style.notation);
+        let written = label_tex(&notate(text, self.style.notation));
         self.texts.push(written.clone());
         written
     }

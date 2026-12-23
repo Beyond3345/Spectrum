@@ -6,6 +6,7 @@ use super::geometry::{PathFrame, Turn, place_node_offset};
 use super::model::{Mark, NodePart, PathPart, PinSide, part};
 use super::style::CircuitStyle;
 use crate::draw::{Outline, P};
+use crate::studios::kit::label_tex;
 
 /// Grid steps between a label and the outline.
 const GAP: f64 = 0.3;
@@ -135,6 +136,7 @@ pub fn pin_texts(el: &NodePart) -> Vec<PinSpot> {
             .and_then(|n| n.as_str())
             .map(str::trim)
             .filter(|n| !n.is_empty())
+            .map(label_tex)
     };
     part.pins
         .iter()
@@ -144,7 +146,7 @@ pub fn pin_texts(el: &NodePart) -> Vec<PinSpot> {
             let text = match (letter, number(pin)) {
                 (Some(letter), Some(number)) => format!("{letter}\\,{number}"),
                 (Some(letter), None) => letter.to_owned(),
-                (None, Some(number)) => number.to_owned(),
+                (None, Some(number)) => number,
                 (None, None) => return None,
             };
             Some(PinSpot {

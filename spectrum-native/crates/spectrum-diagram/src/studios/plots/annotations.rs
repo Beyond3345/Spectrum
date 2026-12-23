@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use crate::studios::kit::{escape_tex, num, tikz_colour};
+use crate::studios::kit::{label_tex, num, tikz_colour};
 
 use super::code::{fallback, or};
 use super::eval::Expression;
@@ -18,7 +18,7 @@ pub(crate) fn annotation_lines(
 ) -> Vec<String> {
     let name = format!("spx-{}", a.id);
     let f = functions.get(a.series.as_str());
-    let text = escape_tex(a.text.trim(), "%");
+    let text = label_tex(a.text.trim());
     let colour = if a.colour.is_empty() {
         String::new()
     } else {

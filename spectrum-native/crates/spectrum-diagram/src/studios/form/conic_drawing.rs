@@ -11,7 +11,7 @@ use super::plane::{PlaneOptions, View, clip_line, plain, plane, view_of};
 use super::presets::{Drawn, FormField, Preset, Values, own};
 use super::writer::{Sc, fmt, js_trim, name_field, name_of, picture_of, results, results_field};
 use crate::studios::kit::labels::ShapeItem;
-use crate::studios::kit::{P, at, escape_tex, num};
+use crate::studios::kit::{P, at, label_tex, num};
 use serde_json::{Map, Value, json};
 use std::f64::consts::PI;
 
@@ -200,7 +200,7 @@ pub(crate) fn conic_drawing(values: &Values, _style: &Map<String, Value>) -> Dra
         },
     );
     let (k, to) = (pl.k, |p: P| pl.to(p));
-    let title = escape_tex(js_trim(&values.text("title")), "%");
+    let title = label_tex(js_trim(&values.text("title")));
     if !title.is_empty() {
         sc.add(format!(
             "\\node[anchor=south] at ({},{}) {{{title}}};",

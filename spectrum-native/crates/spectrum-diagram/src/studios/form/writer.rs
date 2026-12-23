@@ -6,7 +6,7 @@
 use super::presets::{Drawn, FormField, Shown, Values};
 use crate::format::DiagramCode;
 use crate::studios::kit::labels::{Label, ShapeItem, anchor_for, place_labels, shapes_of};
-use crate::studios::kit::{P, at, escape_tex, format_value, js_space, num};
+use crate::studios::kit::{P, at, format_value, js_space, label_tex, num};
 use crate::units::UnitWriter;
 use regex::{NoExpand, Regex};
 use serde_json::{Map, Value};
@@ -250,7 +250,7 @@ pub(crate) fn name_of(values: &Values, key: &str) -> String {
         None | Some(Value::Null) => String::new(),
         Some(_) => values.text(key),
     };
-    escape_tex(&js_trim(&typed).replace('$', ""), "%")
+    label_tex(&js_trim(&typed).replace('$', ""))
 }
 
 /// A name and what follows it as one maths label, or nothing when the name is empty.

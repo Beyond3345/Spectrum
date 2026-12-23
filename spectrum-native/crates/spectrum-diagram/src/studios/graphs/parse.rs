@@ -8,7 +8,7 @@ mod edge;
 use self::edge::read_edge;
 use super::geometry::{MATHS_SHAPES, ROUND_SHAPES, drawing_order};
 use super::model::{CM_PER_UNIT, FlowBox, FlowModel, Side, box_json, link_json, new_shape, plain};
-use super::tikz::{AFTER, BEFORE, CLOSE, OPEN, box_lines, compass, hex_colour, num, unescape_tex};
+use super::tikz::{AFTER, BEFORE, CLOSE, OPEN, box_lines, compass, hex_colour, num, text_of};
 use crate::i18n::t;
 use crate::studio::{Anchor, ParseError, Parsed, RawBlock};
 use regex::Regex;
@@ -153,7 +153,7 @@ fn read_node<'a>(line: &'a str, current: Option<&FlowModel>) -> Option<(FlowBox,
     let text = if MATHS_SHAPES.contains(&shape) {
         strip_maths(written).to_owned()
     } else if let Some(caption) = caption.or(below) {
-        unescape_tex(caption, "%&#_")
+        text_of(caption)
     } else {
         multiline(written)
     };
@@ -209,7 +209,7 @@ fn strip_maths(text: &str) -> &str {
 fn multiline(written: &str) -> String {
     written
         .split(" \\\\ ")
-        .map(|line| unescape_tex(line, "%&#_"))
+        .map(text_of)
         .collect::<Vec<_>>()
         .join("\n")
 }
@@ -251,7 +251,7 @@ fn read_box(lines: &[&str], current: Option<&FlowModel>) -> Option<(FlowBox, usi
             b.shape = shape.into();
             b.dir = dir;
             if shape == "gain" {
-                strip_maths(written).clone_into(&mut b.text);
+                b.text = strip_maths(written).to_owned();
             }
             b.stroke = colour("draw=");
             b.fill = colour("fill=");

@@ -15,6 +15,7 @@ use crate::draw::annotate::{self, anchor_for};
 use crate::draw::{P, sets};
 use crate::i18n::t;
 use crate::studio::{Anchor, ParseError, Parsed, RawBlock};
+use crate::studios::kit::label_text;
 use crate::units::units_as_text;
 use lines::{Coord, PathLine, WireLine};
 use serde_json::{Map, Value};
@@ -107,7 +108,8 @@ fn typed(writer: &mut Writer, written: &str) -> Option<String> {
         .and_then(|t| t.split_once("}{"))
         .map(|(number, unit)| format!("{number}<{unit}>"));
     [
-        inner.map(str::to_owned),
+        inner.map(label_text),
+        Some(label_text(written)),
         Some(units_as_text(written)),
         si,
         Some(written.to_owned()),
@@ -130,8 +132,8 @@ fn typed_label(written: &str) -> Option<String> {
         .strip_prefix('$')
         .and_then(|t| t.strip_suffix('$'))
         .filter(|t| !t.contains('$'));
-    let text = inner.unwrap_or(written);
-    (maths(text) == written).then(|| text.to_owned())
+    let text = label_text(inner.unwrap_or(written));
+    (maths(&text) == written).then_some(text)
 }
 
 /// The ways a current or flow may have been set to be written as it is: as written; with no side

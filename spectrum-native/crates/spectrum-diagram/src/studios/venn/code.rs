@@ -10,7 +10,7 @@ use super::geometry::{
 use super::model::{REGIONS, Values};
 use crate::format::{DiagramCode, Drawing};
 use crate::studios::kit::labels::{Anchor, Label, LabelBox, text_box};
-use crate::studios::kit::{P, escape_tex, num};
+use crate::studios::kit::{P, label_tex, num};
 use crate::units::maths_packages;
 
 /// The set names as TikZ text, trimmed and escaped as 2.8 escapes them, one for each circle.
@@ -18,7 +18,7 @@ fn names(values: &Values, count: usize) -> Vec<String> {
     [values.a.as_str(), values.b.as_str(), values.c.as_str()]
         .into_iter()
         .take(count)
-        .map(|text| escape_tex(text.trim(), "%"))
+        .map(|text| label_tex(text.trim()))
         .collect()
 }
 
@@ -45,7 +45,7 @@ pub(crate) fn code(values: &Values) -> DiagramCode {
         frame_of(&circles, &boxes)
     };
     let universe = values.universe;
-    let u = escape_tex(values.u.trim(), "%");
+    let u = label_tex(values.u.trim());
     // the universal set's name in the frame's corner, which the outside's text keeps clear of too
     let u_box = text_box(&Label {
         at: P::new(frame.x0 / SIZE, frame.y1 / SIZE),
@@ -125,7 +125,7 @@ pub(crate) fn code(values: &Values) -> DiagramCode {
         ));
     }
     for mask in &regions {
-        let text = escape_tex(values.text(*mask).trim(), "%");
+        let text = label_tex(values.text(*mask).trim());
         if text.is_empty() {
             continue;
         }

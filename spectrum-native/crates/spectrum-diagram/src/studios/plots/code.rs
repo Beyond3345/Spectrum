@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use crate::format::DiagramCode;
 use crate::studio::RawBlock;
-use crate::studios::kit::{escape_tex, num};
+use crate::studios::kit::{label_tex, num};
 use crate::units::{UnitWriter, maths_packages};
 
 use super::annotations::annotation_lines;
@@ -62,7 +62,7 @@ pub fn ticks_of(axis: char, text: &str) -> Vec<String> {
             .iter()
             .map(|(at, label)| {
                 let text = if !label.is_empty() {
-                    escape_tex(label, "%")
+                    label_tex(label)
                 } else if let Some(v) = number(at) {
                     format!("${}$", num(v))
                 } else {
@@ -141,7 +141,7 @@ fn axis_keys(model: &PlotModel, si: &mut UnitWriter, legends: bool) -> Vec<Strin
             } else {
                 si.title(text.trim())
             };
-            keys.push(format!("{key}={{{}}}", escape_tex(&text, "%")));
+            keys.push(format!("{key}={{{}}}", label_tex(&text)));
         }
     }
     for (key, text) in [
@@ -243,7 +243,7 @@ fn axis(model: &PlotModel, si: &mut UnitWriter, group: bool) -> Vec<String> {
             if lines.is_empty() {
                 return None;
             }
-            let mut legend = escape_tex(s.legend.trim(), "%");
+            let mut legend = label_tex(s.legend.trim());
             if legend.is_empty()
                 && s.source == Source::Fit
                 && let Some(eq) = fit_equation(s, model, 4)

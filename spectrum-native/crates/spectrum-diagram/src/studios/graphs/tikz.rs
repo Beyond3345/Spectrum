@@ -9,6 +9,7 @@ use super::geometry::{
 use super::model::{CM_PER_UNIT, FlowBox, FlowModel, Link, Side, along, path_points, plain};
 use crate::format::{DiagramCode, js_number, js_round};
 use crate::studio::{Anchor, RawBlock};
+use crate::studios::kit::label_tex;
 use crate::units::maths_packages;
 
 /// A length or coordinate for TikZ: at most three decimals, no trailing zeros, never "-0".
@@ -16,69 +17,116 @@ pub(crate) fn num(value: f64) -> String {
     js_number(js_round(value * 1000.) / 1000.)
 }
 
-/// Text typed into a field, made safe to write into TeX (2.8's `escapeTex`): each of `chars` not
-/// already escaped gets its backslash. A % is escaped everywhere, as TeX reads one as a comment
-/// even in maths; the others only outside `$…$`, where maths uses them.
-pub(crate) fn escape_tex(text: &str, chars: &str) -> String {
-    let in_maths = if chars.contains('%') { "%" } else { "" };
-    let mut out = String::with_capacity(text.len() + 4);
-    let mut rest = text;
-    let escape = |part: &str, set: &str, out: &mut String| {
-        let mut slashes = 0usize;
-        for c in part.chars() {
-            if c == '\\' {
-                slashes += 1;
-            } else {
-                if set.contains(c) && slashes.is_multiple_of(2) {
-                    out.push('\\');
-                }
-                slashes = 0;
-            }
-            out.push(c);
-        }
-    };
-    // the parts outside and inside $…$ in turn
-    loop {
-        let maths = rest.find('$').and_then(|open| {
-            let close = rest[open + 1..].find('$')?;
-            Some((open, open + 1 + close + 1))
-        });
-        let Some((open, end)) = maths else {
-            escape(rest, chars, &mut out);
-            return out;
-        };
-        escape(&rest[..open], chars, &mut out);
-        escape(&rest[open..end], in_maths, &mut out);
-        rest = &rest[end..];
-    }
-}
-
-/// The reverse of [`escape_tex`], for reading a label back from code.
+/// The reverse of kit's `escape_tex`, for reading a label back from code.
 pub(super) fn unescape_tex(text: &str, chars: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut maths = false;
-    let mut iter = text.chars().peekable();
+    let mut iter = text.chars();
     while let Some(c) = iter.next() {
+        if c == '\\' {
+            // a backslash and what follows it are a pair
+            let next = iter.next();
+            let escaped = |n: char| if maths { n == '%' } else { chars.contains(n) };
+            if !next.is_some_and(escaped) {
+                out.push(c);
+            }
+            out.extend(next);
+            continue;
+        }
         if c == '$' {
             maths = !maths;
         }
-        let escaped = |n: char| if maths { n == '%' } else { chars.contains(n) };
-        if c == '\\' && iter.peek().is_some_and(|n| escaped(*n)) {
-            continue;
-        }
         out.push(c);
-        // a doubled backslash is a pair of its own
-        if c == '\\' && iter.peek() == Some(&'\\') {
-            out.push('\\');
-            iter.next();
-        }
     }
     out
 }
 
-/// Plain text as LaTeX prints it: % & # _ escaped outside its maths.
+/// The end of the `$…$` that opens `text`; `None` when that `$` is a price's (`$5 or $6`) or has
+/// no other.
+fn maths_end(text: &str) -> Option<usize> {
+    let mut escaped = false;
+    let inside = &text[1..];
+    let close = inside.char_indices().find_map(|(i, c)| {
+        let found = c == '$' && !escaped;
+        escaped = c == '\\' && !escaped;
+        found.then_some(i)
+    })?;
+    let after = &inside[close + 1..];
+    let price = inside.starts_with(|c: char| c.is_ascii_digit())
+        && (after.starts_with(|c: char| c.is_ascii_digit())
+            || inside[..close].ends_with(char::is_whitespace));
+    (!price).then_some(close + 2)
+}
+
+/// A Windows path at the start of `text`, `C:\temp\new`, up to its first space.
+fn path_at(text: &str) -> Option<&str> {
+    let bytes = text.as_bytes();
+    (bytes.first()?.is_ascii_alphabetic() && bytes.get(1..3) == Some(br":\"))
+        .then(|| text.split(char::is_whitespace).next())?
+}
+
+/// Plain text as LaTeX prints it: every character as typed, outside its maths and its own TeX
+/// commands.
 fn tex_text(text: &str) -> String {
-    escape_tex(text, "%&#_")
+    let mut out = String::with_capacity(text.len() + 4);
+    let mut at = 0;
+    let mut path = 0;
+    while let Some(c) = text[at..].chars().next() {
+        let rest = &text[at..];
+        if text[..at]
+            .chars()
+            .next_back()
+            .is_none_or(|c| !c.is_alphanumeric())
+            && let Some(found) = path_at(rest)
+        {
+            path = at + found.len();
+        }
+        let mut read = c.len_utf8();
+        match c {
+            '$' => {
+                if let Some(end) = maths_end(rest) {
+                    out.push_str(&rest[..end]);
+                    read = end;
+                } else {
+                    out.push_str("\\$");
+                }
+            }
+            '\\' => match rest[1..].chars().next().filter(|_| at >= path) {
+                Some(next) => {
+                    out.extend([c, next]);
+                    read += next.len_utf8();
+                }
+                None => out.push_str(BACKSLASH),
+            },
+            '^' => out.push_str(CARET),
+            '~' => out.push_str(TILDE),
+            '&' | '_' => out.extend(['\\', c]),
+            _ => out.push(c),
+        }
+        at += read;
+    }
+    label_tex(&out)
+}
+
+const BACKSLASH: &str = "\\textbackslash{}";
+const CARET: &str = "\\textasciicircum{}";
+const TILDE: &str = "\\textasciitilde{}";
+
+/// A text as it was typed, from what [`tex_text`] wrote for it.
+pub(super) fn text_of(written: &str) -> String {
+    let named = written
+        .replace(CARET, "^")
+        .replace(TILDE, "~")
+        .replace(BACKSLASH, "\\");
+    let plain = unescape_tex(written, "%&#_");
+    [
+        unescape_tex(&named, "%&#_{}$"),
+        unescape_tex(&named, "%&#_"),
+        written.to_owned(),
+    ]
+    .into_iter()
+    .find(|text| tex_text(text) == written)
+    .unwrap_or(plain)
 }
 
 /// `#rrggbb` as an xcolor colour written in place, so the picture needs no `\definecolor`.
@@ -249,7 +297,10 @@ pub(super) fn box_lines(b: &FlowBox) -> Vec<String> {
             ));
         }
         if let Some(repeat) = b.repeat.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-            options.push(format!("label={{east:{{$\\times {repeat}$}}}}"));
+            options.push(format!(
+                "label={{east:{{$\\times {}$}}}}",
+                label_tex(repeat)
+            ));
         }
     } else if b.shape == "stack" && !title.is_empty() {
         options.push(format!("label={{below:{{{}}}}}", tex_text(title)));
@@ -268,7 +319,7 @@ pub(super) fn box_lines(b: &FlowBox) -> Vec<String> {
         if title.is_empty() {
             String::new()
         } else {
-            format!("${title}$")
+            format!("${}$", label_tex(title))
         }
     } else {
         multiline(&b.text)
@@ -537,6 +588,7 @@ pub(super) fn tikz_code(model: &FlowModel, raw: &[RawBlock]) -> DiagramCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::studios::kit::escape_tex;
 
     #[test]
     fn numbers_as_tikz_takes_them() {
@@ -567,6 +619,29 @@ mod tests {
             assert_eq!(unescape_tex(&escape_tex(typed, "%&#_"), "%&#_"), typed);
         }
         assert_eq!(escape_tex("5% & more", "%"), "5\\% & more");
+    }
+
+    #[test]
+    fn every_character_of_a_box_prints_as_typed_and_reads_back() {
+        for (typed, written) in [
+            ("x^2 + y", "x\\textasciicircum{}2 + y"),
+            ("~50%", "\\textasciitilde{}50\\%"),
+            ("Costs $5", "Costs \\$5"),
+            ("$5 or $6", "\\$5 or \\$6"),
+            ("$10 and $x$", "\\$10 and $x$"),
+            ("a } b", "a \\} b"),
+            ("{ open", "\\{ open"),
+            (
+                "C:\\temp\\new",
+                "C:\\textbackslash{}temp\\textbackslash{}new",
+            ),
+            ("ends \\", "ends \\textbackslash{}"),
+            ("$2x_1$ and $ y $", "$2x_1$ and $ y $"),
+            ("\\textbf{a} \\'e", "\\textbf{a} \\'e"),
+        ] {
+            assert_eq!(tex_text(typed), written, "{typed}");
+            assert_eq!(text_of(written), typed, "{written}");
+        }
     }
 
     #[test]

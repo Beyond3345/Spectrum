@@ -1,6 +1,7 @@
 use std::{collections::HashMap, fmt::Write};
 
 use crate::studio::ParseError;
+use crate::studios::kit::label_text;
 use crate::units::units_as_text;
 
 use super::eval::number;
@@ -65,7 +66,7 @@ pub(crate) fn ungroup(text: &str) -> &str {
 fn axis(inside: &str, mode: &str) -> Result<PlotModel, ParseError> {
     let (keys, body) = options(inside)?;
     let key = |name| keys.get(name).copied().unwrap_or_default();
-    let label = |name| units_as_text(&unescape(ungroup(key(name))));
+    let label = |name| units_as_text(&label_text(ungroup(key(name))));
     let mut plot = PlotModel {
         series: Vec::new(),
         xlabel: label("xlabel"),
@@ -178,21 +179,17 @@ fn read_series(body: &str, plot: &mut PlotModel) -> Result<(), ParseError> {
                 && let Some((legend, _)) = group(rest, '{')
                 && let Some(series) = plot.series.last_mut()
             {
-                series.legend = unescape(legend);
+                series.legend = label_text(legend);
             }
         } else if let Some(rest) = line.strip_prefix(r"\legend")
             && let Some((entries, _)) = group(rest, '{')
         {
             for (series, label) in plot.series.iter_mut().zip(split_top(entries, ",", false)) {
-                series.legend = unescape(ungroup(label));
+                series.legend = label_text(ungroup(label));
             }
         }
     }
     Ok(())
-}
-
-pub(crate) fn unescape(text: &str) -> String {
-    text.replace(r"\%", "%")
 }
 
 fn ticks(axis: char, keys: &HashMap<&str, &str>) -> String {
@@ -223,7 +220,7 @@ fn ticks(axis: char, keys: &HashMap<&str, &str>) -> String {
             if label.is_empty() || fallback.as_deref() == Some(label) {
                 at.trim().into()
             } else {
-                format!("{} = {}", at.trim(), unescape(label))
+                format!("{} = {}", at.trim(), label_text(label))
             }
         })
         .collect::<Vec<_>>()
@@ -431,9 +428,16 @@ fn coordinates(mut text: &str) -> Option<String> {
             text = rest.trim_start();
         }
         if text.starts_with('[') {
-            let (label, rest) = group(text, '[')?;
+            // a label in braces, for its own brackets, ends at `}]`
+            let braced = group(&text[1..], '{')
+                .filter(|(label, _)| label.contains(['[', ']']))
+                .and_then(|(label, rest)| Some((label, rest.strip_prefix(']')?)));
+            let (label, rest) = match braced {
+                Some(found) => found,
+                None => group(text, '[')?,
+            };
             if !label.is_empty() {
-                let _ = write!(value, " = {}", unescape(label));
+                let _ = write!(value, " = {}", label_text(label));
             }
             text = rest;
         }

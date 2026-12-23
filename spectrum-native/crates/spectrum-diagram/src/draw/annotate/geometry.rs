@@ -8,6 +8,7 @@
 
 use super::Annotation;
 use crate::draw::{GRID_CM, P};
+use crate::studios::kit::label_tex;
 
 /// a rectangle's rounded corners, cm
 pub(crate) const ROUNDED_CM: f64 = 0.25;
@@ -229,9 +230,9 @@ pub(crate) fn leader_way(a: &Annotation) -> P {
 
 /// A dimension's or mark's text: maths, unless it has a space (2 m) or its own `$…$`.
 pub(crate) fn maths_unless_words(text: &str) -> String {
-    let trimmed = text.trim();
-    if text.contains('$') || trimmed.contains(char::is_whitespace) {
-        trimmed.to_owned()
+    let trimmed = label_tex(text.trim());
+    if trimmed.contains('$') || trimmed.contains(char::is_whitespace) {
+        trimmed
     } else {
         format!("${trimmed}$")
     }

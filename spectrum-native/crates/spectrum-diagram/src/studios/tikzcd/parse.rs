@@ -16,6 +16,7 @@ use super::model::{Arrow, Cell, Model, js_trim};
 use crate::i18n::{t, words};
 use crate::studio::{ParseError, Parsed};
 use crate::studios::kit::handwork::{hand_edits, picture_of};
+use crate::studios::kit::label_text;
 use spectrum_ui::i18n::diagram::tikzcd::Key as K;
 use std::collections::HashMap;
 use std::ops::Range;
@@ -191,7 +192,7 @@ fn read_cell(text: &str) -> (String, Vec<Spec>) {
         }
     }
     object.push_str(rest);
-    (js_trim(&object).to_owned(), specs)
+    (label_text(js_trim(&object)), specs)
 }
 
 /// An `\arrow` or `\ar` command at the start of `text`, with its bracket's span.

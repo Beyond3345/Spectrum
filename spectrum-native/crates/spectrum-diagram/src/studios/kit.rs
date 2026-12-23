@@ -197,6 +197,61 @@ pub(crate) fn escape_tex(text: &str, chars: &str) -> String {
     }
 }
 
+/// A label as typed, safe to write between braces: what would end the group or the line early (a
+/// bare `%`, `#` or `&`, a brace or `$` with no partner, a `\` with nothing after it) gets its
+/// backslash. TeX the label brings of its own is left alone, so escaping twice changes nothing.
+pub(crate) fn label_tex(text: &str) -> String {
+    let table = text.contains("\\begin{");
+    let mut escape = Vec::new();
+    let mut open = Vec::new();
+    let mut dollar = None;
+    let mut chars = text.char_indices();
+    let mut ends_open = false;
+    while let Some((i, c)) = chars.next() {
+        match c {
+            '\\' => ends_open = chars.next().is_none(),
+            '%' | '#' => escape.push(i),
+            '&' if !table => escape.push(i),
+            '{' => open.push(i),
+            '}' if open.pop().is_none() => escape.push(i),
+            '$' => dollar = if dollar.is_some() { None } else { Some(i) },
+            _ => {}
+        }
+    }
+    escape.extend(open);
+    escape.extend(dollar);
+    let mut out = String::with_capacity(text.len() + escape.len() + 1);
+    for (i, c) in text.char_indices() {
+        if escape.contains(&i) {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    if ends_open {
+        out.push(' ');
+    }
+    out
+}
+
+/// A label as it was typed, from what [`label_tex`] wrote; TeX it wouldn't have written stays.
+pub(crate) fn label_text(written: &str) -> String {
+    let mut plain = String::with_capacity(written.len());
+    let mut chars = written.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c != '\\' {
+            plain.push(c);
+        } else if chars.peek().is_none_or(|n| !"%#&{}$".contains(*n)) {
+            plain.push(c);
+            plain.extend(chars.next());
+        }
+    }
+    if label_tex(&plain) == written {
+        plain
+    } else {
+        written.to_owned()
+    }
+}
+
 // ─── colours as typed: an xcolor name or mix (blue!15, red!30!yellow), or '#rrggbb' ───
 
 /// xcolor's own colours (without dvipsnames), as RGB from 0 to 1.
@@ -479,5 +534,30 @@ mod tests {
         assert_eq!(escape_tex("a\\%b", "%"), "a\\%b");
         assert_eq!(escape_tex("a\\\\%b", "%"), "a\\\\\\%b");
         assert_eq!(escape_tex("R&D $x_1$ a_b", "%&#_"), "R\\&D $x_1$ a\\_b");
+    }
+
+    #[test]
+    fn a_label_never_ends_its_own_braces_and_reads_back() {
+        for (typed, written) in [
+            ("±5%", "±5\\%"),
+            ("R#1 & R#2", "R\\#1 \\& R\\#2"),
+            ("$50% & x_1$", "$50\\% \\& x_1$"),
+            ("R {x", "R \\{x"),
+            ("a } b {c}", "a \\} b {c}"),
+            ("$5 each", "\\$5 each"),
+            ("C:\\", "C:\\ "),
+            ("\\frac{a}{b}", "\\frac{a}{b}"),
+            ("50\\%", "50\\%"),
+            (
+                "$\\begin{matrix}a & b\\end{matrix}$",
+                "$\\begin{matrix}a & b\\end{matrix}$",
+            ),
+        ] {
+            assert_eq!(label_tex(typed), written, "{typed}");
+            assert_eq!(label_tex(written), written, "{typed}");
+            assert_eq!(label_tex(&label_text(written)), written, "{typed}");
+        }
+        assert_eq!(label_text("R\\#1 \\{x"), "R#1 {x");
+        assert_eq!(label_text("$\\{1, 2\\}$"), "$\\{1, 2\\}$");
     }
 }

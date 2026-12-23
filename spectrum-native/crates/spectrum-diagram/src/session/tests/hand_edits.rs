@@ -272,6 +272,74 @@ fn page(code: &str) -> Option<(f32, f32)> {
     Some((sides.next()?, sides.next()?))
 }
 
+/// diagram-a-09, diagram-b-07, diagram-b-19, diagram-b-25, diagram-b-29
+#[test]
+fn plain_characters_in_a_label_print_in_every_studio() {
+    let parts = json!([
+        { "id": "e1", "kind": "path", "type": "resistor", "a": { "x": 0, "y": 0 },
+          "b": { "x": 8, "y": 0 }, "label": { "text": "R#1 {x" }, "value": "±5% & up" },
+        { "id": "e2", "kind": "node", "type": "text", "at": { "x": 0, "y": 6 },
+          "text": "50% } of $x$ & $5" },
+        { "id": "a1", "kind": "annotation", "shape": "leader", "text": "a, 5% } #1",
+          "points": [{ "x": 0, "y": 0 }, { "x": 4, "y": 4 }] },
+        { "id": "a2", "kind": "annotation", "shape": "mark", "text": "P#",
+          "points": [{ "x": 2, "y": 2 }] }
+    ]);
+    let mut circuit = circuit(&parts);
+    let texts = |session: &Session| {
+        let model = session.drawing().unwrap().model();
+        let mut texts: Vec<String> = (model["elements"].as_array().unwrap().iter())
+            .map(|e| format!("{} {} {}", e["label"], e["value"], e["text"]))
+            .collect();
+        texts.sort();
+        texts
+    };
+    let drawn = texts(&circuit);
+    // moved by hand, each line is read again, texts and all
+    typed(&mut circuit, "(2,0);", "(3,0);");
+    typed(&mut circuit, "(0,1.5)", "(0,2)");
+    typed(&mut circuit, "-- (1,1)", "-- (1,1.5)");
+    typed(&mut circuit, "(0.5,0.5)", "(0.5,1)");
+    assert_eq!(texts(&circuit), drawn, "{}", circuit.code());
+
+    let mut beam = beam(false);
+    set(&mut beam, "f", "label", "Beam & load #2");
+
+    let mut vectors = vectors();
+    set(&mut vectors, "v2", "label", "50% & more #1 }");
+
+    let mut plot = plot(&json!([{ "id": "s1", "source": "points", "marks": true,
+        "points": "1, 2 = a] 5%\n3, 4 = [b & c\n5, 1", "legend": "R&D } 5%" }]));
+    plot.set_style("title", &FieldValue::Text("Q#1 {".into()));
+    let points = plot.drawing().unwrap().model()["series"][0]["points"].clone();
+    typed(&mut plot, "(5,1)", "(5,2)");
+    let series = plot.drawing().unwrap().model()["series"][0].clone();
+    let expected = points.as_str().unwrap().replace("5, 1", "5, 2");
+    assert_eq!(series["points"], json!(expected), "{}", plot.code());
+    assert_eq!(series["legend"], json!("R&D } 5%"));
+
+    let mut flowchart = two_boxes();
+    let text = "x^2 ~ 50%\nCosts $5 or $6\nC:\\temp\\new } {";
+    set(&mut flowchart, "n1", "text", text);
+    typed(&mut flowchart, "(1,-0.5)", "(1,-1)");
+    let shapes = flowchart.drawing().unwrap().model()["boxes"].clone();
+    assert_eq!(shapes[0]["text"], json!(text), "{}", flowchart.code());
+
+    let mut square = starter("commutative-square");
+    set(&mut square, "c2", "text", "B & 5% }");
+    typed(&mut square, "A \\arrow", "A' \\arrow");
+    let cells = square.drawing().unwrap().model()["cells"].to_string();
+    assert!(cells.contains("\"B & 5% }\""), "{cells}");
+
+    for session in [circuit, beam, vectors, plot, flowchart, square] {
+        assert!(session.can_draw(), "{}", session.code());
+        if page(session.code()).is_none() {
+            eprintln!("skipped: needs pdfLaTeX");
+            return;
+        }
+    }
+}
+
 /// diagram-a-06: a turned block prints as its parts do when it is taken apart on the canvas.
 #[test]
 fn a_turned_sub_circuit_prints_as_its_turned_parts() {

@@ -8,6 +8,7 @@ use crate::draw::colour::from_tikz;
 use crate::studios::circuits::model::{
     CataloguePart, Mark, NodePart, PartKind, PathPart, SubCircuitPart, Wire, catalogue,
 };
+use crate::studios::kit::label_text;
 use serde_json::Map;
 
 /// An end as the code writes it: plain coordinates in cm, or a part's anchor (`M1.G`, `P1-in`).
@@ -154,7 +155,7 @@ pub(super) fn node(line: &str, hint: Option<&str>) -> Option<NodePart> {
             .iter()
             .find(|p| p.set.is_some() && p.tikz == content)?;
         if let Some(text) = keys.last().and_then(|k| braced(k, "pic text")) {
-            node.text = Some(text.to_owned());
+            node.text = Some(label_text(text));
             keys.pop();
         }
         apply_turns(&mut node, turns(&mut keys));
@@ -174,7 +175,7 @@ pub(super) fn node(line: &str, hint: Option<&str>) -> Option<NodePart> {
     node.kind.clone_from(&part.id);
     node.options = options.into_iter().map(str::to_owned).collect();
     if part.text && !content.is_empty() {
-        node.text = Some(content.to_owned());
+        node.text = Some(label_text(content));
     } else if !content.is_empty() {
         return None;
     }
@@ -346,7 +347,7 @@ pub(super) fn path(line: &str, hint: Option<&str>) -> Option<PathLine> {
         } else if let Some(name) = key.strip_prefix("name=") {
             part.name = Some(name.to_owned());
         } else if let Some(text) = braced(key, "t") {
-            part.text = Some(text.to_owned());
+            part.text = Some(label_text(text));
         } else if let Some(text) = braced(key, "l") {
             part.label = Some(Mark::new(text));
         } else if let Some(text) = braced(key, "l_") {

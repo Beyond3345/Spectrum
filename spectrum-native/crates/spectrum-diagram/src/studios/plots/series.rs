@@ -1,5 +1,5 @@
 use crate::format::js_number;
-use crate::studios::kit::{P, cubic_points, escape_tex, num, tikz_colour, to_precision};
+use crate::studios::kit::{P, cubic_points, label_tex, num, tikz_colour, to_precision};
 
 use super::code::{domain_key, fallback, or};
 use super::eval::{Expression, number};
@@ -534,7 +534,13 @@ fn point_line(
                 .error
                 .map_or_else(String::new, |e| format!(" +- (0,{})", exact(e)));
             let label = if labels {
-                format!(" [{}]", escape_tex(&p.label, "%"))
+                let text = label_tex(&p.label);
+                // a bracket of the label's own would end the coordinate's
+                if text.contains(['[', ']']) {
+                    format!(" [{{{text}}}]")
+                } else {
+                    format!(" [{text}]")
+                }
             } else {
                 String::new()
             };

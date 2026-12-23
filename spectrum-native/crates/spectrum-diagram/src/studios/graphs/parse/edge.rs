@@ -4,7 +4,7 @@ use super::{DASHES, options};
 use crate::studios::graphs::model::{
     FlowBox, FlowModel, Link, Side, along, facing, next_id, path_points,
 };
-use crate::studios::graphs::tikz::{hex_colour, link_line, loop_angles, unescape_tex};
+use crate::studios::graphs::tikz::{hex_colour, link_line, loop_angles, text_of};
 use regex::Regex;
 use std::sync::LazyLock;
 
@@ -206,7 +206,7 @@ fn read_link(source: &str, id: &str, model: &FlowModel, old: Option<&Link>) -> O
                     "none"
                 }
                 .into(),
-                label: label.map(|m| unescape_tex(m.text, "%&#_")),
+                label: label.map(|m| text_of(m.text)),
                 stroke: look
                     .iter()
                     .find_map(|o| o.strip_prefix("draw="))

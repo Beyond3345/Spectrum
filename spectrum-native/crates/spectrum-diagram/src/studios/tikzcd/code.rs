@@ -9,6 +9,7 @@ use super::model::{Arrow, Cell, Loop, Model, direction, js_trim};
 use crate::format::DiagramCode;
 use crate::studio::RawBlock;
 use crate::studios::kit::handwork::with_hand_edits;
+use crate::studios::kit::label_tex;
 use crate::units::maths_packages;
 
 /// A label with these in it goes in braces, so tikz-cd doesn't read them as its own.
@@ -43,7 +44,7 @@ fn arrow_code(arrow: &Arrow, from: &Cell, to: &Cell) -> String {
     }
     if let Some(label) = label {
         let swap = if arrow.swap { "'" } else { "" };
-        options.push(format!("{}{swap}", quoted(label)));
+        options.push(format!("{}{swap}", quoted(&label_tex(label))));
     }
     if arrow.hook {
         options.push("hook".to_owned());
@@ -71,7 +72,7 @@ fn entry(model: &Model, row: i64, col: i64) -> String {
     let mut parts: Vec<String> = Vec::new();
     let text = js_trim(&cell.text);
     if !text.is_empty() {
-        parts.push(text.to_owned());
+        parts.push(label_tex(text));
     }
     for arrow in &model.arrows {
         if arrow.from != cell.id {
