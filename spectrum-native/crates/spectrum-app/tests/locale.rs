@@ -159,13 +159,13 @@ fn switching_the_language_redraws_every_window_without_a_restart(cx: &mut TestAp
 /// settings-06: the offer to move a project out of a sync folder doesn't hang on the message's language.
 #[gpui_kit::test]
 fn a_project_in_a_sync_folder_is_offered_the_move_in_chinese_too(cx: &mut TestAppContext) {
-    let _one = LANGUAGE
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    use gpui_kit::component::WindowExt as _;
+    use gpui_kit::component::WindowExt;
     use spectrum_app::github::{Engine, Job, flow, set_engine};
     use spectrum_core::paths::{SyncProvider, SyncRoot};
 
+    let _one = LANGUAGE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     cx.executor().allow_parking();
     let _ = spectrum_app::runtime::init();
     let dir = tempfile::tempdir().unwrap();
@@ -227,7 +227,7 @@ fn a_project_in_a_sync_folder_is_offered_the_move_in_chinese_too(cx: &mut TestAp
     });
     for _ in 0..300 {
         cx.run_until_parked();
-        if cx.update(|window, cx| window.has_active_dialog(cx)) {
+        if cx.update(WindowExt::has_active_dialog) {
             return;
         }
         std::thread::sleep(std::time::Duration::from_millis(10));

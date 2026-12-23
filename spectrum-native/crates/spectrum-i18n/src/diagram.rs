@@ -212,7 +212,7 @@ crate::area! {
         NoSymbolsPdf,
         /// The composer’s window couldn’t be opened.
         CouldntOpenComposer,
-        /// Drawing the symbols fails: no pdfLaTeX ({tex} is MacTeX or MiKTeX).
+        /// Drawing the symbols fails: no `pdfLaTeX` ({tex} is `MacTeX` or `MiKTeX`).
         SymbolsNeedPdfLatex,
         /// Drawing the symbols fails: the system’s reason.
         SymbolsNotWritten,
@@ -220,7 +220,7 @@ crate::area! {
         SymbolsTooLong,
         /// Drawing the symbols was stopped.
         SymbolsStopped,
-        /// Drawing the symbols fails: {engine} is pdfLaTeX or Tectonic.
+        /// Drawing the symbols fails: {engine} is `pdfLaTeX` or Tectonic.
         EngineNoSymbolsPdf,
         /// Drawing the symbols fails.
         NoEnginesFound,

@@ -16,7 +16,7 @@ the crate; the ledger links here.
 - `LlmConfig { endpoint, api_key (the key itself), model, provider: Option<preset id> }`;
   `role_config(&AppSettings, ModelRole, &KeyStore)` / `role_config_refs` (empty main-model parts filled from
   `SPECTRUM_LLM_*` or `DATA_DIR/.env`, S0d); `model_choices(&AppSettings) -> Vec<(id, label)>` (the model menu); `ModelRole::{Main, Fast, Vision,
-  References}` (Fast and References share 2.8's `references*` quick model), `.effort(&settings)`.
+  References, Search}` (Fast and References share 2.8's `references*` quick model; Search is 2.8's `search*`, else the main model), `.effort(&settings)`.
 - `Request { system, messages: Vec<Message>, tools: Vec<Tool>, effort: Effort, max_tokens, temperature,
   cache_key, cancel: CancellationToken }`; `Message::{User(Vec<Part>), Assistant(AssistantMessage), Tool}`;
   `Part::{Text, Image{url}}`, `Part::image(mime, bytes)`; `AssistantMessage { text, tool_calls, replay }` —

@@ -785,7 +785,7 @@ fn settings_that_are_still_working_come_back(cx: &mut gpui_kit::TestAppContext) 
     assert_ne!(fresh.entity_id(), again.entity_id());
     t.cx.update(|_, cx| {
         fresh.update(cx, |v, _| {
-            v.state.downloading = Some(("Pandoc".into(), 1, Some(2)))
+            v.state.downloading = Some(("Pandoc".into(), 1, Some(2)));
         });
     });
     t.cx.dispatch_action(super::CloseSettings);
