@@ -407,6 +407,17 @@ fn uploads_become_the_users_templates() {
         templates.upload(&zip_path),
         Err(CoreError::TemplateExists)
     ));
+    // Chinese names leave nothing for an id: each still gets its own, and only the same name is refused
+    for (name, id) in [("论文模板", "template"), ("实验报告", "template-2")] {
+        let named = tmp.path().join(format!("{name}.zip"));
+        fs::copy(&zip_path, &named).unwrap();
+        let saved = templates.upload(&named).unwrap();
+        assert_eq!((saved.id.as_str(), saved.label.as_str()), (id, name));
+        assert!(matches!(
+            templates.upload(&named),
+            Err(CoreError::TemplateExists)
+        ));
+    }
     let bad = tmp.path().join("Bad.zip");
     fs::write(&bad, "not a zip").unwrap();
     assert!(matches!(templates.upload(&bad), Err(CoreError::NotZip)));
