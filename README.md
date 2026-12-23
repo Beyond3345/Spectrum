@@ -13,7 +13,7 @@ The [user guide](docs/USER_GUIDE.md) describes installing, setting up and every 
 ## Key features
 
 - **Projects as folders:** each project is a normal folder on your computer, so it can be backed up, synced or put under Git like any other. Existing LaTeX, Typst and Markdown folders open in place, and new projects start from the template gallery, Typst Universe, a `.zip` such as an Overleaf export or an arXiv ID.
-- **Built-in engines:** Tectonic, Typst and TexLab come with Spectrum, so no TeX installation is needed. pdfLaTeX, XeLaTeX, LuaLaTeX and Latexmk are used when installed, and pandoc, Biber and Tinymist download on request.
+- **Built-in engines:** Tectonic, Typst and TexLab come with Spectrum, so no TeX installation is needed. pdfLaTeX, XeLaTeX, LuaLaTeX and Latexmk are used when installed, and Biber, Tinymist and, on a Mac, pandoc download on request.
 - **Editor:** LaTeX, Typst and Markdown highlighting, context-aware completion, AI autocomplete, an outline, folding and language servers for errors, Go to definition and Rename. Double clicks jump between the source and the PDF.
 - **PDF preview:** fast recompiles, auto compile, page colours for light and dark mode, sticky notes, links that work as in a PDF viewer and exports to PNG, SVG, HTML and PDF/A for Typst.
 - **AI assistant and agents:** a chat that explains compile errors and polishes, rewrites or translates text as edits you review, and an agent workspace that runs the Spectrum agent or local agents such as OpenCode, Codex and Claude Agent in isolation. Works with OpenAI, Claude, Gemini, DeepSeek, Kimi, GLM, Qwen, Ollama and any OpenAI-compatible server.
@@ -33,7 +33,7 @@ The built-in Tectonic downloads the packages it needs the first time they are us
 
 ### biber prints the usage text of `lipo`
 
-The universal biber in TeX Live 2026 unpacks itself with a `lipo` command that macOS 27 rejects. Updating TeX Live with `sudo tlmgr update --self --all` installs a working biber, and the System section in Settings shows whether biber runs.
+The universal biber in TeX Live 2026 unpacks itself with a `lipo` command that macOS 27 rejects. Updating TeX Live with `sudo tlmgr update --self --all` installs a working biber, and Settings › System & Network shows whether biber runs.
 
 ### Spectrum cannot find `pdflatex` or `tectonic`
 
@@ -41,10 +41,10 @@ Applications opened from Finder do not receive the `PATH` that Terminal uses. Sp
 
 ### Spelling or grammar checking says it is not available
 
-The spell checker is a compiled add-on and the grammar checker a WebAssembly module, both loaded by the backend when they are first needed. If one cannot load, the editor shows the reason once and carries on without it. The details are in the backend log, at `~/Library/Logs/com.beyond3345.spectrum/backend.log` in the app. Rebuilding with `npm run native:build` fixes a missing or damaged file in a copy built from source.
+The spell checker and the English grammar checker are part of Spectrum, and the dictionaries for Australian, American, British, Canadian and Indian English come with it. A dictionary for another language, and LanguageTool for its grammar, download only when you ask for them in Settings › Spelling & grammar, which also says when a download failed.
 
 ## Acknowledgements and licence
 
-Spectrum is based on OpenPrism by OpenDCAI. Many ideas in Spectrum's later versions, such as the agent workspace, the preflight checks, Zotero and source control, were inspired by [Oleafly](https://github.com/Oleafly/Oleafly) by Prajwal Murthy and contributors, and the circuit drawing in the diagram composer by [CircuiTikZ-Designer](https://github.com/Circuit2TikZ/CircuiTikZ-Designer). Thank you to both teams for building them in the open. Oleafly is released under the GNU Affero General Public License and CircuiTikZ-Designer under the GNU General Public License, so Spectrum learns from their designs but contains none of their code. Spectrum uses CodeMirror, PDF.js, Fastify, LangGraph and Tauri, runs TexLab beside it as a separate program, checks spelling with Hunspell (through a binding of Spectrum's own), SCOWL and AussieDic and grammar with Harper, and bundles the JetBrains Mono, Fira Code, IBM Plex Mono and Source Code Pro fonts. The editor themes reuse the colours of the themes they are named after. Their licences are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The interface icons are drawn from Apple's SF Symbols, which are licensed for use in applications on Apple platforms.
+Spectrum is based on OpenPrism by OpenDCAI. Many ideas in Spectrum's later versions, such as the agent workspace, the preflight checks, Zotero and source control, were inspired by [Oleafly](https://github.com/Oleafly/Oleafly) by Prajwal Murthy and contributors, and the circuit drawing in the diagram composer by [CircuiTikZ-Designer](https://github.com/Circuit2TikZ/CircuiTikZ-Designer). Thank you to both teams for building them in the open. Oleafly is released under the GNU Affero General Public License and CircuiTikZ-Designer under the GNU General Public License, so Spectrum learns from their designs but contains none of their code. Spectrum is written in Rust with [GPUI](https://www.gpui.rs) and gpui-kit, shows PDFs with PDFium, runs TexLab, Tectonic and Typst beside it as separate programs, checks spelling with Hunspell (through a binding of Spectrum's own), SCOWL and AussieDic and grammar with Harper, and bundles the JetBrains Mono, Fira Code, IBM Plex Mono and Source Code Pro fonts. The editor themes reuse the colours of the themes they are named after. Their licences are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The interface icons are Spectrum's own and [Lucide](https://lucide.dev)'s, with Microsoft's Fluent UI System Icons for the folders.
 
 Spectrum is released under the MIT Licence given in [LICENSE](LICENSE).
