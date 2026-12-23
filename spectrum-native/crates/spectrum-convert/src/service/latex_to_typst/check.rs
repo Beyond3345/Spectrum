@@ -262,8 +262,7 @@ impl Recheck {
             ok: false,
         };
         result.ok = result.compiles
-            && result.labels.missing.is_empty()
-            && result.words.lost.is_empty()
+            && result.labels.missing.len() + result.words.lost.len() == 0
             && result.references.kept == result.references.source
             && result.citations.kept == result.citations.source
             && result.citations.invented.as_ref().is_none_or(Vec::is_empty)

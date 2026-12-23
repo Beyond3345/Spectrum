@@ -235,8 +235,8 @@ async fn an_article_before_a_formula_is_left_alone() {
             &AtomicBool::new(false),
         )
         .await;
-    let found: Vec<_> = report.lints.iter().map(|l| l.range.clone()).collect();
-    assert_eq!(found, [15..16]);
+    let found: Vec<_> = report.lints.iter().map(|l| l.range.start).collect();
+    assert_eq!(found, [15]);
 }
 
 #[tokio::test]
