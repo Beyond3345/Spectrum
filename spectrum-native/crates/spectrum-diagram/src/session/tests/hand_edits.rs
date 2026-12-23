@@ -602,6 +602,59 @@ fn small_numbers_in_a_plot_are_written_as_typed() {
     assert!(!session.code().contains("x/0)"), "{}", session.code());
 }
 
+/// diagram-b-11: the same for limits close together, waves drawn as points and what is placed on
+/// a small curve, on the canvas and in the code.
+#[test]
+fn a_plot_of_small_numbers_is_drawn_at_its_own_size() {
+    let curve = json!([{ "id": "s1", "expr": "x^2", "from": "0", "to": "0.0005" }]);
+    let mut session = plot(&curve);
+    for tool in ["tangent", "secant", "point", "line", "area"] {
+        session
+            .gesture(&Gesture::Place {
+                tool: tool.into(),
+                at: Pt::new(0., 0.),
+            })
+            .unwrap();
+    }
+    let notes = session.drawing().unwrap().model()["annotations"].clone();
+    for note in notes.as_array().unwrap() {
+        assert_eq!(note["at"], "0.00025", "{note}");
+        let to = note["to"].as_str().unwrap_or_default();
+        assert!(["", "0.000375"].contains(&to), "{note}");
+    }
+    let code = session.code().to_owned();
+    for part in [
+        "samples at={0.00025}",
+        "domain=0.000125:0.000375, samples=2",
+        "domain=0.00025:0.000375, samples=50",
+        "(axis cs:0.00025,",
+        "/(0.000125)",
+    ] {
+        assert!(code.contains(part), "{part}: {code}");
+    }
+
+    let wave = |signal: &str| {
+        plot(&json!([{ "id": "s1", "source": "signal", "signal": signal,
+            "amplitude": "0.0002", "period": "0.0004", "from": "0", "to": "0.0008" }]))
+    };
+    let square = wave("square");
+    let points = "(0,0.0002) (0.0002,0.0002) (0.0002,-0.0002) (0.0004,-0.0002) (0.0004,0.0002)";
+    assert!(square.code().contains(points), "{}", square.code());
+    let saw = wave("sawtooth");
+    let points = "(0,0) (0.0002,0.0002) (0.0002,-0.0002)";
+    assert!(saw.code().contains(points), "{}", saw.code());
+
+    let mut close = plot(&json!([{ "id": "s1", "expr": "x", "from": "1.0001", "to": "1.0004" }]));
+    assert!(close.set_style("xmin", &FieldValue::Text("1.0001".into())));
+    assert!(close.set_style("xmax", &FieldValue::Text("1.0004".into())));
+    for part in ["domain=1.0001:1.0004", "xmin=1.0001", "xmax=1.0004"] {
+        assert!(close.code().contains(part), "{}", close.code());
+    }
+    for session in [session, square, saw, close] {
+        page(session.code());
+    }
+}
+
 /// diagram-b-10
 #[test]
 fn every_field_a_series_shows_changes_the_plot() {

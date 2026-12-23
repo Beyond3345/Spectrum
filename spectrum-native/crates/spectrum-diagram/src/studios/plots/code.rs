@@ -10,8 +10,8 @@ use crate::units::{UnitWriter, maths_packages};
 use super::annotations::annotation_lines;
 use super::eval::{Expression, number};
 use super::model::{AnnotationKind, MAX_SERIES, PlotModel, Source};
-use super::series::series_lines;
 pub use super::series::{Point, fit_equation, least_squares, points_of, waveform_points};
+use super::series::{near, series_lines};
 pub use super::typst::{TypstError, to_typst};
 pub use super::typst_data::{Sample, sample_series};
 
@@ -23,15 +23,22 @@ pub(crate) fn fallback(text: &str, default: f64) -> f64 {
     number(text).unwrap_or(default)
 }
 
-pub(crate) fn bound(text: &str) -> Option<String> {
+/// A limit as typed; `scale` is the length of the range it ends, when both ends are numbers.
+fn bound(text: &str, scale: Option<f64>) -> Option<String> {
     number(text)
-        .map(num)
+        .map(|v| near(v, scale.unwrap_or(v)))
         .or_else(|| Expression::constant(text).map(|_| format!("{{{}}}", text.trim())))
 }
 
+/// The two ends of a range, each as [`bound`] writes it.
+fn bounds(from: &str, to: &str) -> [Option<String>; 2] {
+    let length = number(from).zip(number(to)).map(|(a, b)| b - a);
+    [bound(from, length), bound(to, length)]
+}
+
 pub(crate) fn domain_key(key: &str, from: &str, to: &str) -> String {
-    match (bound(from), bound(to)) {
-        (Some(from), Some(to)) => format!("{key}={from}:{to}"),
+    match bounds(from, to) {
+        [Some(from), Some(to)] => format!("{key}={from}:{to}"),
         _ => String::new(),
     }
 }
@@ -44,6 +51,18 @@ pub(crate) fn tick_values(text: &str) -> impl Iterator<Item = (&str, &str)> {
             (at.trim(), label.trim())
         })
         .filter(|(at, _)| !at.is_empty())
+}
+
+/// The least distance between two ticks, or the one tick's own size.
+fn tick_step(ticks: &[(&str, &str)]) -> f64 {
+    let at: Vec<f64> = ticks.iter().filter_map(|(at, _)| number(at)).collect();
+    let steps = at.windows(2).map(|w| (w[1] - w[0]).abs());
+    let least = steps.filter(|s| *s > 0.).fold(f64::INFINITY, f64::min);
+    if least.is_finite() {
+        least
+    } else {
+        at.first().copied().unwrap_or(1.)
+    }
 }
 
 pub fn ticks_of(axis: char, text: &str) -> Vec<String> {
@@ -64,7 +83,7 @@ pub fn ticks_of(axis: char, text: &str) -> Vec<String> {
                 let text = if !label.is_empty() {
                     label_tex(label)
                 } else if let Some(v) = number(at) {
-                    format!("${}$", num(v))
+                    format!("${}$", near(v, tick_step(&ticks)))
                 } else {
                     format!(r"$\pgfmathparse{{{at}}}\pgfmathprintnumber{{\pgfmathresult}}$")
                 };
@@ -144,14 +163,12 @@ fn axis_keys(model: &PlotModel, si: &mut UnitWriter, legends: bool) -> Vec<Strin
             keys.push(format!("{key}={{{}}}", label_tex(&text)));
         }
     }
-    for (key, text) in [
-        ("xmin", &model.xmin),
-        ("xmax", &model.xmax),
-        ("ymin", &model.ymin),
-        ("ymax", &model.ymax),
+    for (axis, min, max) in [
+        ('x', &model.xmin, &model.xmax),
+        ('y', &model.ymin, &model.ymax),
     ] {
-        if let Some(value) = bound(text) {
-            keys.push(format!("{key}={value}"));
+        for (end, value) in ["min", "max"].into_iter().zip(bounds(min, max)) {
+            keys.extend(value.map(|value| format!("{axis}{end}={value}")));
         }
     }
     if !matches!(model.grid.as_str(), "" | "none") {

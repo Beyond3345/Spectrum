@@ -1,5 +1,5 @@
 use crate::format::js_number;
-use crate::studios::kit::{P, cubic_points, label_tex, num, tikz_colour, to_precision};
+use crate::studios::kit::{P, cubic_points, label_tex, tikz_colour, to_precision};
 
 use super::code::{domain_key, fallback, or};
 use super::eval::{Expression, number};
@@ -117,6 +117,27 @@ pub(crate) fn exact(value: f64) -> String {
     js_number(to_precision(value, 10))
 }
 
+/// A number as 2.8 rounds it, to three decimals, or in full where those would lose it: `scale` is
+/// the size of what it is read against (the range it is in, the height of its curve).
+fn rounded(value: f64, scale: f64) -> f64 {
+    let short = (value * 1000.).round() / 1000.;
+    if (short - value).abs() <= 2e-3 * scale.abs() {
+        short
+    } else {
+        to_precision(value, 10)
+    }
+}
+
+/// [`rounded`], as it is written.
+pub(crate) fn near(value: f64, scale: f64) -> String {
+    js_number(rounded(value, scale))
+}
+
+/// A range as pgfplots takes it, `lo:hi`.
+pub(crate) fn range(lo: f64, hi: f64) -> String {
+    format!("{}:{}", near(lo, hi - lo), near(hi, hi - lo))
+}
+
 fn style(s: &Series) -> Vec<String> {
     let marks = s.marks || s.line == "none";
     let mut options = Vec::new();
@@ -226,7 +247,7 @@ pub(crate) fn series_lines(s: &Series, model: &PlotModel) -> Vec<String> {
             if let Some((lo, hi)) = breaks(s, model, n) {
                 options.extend([
                     "unbounded coords=jump".into(),
-                    format!("restrict y to domain={}:{}", num(lo), num(hi)),
+                    format!("restrict y to domain={}", range(lo, hi)),
                 ]);
             }
             options.extend(styling);
@@ -247,7 +268,7 @@ pub(crate) fn series_lines(s: &Series, model: &PlotModel) -> Vec<String> {
         Source::Piecewise => return piecewise(s, &samples, &styling, &name),
         Source::Signal if matches!(s.signal.as_str(), "sine" | "rectified") => {
             let (amp, period) = signal_parameters(s);
-            let wave = format!("{}*sin(2*pi*x/{})", num(amp), num(period));
+            let wave = format!("{}*sin(2*pi*x/{})", near(amp, amp), near(period, period));
             let wave = if s.signal == "sine" {
                 wave
             } else {
@@ -262,7 +283,7 @@ pub(crate) fn series_lines(s: &Series, model: &PlotModel) -> Vec<String> {
             styling.push(name);
             let points = waveform_points(s)
                 .iter()
-                .map(|[x, y]| format!("({},{})", num(*x), num(*y)))
+                .map(|[x, y]| format!("({},{})", exact(*x), exact(*y)))
                 .collect::<Vec<_>>()
                 .join(" ");
             addplot(styling, &format!("coordinates {{{points}}}"))
@@ -315,10 +336,11 @@ fn quiver(s: &Series) -> String {
     let (u, v) = (or(s.expr_x.trim(), "1"), or(s.expr.trim(), "0"));
     let n = s.sample_count(15, 40);
     let (a, b) = (fallback(&s.from, -2.), fallback(&s.to, 2.));
-    let range = format!("{}:{}", num(a), num(b));
+    let range = range(a, b);
     let options = if s.normalise {
         let length = format!("sqrt(({u})^2+({v})^2)+1e-9");
-        let scale = num(0.8 * (b - a).abs() / f64::from(n - 1));
+        let scale = 0.8 * (b - a).abs() / f64::from(n - 1);
+        let scale = near(scale, scale);
         format!("quiver={{u={{({u})/({length})}}, v={{({v})/({length})}}, scale arrows={scale}}}")
     } else {
         format!("quiver={{u={{{u}}}, v={{{v}}}}}")
@@ -401,11 +423,11 @@ pub fn waveform_points(s: &Series) -> Vec<[f64; 2]> {
     cuts.retain(|t| *t > a && *t < b);
     cuts.sort_by(f64::total_cmp);
     cuts.dedup();
-    let eps = (1e-9 * 1_f64.max(a.abs()).max(b.abs())).min(period * 1e-4);
+    let eps = (1e-9 * period.max(a.abs()).max(b.abs())).min(period * 1e-4);
     let mut points = vec![[a, value(a)]];
     for t in cuts {
         let (before, after) = (value(t - eps), value(t + eps));
-        if (before - after).abs() > 1e-6 {
+        if (before - after).abs() > 1e-3 * amplitude.abs() {
             points.extend([[t, before], [t, after]]);
         } else {
             points.push([t, value(t)]);
@@ -414,7 +436,15 @@ pub fn waveform_points(s: &Series) -> Vec<[f64; 2]> {
     points.push([b, value(b - eps)]);
     points
         .into_iter()
-        .map(|p| p.map(|v| number(&num(v)).unwrap_or(v)))
+        .map(|[t, y]| {
+            // the height without what the step to either side of a jump took off it
+            let y = if amplitude == 0. {
+                0.
+            } else {
+                (y / amplitude * 1e6).round() / 1e6 * amplitude
+            };
+            [rounded(t, period.min(b - a)), rounded(y, amplitude)]
+        })
         .collect()
 }
 

@@ -8,6 +8,7 @@ use crate::scene::Paint;
 use crate::studio::RawBlock;
 use crate::studios::kit::colour_paint;
 
+use super::annotations::slope_step;
 use super::code::{or, tick_values};
 use super::eval::{Expression, Variables, domain};
 use super::import::Separator;
@@ -468,12 +469,12 @@ fn annotation(a: &Annotation, model: &PlotModel) -> Vec<String> {
         )),
         AnnotationKind::Tangent | AnnotationKind::Secant => {
             let (slope, lo, hi) = if a.kind == AnnotationKind::Tangent {
-                let h = 1e-3 * x0.abs().max(1.);
                 let span = (Expression::constant(&s.to).unwrap_or(2.)
                     - Expression::constant(&s.from).unwrap_or(-2.))
                 .abs()
                     / 4.;
                 let span = if span == 0. { 1. } else { span };
+                let h = slope_step(x0, 4. * span);
                 let Some((left, right)) = f(x0 - h).zip(f(x0 + h)) else {
                     return lines;
                 };

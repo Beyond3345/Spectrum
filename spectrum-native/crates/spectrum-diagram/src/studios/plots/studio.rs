@@ -5,6 +5,7 @@ use super::code::{fallback, to_pgfplots};
 use super::eval::number;
 use super::model::{Annotation, AnnotationKind, PlotModel, Series, Source};
 use super::parse::{pgfplots as parse_pgfplots, typst as parse_typst};
+use super::series::exact;
 use super::typst::to_typst;
 use crate::format::{DiagramCode, DiagramLanguage, Drawing, js_number};
 use crate::i18n::{t, tf};
@@ -53,8 +54,12 @@ fn next_annotation_id(model: &PlotModel) -> String {
 
 fn domain_x(model: &PlotModel, pt: Pt) -> String {
     let rect = Rect::new(-PANEL_W / 2., -PANEL_H / 2., PANEL_W, PANEL_H);
-    let x = compute_bounds(model).x_from_scene(rect, pt);
-    js_number((x * 100.).round() / 100.)
+    js_number(compute_bounds(model).x_at(rect, pt))
+}
+
+/// The far end of a secant or area from `at`, before it is set.
+fn beyond(at: &str, reach: f64) -> String {
+    exact(fallback(at, 0.) + reach)
 }
 
 fn choice(options: &[(&str, &str)]) -> FieldKind {
@@ -131,11 +136,13 @@ struct CurveIndex {
     functions: Vec<String>,
     any: String,
     function: String,
+    reach: f64,
 }
 
 impl CurveIndex {
     fn of(model: &PlotModel) -> Self {
         Self {
+            reach: compute_bounds(model).reach(),
             ids: model.series.iter().map(|s| s.id.clone()).collect(),
             functions: model
                 .series
@@ -167,7 +174,7 @@ fn edit_annotation(
             };
             ann.kind = kind;
             if matches!(kind, AnnotationKind::Area | AnnotationKind::Secant) && ann.to.is_empty() {
-                ann.to = js_number(fallback(&ann.at, 0.) + 1.);
+                ann.to = beyond(&ann.at, curves.reach);
             }
             if kind == AnnotationKind::Area {
                 if !curves.ids.contains(&ann.series) {
@@ -508,7 +515,7 @@ impl Studio for Plots {
                 };
                 let x = domain_x(&model, *at);
                 let to = if matches!(kind, AnnotationKind::Area | AnnotationKind::Secant) {
-                    js_number(fallback(&x, 0.) + 1.)
+                    beyond(&x, compute_bounds(&model).reach())
                 } else {
                     String::new()
                 };
