@@ -354,7 +354,8 @@ pub fn use_preset(s: &mut AppSettings, next: Option<&'static Preset>, typed: Opt
     s.llm_provider = id;
     s.provider_saved = saved;
     s.llm_api_key = key;
-    s.llm_endpoint = endpoint;
+    let from = std::mem::replace(&mut s.llm_endpoint, endpoint);
+    search_key_stays(s, &from);
     s.llm_model = model;
     s.reasoning_effort = ReasoningEffort::Default;
     if quick {
@@ -458,6 +459,15 @@ pub fn set_search_endpoint(s: &mut AppSettings, value: &str) {
     value.trim().clone_into(&mut s.search_endpoint);
 }
 
+/// The main model's address changed from `from`: a search key with no endpoint of its own was tied to it.
+fn search_key_stays(s: &mut AppSettings, from: &str) {
+    if s.search_endpoint.trim().is_empty()
+        && leaves_host(preset_for_endpoint(from), from, &s.llm_endpoint)
+    {
+        s.search_api_key.clear();
+    }
+}
+
 /// The main model's endpoint as typed: another provider's address switches to that provider.
 fn main_endpoint(s: &mut AppSettings, value: &str) {
     let current = preset_of(s);
@@ -472,7 +482,8 @@ fn main_endpoint(s: &mut AppSettings, value: &str) {
         if leaves_host(current, &s.llm_endpoint, value) {
             s.llm_api_key.clear();
         }
-        value.clone_into(&mut s.llm_endpoint);
+        let from = std::mem::replace(&mut s.llm_endpoint, value.to_owned());
+        search_key_stays(s, &from);
     } else {
         use_preset(s, next, Some(value));
     }
@@ -813,6 +824,35 @@ mod tests {
         ] {
             assert_eq!(left(from, to), "spectrum-key:a", "{from} to {to}");
         }
+    }
+
+    /// B-332: with no search endpoint the key was entered for the main model's host, and stays with it.
+    #[test]
+    fn a_search_key_without_an_endpoint_stays_with_the_main_host() {
+        let start = |search: &str| AppSettings {
+            llm_provider: "openai".into(),
+            llm_endpoint: preset("openai").unwrap().endpoint.into(),
+            search_endpoint: search.into(),
+            search_api_key: "spectrum-key:search".into(),
+            ..AppSettings::default()
+        };
+        let after = |search: &str, change: &dyn Fn(&mut AppSettings)| {
+            let mut s = start(search);
+            change(&mut s);
+            s.search_api_key
+        };
+        let other = |s: &mut AppSettings| use_preset(s, preset("deepseek"), None);
+        let typed = |s: &mut AppSettings| main_endpoint(s, "https://b.host/v1");
+        assert_eq!(after("", &other), "");
+        assert_eq!(after("", &typed), "");
+        // a key with an endpoint of its own doesn't follow the main model
+        assert_eq!(after("https://s.host/v1", &other), "spectrum-key:search");
+        // the same host keeps it
+        let same = |s: &mut AppSettings| {
+            let at = s.llm_endpoint.clone();
+            main_endpoint(s, &at);
+        };
+        assert_eq!(after("", &same), "spectrum-key:search");
     }
 
     /// settings-09: a key goes only to the host it was entered for.
