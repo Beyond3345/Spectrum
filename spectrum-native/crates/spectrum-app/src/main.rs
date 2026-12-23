@@ -52,6 +52,7 @@ fn main() -> ExitCode {
             Err(_) => ExitCode::FAILURE,
         };
     }
+    spectrum_core::keystore::open_system_store();
     // the window server connection and the GPU list, made on a spare thread while the platform starts
     spectrum_app::warm::display_and_gpu();
     tracing_subscriber::registry()

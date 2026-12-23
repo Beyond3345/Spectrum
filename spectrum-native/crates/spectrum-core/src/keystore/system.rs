@@ -4,17 +4,17 @@ use super::SecretStore;
 use crate::{AppPaths, CoreError};
 use std::sync::atomic::{AtomicBool, Ordering};
 
-static CLOSED: AtomicBool = AtomicBool::new(false);
+static OPEN: AtomicBool = AtomicBool::new(false);
 
-/// For test programs that run the whole app (the snapshots): from now on this process finds no saved keys
-/// and saves none. A Mac has one login keychain whatever the data folder, so without this they would read
-/// the person's own keys, and macOS would stop to ask about it.
-pub fn close_system_store() {
-    CLOSED.store(true, Ordering::Relaxed);
+/// Spectrum's own `main` opens the store. Until then this process finds no saved keys and saves none, as in
+/// every test program: a Mac has one login keychain whatever the data folder, so a test would read the person's
+/// own keys, and macOS would stop to ask about it.
+pub fn open_system_store() {
+    OPEN.store(true, Ordering::Relaxed);
 }
 
 fn closed() -> bool {
-    CLOSED.load(Ordering::Relaxed)
+    !OPEN.load(Ordering::Relaxed)
 }
 
 /// The keys' store on this system. Not exercised by tests, which must never touch the real keychain.
@@ -125,4 +125,13 @@ impl SecretStore for SystemSecretStore {
 #[cfg(not(any(target_os = "macos", windows)))]
 fn no_store() -> CoreError {
     CoreError::Keystore(crate::notice_text(crate::notices::Key::NoKeychain).to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    /// B-340: a settings test read the developer's own keys.
+    #[test]
+    fn a_test_program_never_reaches_the_system_store() {
+        assert!(super::closed());
+    }
 }
