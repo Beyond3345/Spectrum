@@ -168,7 +168,7 @@ impl EditorView {
             Motion::LineStart
         };
         let mut edges = Vec::with_capacity(self.selections.len());
-        for s in self.selections.clone().iter() {
+        for s in &self.selections.clone() {
             let edge = self.motion_target(s.head, motion, None, window, cx).0;
             let buffer = self.document.read(cx).buffer();
             let start = buffer.line_range(buffer.offset_to_point(s.head).line).start;

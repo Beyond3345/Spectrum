@@ -185,6 +185,7 @@ pub fn init(cx: &mut App) {
 
 /// Puts the editor's action handlers on its root element.
 pub(super) fn bind(mut root: Div, cx: &mut Context<EditorView>) -> Div {
+    use super::find_bar::{FindNext, FindPrevious};
     macro_rules! moves {
         ($($move:ident $select:ident => $motion:ident,)*) => {
             $(
@@ -260,6 +261,9 @@ pub(super) fn bind(mut root: Div, cx: &mut Context<EditorView>) -> Div {
         SelectNextMatch => |this, cx| this.select_next_match(cx),
         SelectAllMatches => |this, cx| this.select_all_matches(cx),
         GoToMatchingBracket => |this, cx| this.go_to_matching_bracket(cx),
+        PreviewFigure => |this, cx| { this.preview_figure(cx); },
+        FindNext => |this, cx| this.find_next(true, cx),
+        FindPrevious => |this, cx| this.find_next(false, cx),
     }
     root.on_action(cx.listener(|this, _: &Find, window, cx| this.deploy_find(window, cx)))
         .on_action(cx.listener(|this, _: &DeleteToRowStart, window, cx| {
@@ -296,17 +300,6 @@ pub(super) fn bind(mut root: Div, cx: &mut Context<EditorView>) -> Div {
             this.close_popovers(cx);
             cx.emit(super::LanguageEvent::Format);
         }))
-        .on_action(cx.listener(|this, _: &PreviewFigure, _, cx| {
-            this.preview_figure(cx);
-        }))
-        .on_action(cx.listener(|this, _: &super::find_bar::FindNext, _, cx| {
-            this.find_next(true, cx);
-        }))
-        .on_action(
-            cx.listener(|this, _: &super::find_bar::FindPrevious, _, cx| {
-                this.find_next(false, cx);
-            }),
-        )
 }
 
 impl EditorView {

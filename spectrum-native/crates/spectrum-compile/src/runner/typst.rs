@@ -286,17 +286,12 @@ pub(super) async fn compile(
         return outcome;
     }
     // a scratch build's PDF stays in its build folder, as a LaTeX one's does
-    let pdf_copy = if request.cache_dir.is_none() {
-        None
-    } else {
-        match files::copy_pdf(root, &built, &main.dir().join(format!("{base}.pdf"))) {
-            Ok(copy) => Some(copy),
-            Err(warning) => {
-                job.note(&warning);
-                None
-            }
-        }
-    };
+    let beside = main.dir().join(format!("{base}.pdf"));
+    let pdf_copy = request
+        .cache_dir
+        .is_some()
+        .then(|| files::copy_pdf(root, &built, &beside))
+        .and_then(|copied| copied.map_err(|warning| job.note(&warning)).ok());
     CompileOutcome {
         status: if code == Some(0) {
             CompileStatus::Succeeded

@@ -48,7 +48,7 @@ mod tests {
             format!("a{}", "論文".repeat(3000)),
             format!("abc{}", "é😀".repeat(3000)),
         ] {
-            assert!(read(text.as_bytes()).await == text);
+            assert_eq!(read(text.as_bytes()).await, text);
         }
         // bytes that are no text are marked, wherever they are, and nothing after them is lost
         let mut bytes = vec![b'a'; 4095];
