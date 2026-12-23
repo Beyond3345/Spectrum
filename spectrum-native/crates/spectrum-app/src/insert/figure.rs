@@ -329,16 +329,6 @@ impl FigureTool {
         self.pick(Source::New(image), several, window, cx);
     }
 
-    /// After Insert: the picks and the caption go; the choices stay.
-    pub(super) fn clear(&mut self, window: &mut Window, cx: &mut Context<FloatsPanel>) {
-        self.picked.clear();
-        self.new.clear();
-        self.error = None;
-        for state in [&self.caption, &self.label, &self.alt] {
-            state.update(cx, |s, cx| s.set_value("", window, cx));
-        }
-    }
-
     fn is_picked(&self, source: &Source) -> Option<usize> {
         self.picked.iter().position(|p| match (&p.source, source) {
             (Source::Project(a), Source::Project(b)) => a == b,

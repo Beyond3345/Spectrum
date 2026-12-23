@@ -119,17 +119,20 @@ impl WorkspaceView {
             self.floats = Some((panel.clone(), subscription));
             panel
         };
+        self.floats_open = true;
         panel.focus_handle(cx).focus(window, cx);
         cx.notify();
     }
 
     /// The panel, while it is open.
     pub fn floats(&self) -> Option<&Entity<FloatsPanel>> {
-        self.floats.as_ref().map(|(p, _)| p)
+        let open = self.floats.as_ref().filter(|_| self.floats_open);
+        open.map(|(p, _)| p)
     }
 
+    /// Puts the panel away. It is kept, so a table typed into it is there when Insert is opened again.
     fn close_floats(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.floats = None;
+        self.floats_open = false;
         if let Some(editor) = self.editor() {
             editor.focus_handle(cx).focus(window, cx);
         }
@@ -207,11 +210,16 @@ impl WorkspaceView {
                     let notice =
                         UserNotice::new(tr(cx, R::InsertFigureFailed), format!("{path}: {error}"));
                     show_notice(window, cx, &notice, Tone::Error);
+                    // nothing went in: the panel comes back as it was
+                    this.floats_open = this.floats.is_some();
+                    cx.notify();
                     return;
                 }
                 let Some(ix) = this.doc_index(&rel) else {
                     return;
                 };
+                // it is in: the next Insert starts afresh
+                this.floats = None;
                 let editor = this.docs[ix].editor.clone();
                 if request.typst_subfigure {
                     let text = this.docs[ix].document.read(cx).buffer().text();
@@ -535,6 +543,44 @@ mod tests {
     use crate::workspace::tests::open;
     use gpui_kit::TestAppContext;
     use std::os::unix::fs::PermissionsExt as _;
+
+    /// panels-16: what was typed into Insert is there when it is opened again, until something is inserted.
+    #[gpui_kit::test]
+    fn insert_keeps_what_was_typed_until_it_is_inserted(cx: &mut TestAppContext) {
+        let mut t = open(&[("one.tex", "text\n")], cx);
+        let reopened = |t: &mut crate::workspace::tests::Loop| {
+            t.update(|w, window, cx| {
+                w.open_floats(FloatsTab::Table, window, cx);
+                w.floats().cloned().unwrap()
+            })
+        };
+        let first = reopened(&mut t);
+        // Escape, the close button or a click outside
+        t.cx.update(|_, cx| first.update(cx, |_, cx| cx.emit(FloatsEvent::Close)));
+        t.cx.run_until_parked();
+        assert!(t.update(|w, _, _| w.floats().is_none()), "closed");
+        assert_eq!(reopened(&mut t), first, "a new, empty panel");
+        // Insert whose picture can't be saved (a file of that name is there)
+        let insert = |t: &mut crate::workspace::tests::Loop, save: &str| {
+            let request = InsertRequest {
+                text: "\\begin{table}\\end{table}".to_owned(),
+                save: vec![(save.to_owned(), vec![1])],
+                ..InsertRequest::default()
+            };
+            t.cx.update(|_, cx| first.update(cx, |_, cx| cx.emit(FloatsEvent::Insert(request))));
+            t.cx.run_until_parked();
+        };
+        insert(&mut t, "one.tex");
+        assert_eq!(
+            t.update(|w, _, _| w.floats().cloned()),
+            Some(first.clone()),
+            "gone with its captions though nothing was inserted"
+        );
+        insert(&mut t, "new.png");
+        assert!(t.text("one.tex").contains("begin{table}"), "inserted");
+        assert!(t.update(|w, _, _| w.floats().is_none()), "closed once it is in");
+        assert_ne!(reopened(&mut t), first, "the next one starts afresh");
+    }
 
     /// panels-17: the main file isn't open and can't be written.
     #[gpui_kit::test]

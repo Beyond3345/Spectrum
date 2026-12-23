@@ -273,6 +273,8 @@ pub struct WorkspaceView {
     save_template: Option<(Entity<crate::save_template::SaveTemplateView>, Subscription)>,
     /// Insert figure / Insert table, while open, and its subscription (session 2f).
     floats: Option<(Entity<crate::insert::FloatsPanel>, Subscription)>,
+    /// Insert is showing. Closed, the panel is kept with what was typed into it until something is inserted.
+    floats_open: bool,
     /// The Diagram Composer's windows, and the files Edit diagram is offered for.
     composers: composer::Composers,
     /// Packages being added after an insert.
@@ -579,6 +581,7 @@ impl WorkspaceView {
             template_draft: None,
             save_template: None,
             floats: None,
+            floats_open: false,
             composers: composer::Composers::default(),
             package_task: Task::ready(()),
             assistant: None,
