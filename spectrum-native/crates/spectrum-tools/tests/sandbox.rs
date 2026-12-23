@@ -291,6 +291,27 @@ async fn an_isolated_program_and_what_it_started_end_with_it_and_when_it_is_drop
         let both = started().await;
         assert!(alive(&both[0]) && alive(&both[1]));
         if how == "kill" {
+            // asked politely first: both end well inside the time they are given before being killed
+            let asked = std::time::Instant::now();
+            child.kill();
+            tokio::time::timeout(Duration::from_secs(10), child.wait())
+                .await
+                .unwrap();
+            assert!(asked.elapsed() < Duration::from_millis(1200));
+        } else {
+            drop(child);
+        }
+        assert!(gone(&both[0]).await, "the program ends ({how})");
+        assert!(gone(&both[1]).await, "and so does what it started ({how})");
+    }
+    // a helper that left the program's group (a server started detached), and one that ignores a polite end
+    let detached = "/usr/bin/perl -MPOSIX -e 'my $p = fork; if ($p == 0) { setsid(); $SIG{TERM} = \"IGNORE\"; sleep 300; exit } open(F, \">pids\"); print F \"$$ $p\\n\"; close F; sleep 300'";
+    for how in ["drop", "kill"] {
+        let _ = std::fs::remove_file(&pids);
+        let mut child = spawn_agent_process(sh(&p, detached)).await.unwrap();
+        let both = started().await;
+        assert!(alive(&both[0]) && alive(&both[1]));
+        if how == "kill" {
             child.kill();
             tokio::time::timeout(Duration::from_secs(10), child.wait())
                 .await
@@ -298,8 +319,14 @@ async fn an_isolated_program_and_what_it_started_end_with_it_and_when_it_is_drop
         } else {
             drop(child);
         }
+        let ended = gone(&both[1]).await;
+        if !ended {
+            let _ = std::process::Command::new("/bin/kill")
+                .args(["-KILL", &both[1]])
+                .status();
+        }
         assert!(gone(&both[0]).await, "the program ends ({how})");
-        assert!(gone(&both[1]).await, "and so does what it started ({how})");
+        assert!(ended, "and so does what it started detached ({how})");
     }
     // one that exits by itself while something it started runs on
     let _ = std::fs::remove_file(&pids);
