@@ -30,7 +30,8 @@ const V2_FILES: &[&str] = &[
 /// The folders of 1.5.1 to 2.8.1 that 3.x has none of, each with every name it held at its top in any of those
 /// versions (`scripts/desktop.mjs` and `apps/frontend/public` at each tag). 2.x wrote nothing into its program
 /// folder, and its installer left no list of its files, so a folder holding any other name isn't taken.
-/// `dictionaries`, `fonts`, `skills` and `templates` aren't here: 3.x installs into them.
+/// `dictionaries`, `fonts`, `skills` and `templates` aren't here: 3.x installs into them. Nor are `data` and `tex`:
+/// only the top of a folder is looked at, and a person may have added a citation style or a package further down.
 const V2_FOLDERS: &[(&str, &[&str])] = &[
     (
         "backend",
@@ -44,7 +45,6 @@ const V2_FOLDERS: &[(&str, &[&str])] = &[
             "Spectrum.AgentWorker.exe",
         ],
     ),
-    ("data", &["opencc", "csl", "pandoc"]),
     ("engines", &["vcruntime140.dll"]),
     (
         "frontend",
@@ -71,7 +71,6 @@ const V2_FOLDERS: &[(&str, &[&str])] = &[
             "typst-syntax.manifest.json",
         ],
     ),
-    ("tex", &["xjyutping"]),
 ];
 
 /// What Spectrum's own installers wrote as the publisher: 3.x its name, 1.5 to 2.8 (Tauri's NSIS) the
@@ -375,11 +374,9 @@ mod tests {
             "uninstall.exe",
             "node.exe",
             "backend",
-            "data",
             "engines",
             "frontend",
             "native",
-            "tex",
         ] {
             assert!(!root.path().join(gone).exists(), "{gone}");
         }
@@ -394,6 +391,8 @@ mod tests {
             "fonts/cjk/old-font.otf",
             "skills/manifest.json",
             "templates/manifest.json",
+            "data/csl/apa.csl",
+            "tex/xjyutping/xjyutping.sty",
         ] {
             assert_eq!(fs::read(root.path().join(kept)).unwrap(), kept.as_bytes());
         }
@@ -453,14 +452,7 @@ mod tests {
         assert!(dir.join("frontend/index.html").is_file());
         assert_eq!(fs::read(dir.join("my-notes.txt")).unwrap(), b"mine");
         // only what was 2.x's alone went
-        let gone = [
-            "uninstall.exe",
-            "node.exe",
-            "data",
-            "engines",
-            "native",
-            "tex",
-        ];
+        let gone = ["uninstall.exe", "node.exe", "engines", "native"];
         let expected: Vec<_> = before
             .into_iter()
             .filter(|(path, _)| !gone.iter().any(|name| path.starts_with(name)))
@@ -474,15 +466,15 @@ mod tests {
     fn a_2_x_folder_that_is_a_link_is_left() {
         let (root, new) = (v2_folder(), v3_payload());
         let elsewhere = tempfile::tempdir().unwrap();
-        fs::write(elsewhere.path().join("xjyutping"), b"mine").unwrap();
-        fs::remove_dir_all(root.path().join("tex")).unwrap();
-        std::os::unix::fs::symlink(elsewhere.path(), root.path().join("tex")).unwrap();
+        fs::write(elsewhere.path().join("server.mjs"), b"mine").unwrap();
+        fs::remove_dir_all(root.path().join("backend")).unwrap();
+        std::os::unix::fs::symlink(elsewhere.path(), root.path().join("backend")).unwrap();
         let backup = stage_legacy(root.path(), new.path()).unwrap();
-        assert_eq!(backup.left, ["tex"]);
+        assert_eq!(backup.left, ["backend"]);
         drop(backup);
-        assert!(root.path().join("tex").is_symlink());
+        assert!(root.path().join("backend").is_symlink());
         assert_eq!(
-            fs::read(elsewhere.path().join("xjyutping")).unwrap(),
+            fs::read(elsewhere.path().join("server.mjs")).unwrap(),
             b"mine"
         );
     }
