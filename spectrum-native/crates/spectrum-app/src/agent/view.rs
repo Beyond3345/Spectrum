@@ -92,7 +92,7 @@ pub(super) fn button(
         Tone::Apply => base
             .bg(theme.green_soft)
             .active(|s| s.opacity(0.7))
-            .text_color(theme.green)
+            .text_color(theme.green_text())
             .font_family(spectrum_theme::editor_font_family()),
         Tone::Reject => base
             .bg(theme.red_soft)

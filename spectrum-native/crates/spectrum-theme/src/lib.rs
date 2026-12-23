@@ -107,6 +107,10 @@ fn tint(colour: Hsla, alpha: f32) -> Hsla {
     Hsla { a: alpha, ..colour }
 }
 
+/// The light theme's green and amber for words, deepened from the plan's tokens.
+const GREEN_TEXT: u32 = 0x1a_6b2c;
+const AMBER_TEXT: u32 = 0x7a_5000;
+
 /// The plan's "12% tinted background when active"; hover sits a little under it.
 const CALM_ACTIVE: f32 = 0.12;
 const CALM_HOVER: f32 = 0.07;
@@ -217,6 +221,20 @@ impl SpectrumTheme {
 
     pub fn is_dark(&self) -> bool {
         self.dark
+    }
+
+    /// Green for words. The light theme's `green` is for icons, dots and fills: as small text it is 2.7 to 3.5:1.
+    pub fn green_text(&self) -> Hsla {
+        self.text_hue(self.green, GREEN_TEXT)
+    }
+
+    /// Amber for words, as [`Self::green_text`].
+    pub fn amber_text(&self) -> Hsla {
+        self.text_hue(self.amber, AMBER_TEXT)
+    }
+
+    fn text_hue(&self, token: Hsla, light: u32) -> Hsla {
+        if self.dark { token } else { hex(light) }
     }
 
     fn pick(&self, (light, dark): (u32, u32)) -> Hsla {
@@ -442,6 +460,37 @@ pub(crate) mod tests {
                 assert!(ratio >= 3.0, "{tab:?} dark={} {ratio:.2}", theme.dark);
             }
         }
+    }
+
+    /// Status words in green and amber: 4.5:1 plain and on their soft fill, over every surface
+    /// they sit on, at rest, under the pointer and in a chosen row.
+    #[test]
+    fn green_and_amber_words_meet_4_5_to_1() {
+        for theme in both() {
+            for (word, hue, soft) in [
+                (theme.green_text(), theme.green, theme.green_soft),
+                (theme.amber_text(), theme.amber, theme.amber_soft),
+            ] {
+                for surface in [theme.bg_panel, theme.bg_app, theme.bg_subtle] {
+                    for state in [surface, theme.bg_hover, theme.bg_selected] {
+                        let base = surface.blend(state);
+                        for fill in [base, soft] {
+                            let ratio = contrast(word, fill, base);
+                            assert!(ratio >= 4.5, "dark={} {fill:?} {ratio:.2}", theme.dark);
+                        }
+                    }
+                    // the table studio's S: a chip on the bar itself, never in a chosen row
+                    let ratio = contrast(word, tint(hue, 0.16), surface);
+                    assert!(ratio >= 4.5, "dark={} chip {ratio:.2}", theme.dark);
+                }
+            }
+        }
+        let [light, dark] = both();
+        assert!(contrast(light.green, light.green_soft, light.bg_subtle) < 4.5);
+        assert_eq!(
+            (dark.green_text(), dark.amber_text()),
+            (dark.green, dark.amber)
+        );
     }
 
     /// Sidebar and Tools tab labels are text: 4.5:1 on the tab track, the chosen chip and the file tint.

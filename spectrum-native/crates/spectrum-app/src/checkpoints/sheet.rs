@@ -79,9 +79,17 @@ fn file_body(view: &FileView, theme: &SpectrumTheme, cx: &App) -> AnyElement {
 
 fn status(status: ChangeStatus, theme: &SpectrumTheme, cx: &App) -> AnyElement {
     let (label, fg, bg) = match status {
-        ChangeStatus::Added => (K::CheckpointStatusAdded, theme.green, theme.green_soft),
+        ChangeStatus::Added => (
+            K::CheckpointStatusAdded,
+            theme.green_text(),
+            theme.green_soft,
+        ),
         ChangeStatus::Removed => (K::CheckpointStatusRemoved, theme.red, theme.red_soft),
-        ChangeStatus::Modified => (K::CheckpointStatusChanged, theme.amber, theme.amber_soft),
+        ChangeStatus::Modified => (
+            K::CheckpointStatusChanged,
+            theme.amber_text(),
+            theme.amber_soft,
+        ),
         ChangeStatus::Untracked => (
             K::CheckpointStatusNotTracked,
             theme.text_secondary,

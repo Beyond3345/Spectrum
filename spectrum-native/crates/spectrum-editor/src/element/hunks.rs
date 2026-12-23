@@ -123,7 +123,7 @@ fn paint_block_text(
                 frame,
                 fl.y + look.line_height * row,
                 "+",
-                theme.green,
+                theme.green_text(),
                 window,
                 cx,
             );

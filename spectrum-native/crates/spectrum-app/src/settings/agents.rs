@@ -83,8 +83,8 @@ pub(crate) fn agent_slot(id: &str) -> ToolbarSlot {
 pub(crate) fn state_chip(theme: &SpectrumTheme, entry: &AgentEntry, cx: &App) -> AnyElement {
     let (text, tone) = entry.state.chip(spectrum_ui::locale(cx));
     let (fg, bg) = match tone {
-        AgentTone::Good => (theme.green, theme.green_soft),
-        AgentTone::Warn => (theme.amber, theme.amber_soft),
+        AgentTone::Good => (theme.green_text(), theme.green_soft),
+        AgentTone::Warn => (theme.amber_text(), theme.amber_soft),
         AgentTone::Bad => (theme.red, theme.red_soft),
         AgentTone::Plain => (theme.text_secondary, theme.bg_hover),
     };

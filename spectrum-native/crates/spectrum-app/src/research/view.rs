@@ -279,14 +279,22 @@ impl ResearchPanel {
         }
         if !r.open_access.is_empty() {
             badges.push(
-                badge(tr(cx, R::ResearchOpenAccess), theme.green, theme.green_soft)
-                    .into_any_element(),
+                badge(
+                    tr(cx, R::ResearchOpenAccess),
+                    theme.green_text(),
+                    theme.green_soft,
+                )
+                .into_any_element(),
             );
         }
         if r.preprint == Some(true) {
             badges.push(
-                badge(tr(cx, R::ResearchPreprint), theme.amber, theme.amber_soft)
-                    .into_any_element(),
+                badge(
+                    tr(cx, R::ResearchPreprint),
+                    theme.amber_text(),
+                    theme.amber_soft,
+                )
+                .into_any_element(),
             );
         }
         if !r.in_bib.is_empty() {

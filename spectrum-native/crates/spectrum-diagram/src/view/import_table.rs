@@ -521,7 +521,7 @@ fn body_content(
         body = body.child(
             div()
                 .text_size(px(10.5))
-                .text_color(theme.amber)
+                .text_color(theme.amber_text())
                 .child(t(Key::HandLinesFirst)),
         );
     }

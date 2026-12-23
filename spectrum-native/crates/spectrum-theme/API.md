@@ -17,7 +17,8 @@ the crate; the ledger links here.
   `area(AreaHue) -> AreaColour { text, band, soft }` (full strength: brand moments only),
   calm workspace chrome `toolbar(ToolbarSlot)` / `sidebar_tab(SidebarTab)` / `tools_tab(ToolsTab)
   -> Calm { fg (icon), text (label, 4.5:1), hover, active (12% tint) }` (neutral in Simple style),
-  `scope_bar_color(level)`, `prism() -> [Hsla; 6]` (brand only), `syntax_comment()`, `is_dark()`.
+  `scope_bar_color(level)`, `prism() -> [Hsla; 6]` (brand only), `syntax_comment()`, `is_dark()`,
+  `green_text()` / `amber_text()` (status words; the tokens `green` / `amber` are for icons, dots and fills, too faint for small text in light).
 - Editor themes: `EDITOR_THEMES: &[EditorTheme { id, name, dark, colours: [u32; 12] }]`: the new Spectrum Light / Dark
   (defaults), 2.8's Spectrum pair as `spectrum-light-classic` / `spectrum-dark-classic`, then 2.8.1's other 26 in its order
   (30 in all). `EditorTheme::ROLES` = `(2.8 key, label)` in table order (bg, fg, gutter, activeLine, selection, cursor,

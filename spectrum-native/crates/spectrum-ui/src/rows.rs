@@ -187,9 +187,9 @@ pub fn field_box(theme: &SpectrumTheme, width: f32) -> Div {
 /// A small status chip: `ok` green, otherwise amber, with its words (never colour alone).
 pub fn status_chip(theme: &SpectrumTheme, ok: bool, text: impl Into<SharedString>) -> AnyElement {
     let (fg, bg) = if ok {
-        (theme.green, theme.green_soft)
+        (theme.green_text(), theme.green_soft)
     } else {
-        (theme.amber, theme.amber_soft)
+        (theme.amber_text(), theme.amber_soft)
     };
     div()
         .flex_none()
