@@ -744,6 +744,14 @@ crate::area! {
         SourceFoundIn,
         /// The planned agent's card: why it can't be used yet.
         PlannedWorkBuddy,
+        /// OpenCode 2's card on Windows: why it is off there.
+        WindowsOpenCode,
+        /// Qoder's card: why it is experimental.
+        ExperimentalQoder,
+        /// Pi's card: why it is experimental.
+        ExperimentalPi,
+        /// `ZCode`'s card: why it is experimental.
+        ExperimentalZCode,
         /// A card's state chip and a group's heading.
         ChipPlanned,
         /// A card's state chip and a group's heading.

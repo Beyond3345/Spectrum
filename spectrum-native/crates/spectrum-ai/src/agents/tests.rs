@@ -755,6 +755,22 @@ done
     assert!(dropped.is_ok(), "dropping the session panicked");
 }
 
+/// `words::unavailable` gives `OpenCode`'s reason for any agent that is off on Windows, so there may be no other;
+/// and the agents 2.8.1 called experimental still say why.
+#[test]
+fn a_card_says_why_an_agent_is_off_or_experimental() {
+    use super::profiles::PROFILES;
+    let ids = |on: fn(&super::profiles::Profile) -> bool| {
+        PROFILES
+            .iter()
+            .filter(|p| on(p))
+            .map(|p| p.id)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(ids(|p| p.windows.is_some()), ["opencode"]);
+    assert_eq!(ids(|p| p.experimental.is_some()), ["qoder", "pi", "zcode"]);
+}
+
 /// The planned agent's card is in the UI's language; the protocol's own refusal stays English.
 #[test]
 fn the_planned_agent_says_why_in_every_language() {

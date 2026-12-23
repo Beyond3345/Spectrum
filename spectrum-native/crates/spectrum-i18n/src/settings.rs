@@ -1596,6 +1596,8 @@ crate::area! {
         ChooseProgram,
         /// Agents › a local agent. The one thing to do next.
         NextStep,
+        /// Agents › a local agent. Heads the reason it is experimental.
+        Experimental,
         /// Agents › a local agent. Its program.
         Program,
         /// Agents › a local agent. Program's button.

@@ -72,7 +72,8 @@ pub struct Profile {
     pub app: Option<App>,
     /// It signs in inside its own app.
     pub app_sign_in: bool,
-    pub experimental: Option<&'static str>,
+    /// Why it is experimental, for its card.
+    pub experimental: Option<spectrum_i18n::agents::Key>,
     /// Why it is off on Windows.
     pub windows: Option<&'static str>,
     /// Why it cannot be started yet.
@@ -329,9 +330,7 @@ pub const PROFILES: &[Profile] = &[
             name: "Qoder",
             bin: None,
         }),
-        experimental: Some(
-            "The ACP registry has paused Qoder because its ACP start failed in some releases. Test checks the version you have.",
-        ),
+        experimental: Some(spectrum_i18n::agents::Key::ExperimentalQoder),
         ..BASE
     },
     Profile {
@@ -365,9 +364,7 @@ pub const PROFILES: &[Profile] = &[
             install: "npm install -g @earendil-works/pi-coding-agent",
             env: "PI_ACP_PI_COMMAND",
         }),
-        experimental: Some(
-            "Uses a community adapter. Pi edits files and runs commands itself, so Spectrum does not show them as they happen, and Spectrum’s tools do not reach it.",
-        ),
+        experimental: Some(spectrum_i18n::agents::Key::ExperimentalPi),
         ..BASE
     },
     Profile {
@@ -411,9 +408,7 @@ pub const PROFILES: &[Profile] = &[
             install: "Install the ZCode app from Z.ai.",
             env: "ZCODE_BIN",
         }),
-        experimental: Some(
-            "Uses a community adapter that drives ZCode’s internal app server. The adapter also installs about 330 MB of packages from other publishers, including a community DeepSeek harness. Spectrum always starts it in build mode, as its own default lets it act without asking.",
-        ),
+        experimental: Some(spectrum_i18n::agents::Key::ExperimentalZCode),
         ..BASE
     },
     Profile {

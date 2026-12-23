@@ -454,6 +454,18 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::PlannedWorkBuddy => {
             "WorkBuddy needs a registered application secret that cannot live in a desktop app, so it will connect through its official platform with remote support in a later release."
         }
+        Key::WindowsOpenCode => {
+            "OpenCode 2 starts a local server on a port it chooses itself, which Windows isolation does not open. It works on a Mac."
+        }
+        Key::ExperimentalQoder => {
+            "The ACP registry has paused Qoder because its ACP start failed in some releases. Test checks the version you have."
+        }
+        Key::ExperimentalPi => {
+            "Uses a community adapter. Pi edits files and runs commands itself, so Spectrum does not show them as they happen, and Spectrum’s tools do not reach it."
+        }
+        Key::ExperimentalZCode => {
+            "Uses a community adapter that drives ZCode’s internal app server. The adapter also installs about 330 MB of packages from other publishers, including a community DeepSeek harness. Spectrum always starts it in build mode, as its own default lets it act without asking."
+        }
         Key::ChipPlanned => "Planned",
         Key::ChipUnavailable => "Unavailable",
         Key::ChipNotInstalled => "Not installed",

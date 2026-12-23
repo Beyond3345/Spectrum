@@ -443,6 +443,18 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::PlannedWorkBuddy => {
             "WorkBuddy 需要已註冊的應用程式金鑰，但桌面應用程式不能存放這種金鑰，因此會在之後的版本透過它的官方平台連線，並支援遠端使用。"
         }
+        Key::WindowsOpenCode => {
+            "OpenCode 2 會在自行選擇的連接埠上啟動本機伺服器，而 Windows 的隔離不會開放這個連接埠。它在 Mac 上可以使用。"
+        }
+        Key::ExperimentalQoder => {
+            "ACP 登錄庫已暫停收錄 Qoder，因為它的某些版本無法以 ACP 啟動。「測試」會檢查你安裝的版本。"
+        }
+        Key::ExperimentalPi => {
+            "使用社群製作的配接器。Pi 會自行編輯檔案和執行指令，因此 Spectrum 無法即時顯示這些動作，Pi 也用不到 Spectrum 的工具。"
+        }
+        Key::ExperimentalZCode => {
+            "使用社群製作的配接器，它透過 ZCode 內部的應用程式伺服器運作。這個配接器還會安裝約 330 MB 由其他發行者提供的套件，包括一個社群製作的 DeepSeek 代理程式框架。ZCode 的預設模式會不經詢問就動作，因此 Spectrum 一律以 build 模式啟動它。"
+        }
         Key::ChipPlanned => "規劃中",
         Key::ChipUnavailable => "無法使用",
         Key::ChipNotInstalled => "未安裝",

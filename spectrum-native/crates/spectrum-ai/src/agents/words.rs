@@ -173,7 +173,9 @@ pub fn unavailable(p: &Profile, locale: Locale) -> Option<String> {
         // WorkBuddy is the one planned agent
         return Some(T::PlannedWorkBuddy.text(locale).to_owned());
     }
-    p.unavailable().map(str::to_owned)
+    // off on Windows: OpenCode 2 alone
+    p.unavailable()
+        .map(|_| T::WindowsOpenCode.text(locale).to_owned())
 }
 
 /// The closed card's one line.

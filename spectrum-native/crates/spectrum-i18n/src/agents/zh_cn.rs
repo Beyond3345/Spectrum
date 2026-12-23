@@ -441,6 +441,18 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::PlannedWorkBuddy => {
             "WorkBuddy 需要已注册的应用密钥，但桌面应用不能存放这种密钥，因此会在之后的版本通过它的官方平台连接，并支持远程使用。"
         }
+        Key::WindowsOpenCode => {
+            "OpenCode 2 会在自行选择的端口上启动本地服务器，而 Windows 的隔离不会开放这个端口。它在 Mac 上可以使用。"
+        }
+        Key::ExperimentalQoder => {
+            "ACP 注册表已暂停收录 Qoder，因为它的某些版本无法以 ACP 启动。“测试”会检查你安装的版本。"
+        }
+        Key::ExperimentalPi => {
+            "使用社区制作的适配器。Pi 会自行编辑文件和运行命令，因此 Spectrum 无法实时显示这些操作，Pi 也用不到 Spectrum 的工具。"
+        }
+        Key::ExperimentalZCode => {
+            "使用社区制作的适配器，它通过 ZCode 内部的应用服务器运行。这个适配器还会安装约 330 MB 由其他发布者提供的软件包，包括一个社区制作的 DeepSeek 代理框架。ZCode 的默认模式会不经询问就操作，因此 Spectrum 始终以 build 模式启动它。"
+        }
         Key::ChipPlanned => "规划中",
         Key::ChipUnavailable => "无法使用",
         Key::ChipNotInstalled => "未安装",

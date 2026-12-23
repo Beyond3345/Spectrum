@@ -841,6 +841,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::CopyLogin => "复制现有的登录凭据",
         Key::ChooseProgram => "选择程序…",
         Key::NextStep => "下一步",
+        Key::Experimental => "实验性",
         Key::Program => "程序",
         Key::UseFound => "使用找到的程序",
         Key::LastTest => "上次测试",

@@ -638,6 +638,15 @@ impl SettingsView {
                 control,
             ));
         }
+        if let Some(why) = p.experimental {
+            out = out.child(setting_row(
+                theme,
+                tr(cx, S::Experimental),
+                tr(cx, why),
+                false,
+                div(),
+            ));
+        }
         // the program
         let program = entry.found.as_ref().map_or_else(
             || tr(cx, S::ToolMissing).to_owned(),

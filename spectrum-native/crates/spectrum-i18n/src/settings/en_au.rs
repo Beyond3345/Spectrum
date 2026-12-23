@@ -902,6 +902,7 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::CopyLogin => "Copy existing login",
         Key::ChooseProgram => "Choose the program…",
         Key::NextStep => "Next step",
+        Key::Experimental => "Experimental",
         Key::Program => "Program",
         Key::UseFound => "Use the one found",
         Key::LastTest => "Last Test",
