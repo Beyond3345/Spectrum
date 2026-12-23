@@ -258,7 +258,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::Remove => "移除",
         // Assistant chats
         Key::ChatNotDeleted => "无法删除对话：{error}",
-        Key::History => "记录",
+        Key::History => "历史记录",
         Key::NoMatchingChats => "没有匹配的对话",
         Key::NoChatsYet => "尚无对话",
         Key::NewChat => "新建对话",

@@ -260,7 +260,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::Remove => "移除",
         // Assistant chats
         Key::ChatNotDeleted => "無法刪除對話：{error}",
-        Key::History => "記錄",
+        Key::History => "歷史記錄",
         Key::NoMatchingChats => "沒有相符的對話",
         Key::NoChatsYet => "尚無對話",
         Key::NewChat => "新增對話",
