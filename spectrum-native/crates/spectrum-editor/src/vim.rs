@@ -5,8 +5,9 @@
 //! As far as 2.8's `@replit/codemirror-vim` went for writing: counts, registers (unnamed, `0`–`9`,
 //! `-`, `a`–`z`/`A`–`Z`, `+`/`*` clipboard, `_`), motions (`h j k l w b e W B E 0 ^ $ gg G f F t T ;
 //! , % { }` and Ctrl-d/u/f/b), operators `d c y > <` with motions, doubled and on text objects
-//! (`iw aw iW aW`, brackets, quotes), `x X s S r ~ J D C Y p P u` Ctrl-r `.`, `i I a A o O`, `v V`
-//! and their operators, `/ ? n N * #`, and `:w :wq :x :q :N :s :%s :noh :u :red :d`.
+//! (`iw aw iW aW ip ap`, brackets, quotes), `gu gU g~`, `x X s S r ~ J D C Y p P u` Ctrl-r `.`,
+//! `i I a A o O`, `v V` and their operators, `/ ? n N * #`, and `:` commands (`ex`). The commands
+//! Vim has and this doesn't are taken whole, with the keys that belong to them, and do nothing.
 
 mod commands;
 mod ex;
@@ -106,6 +107,45 @@ enum Operator {
     Yank,
     Indent,
     Outdent,
+    Lower,
+    Upper,
+    Toggle,
+    /// One Vim has and this doesn't (`=`, `gq`): takes its motion, changes nothing and says so.
+    Unsupported(&'static str),
+}
+
+impl Operator {
+    /// As it is typed. Its last key again takes whole lines.
+    fn name(self) -> &'static str {
+        match self {
+            Self::Delete => "d",
+            Self::Change => "c",
+            Self::Yank => "y",
+            Self::Indent => ">",
+            Self::Outdent => "<",
+            Self::Lower => "gu",
+            Self::Upper => "gU",
+            Self::Toggle => "g~",
+            Self::Unsupported(name) => name,
+        }
+    }
+
+    /// The operator these keys name.
+    fn named(keys: &str) -> Option<Self> {
+        [
+            Self::Delete,
+            Self::Change,
+            Self::Yank,
+            Self::Indent,
+            Self::Outdent,
+            Self::Lower,
+            Self::Upper,
+            Self::Toggle,
+        ]
+        .into_iter()
+        .chain(["=", "!", "gq", "gw", "g?", "g@", "zf"].map(Self::Unsupported))
+        .find(|op| op.name() == keys)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -119,11 +159,20 @@ enum Kind {
 enum Await {
     None,
     Register,
-    Find { forward: bool, till: bool },
+    Find {
+        forward: bool,
+        till: bool,
+    },
     Replace,
     G,
     Z,
-    Object { around: bool },
+    Object {
+        around: bool,
+    },
+    /// The key a command this hasn't got takes: a mark's, a macro's.
+    Unsupported(char),
+    /// Replace mode, which this hasn't got: what is typed goes nowhere until Escape.
+    ReplaceMode,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -271,13 +320,7 @@ impl Vim {
             out.push_str(&n.to_string());
         }
         if let Some(op) = self.operator {
-            out.push(match op {
-                Operator::Delete => 'd',
-                Operator::Change => 'c',
-                Operator::Yank => 'y',
-                Operator::Indent => '>',
-                Operator::Outdent => '<',
-            });
+            out.push_str(op.name());
         }
         out
     }
@@ -354,7 +397,11 @@ impl Vim {
         }
         self.follow(ctx);
         if self.command.is_some() {
-            return self.command_key(key, ctx);
+            let mut out = self.command_key(key, ctx);
+            if let Some(text) = self.to_clipboard.take() {
+                out.ops.push(Op::Clipboard(text));
+            }
+            return out;
         }
         self.message = None;
         let (mode, anchor, head) = (self.mode, self.anchor, self.cursor);
@@ -440,15 +487,23 @@ impl Vim {
             consumed: true,
             ..Outcome::default()
         };
+        // the pattern of `d/word` is part of what `.` repeats
+        if self.operator.is_some() && !self.replaying {
+            self.recording.keys.push(key.to_owned());
+        }
         let Some(command) = self.command.as_mut() else {
             return out;
         };
         match key {
-            "escape" | "ctrl-[" | "ctrl-c" => self.command = None,
+            "escape" | "ctrl-[" | "ctrl-c" => {
+                self.command = None;
+                self.cancel();
+            }
             "backspace" => {
                 command.pop();
                 if command.is_empty() {
                     self.command = None;
+                    self.cancel();
                 }
             }
             "enter" => {
@@ -459,9 +514,18 @@ impl Vim {
                     self.search(pattern, false, ctx, &mut out);
                 } else if let Some(ex) = line.strip_prefix(':') {
                     ex::run(self, ex, ctx, &mut out);
-                }
-                if self.mode != VimMode::Normal {
-                    self.mode = VimMode::Normal;
+                    // a command on the selected lines ends Visual mode, whether it changed them or not
+                    if self.mode != VimMode::Normal {
+                        self.leave_visual();
+                        if !out.ops.iter().any(|op| {
+                            matches!(
+                                op,
+                                Op::Select { .. } | Op::Edit { .. } | Op::Undo | Op::Redo
+                            )
+                        }) {
+                            out.ops.push(cursor(self.cursor));
+                        }
+                    }
                 }
             }
             text if text.chars().count() == 1 => command.push_str(text),
@@ -469,6 +533,17 @@ impl Vim {
             _ => {}
         }
         out
+    }
+
+    /// Drops the command begun, as Vim does at a key that can't go on with it.
+    fn cancel(&mut self) {
+        self.reset_pending();
+        self.recording = Change::default();
+    }
+
+    fn unsupported(&mut self, keys: String) {
+        self.message = Some((T::VimNotACommand, keys));
+        self.cancel();
     }
 
     /// Returns true when the key isn't Vim's after all (Escape with nothing pending, keys with ⌘).
@@ -516,7 +591,9 @@ impl Vim {
             }
             Await::G => {
                 self.awaiting = Await::None;
+                let keys = format!("g{key}");
                 match key {
+                    _ if self.operate_with(&keys, ctx, out) => {}
                     "g" => {
                         let line = self.count.map_or(0, |n| n.saturating_sub(1));
                         let to = m::first_non_blank(text, m::line_offset(text, line));
@@ -532,7 +609,7 @@ impl Vim {
                     "e" | "E" => {
                         let mut to = self.cursor;
                         for _ in 0..self.total_count() {
-                            to = m::word_back(text, to, key == "E");
+                            to = m::word_end_back(text, to, key == "E");
                         }
                         self.apply_motion(
                             Target {
@@ -543,7 +620,9 @@ impl Vim {
                             out,
                         );
                     }
-                    "v" => {}
+                    // these take one more key
+                    "r" | "'" | "`" => self.awaiting = Await::Unsupported(ch),
+                    _ if one_char => self.unsupported(keys),
                     _ => self.reset_pending(),
                 }
                 return false;
@@ -551,13 +630,31 @@ impl Vim {
             Await::Z => {
                 // zz, zt, zb: the view keeps the cursor in sight already
                 self.awaiting = Await::None;
-                self.reset_pending();
+                if !self.operate_with(&format!("z{key}"), ctx, out) {
+                    self.reset_pending();
+                }
+                return false;
+            }
+            Await::Unsupported(first) => {
+                if one_char {
+                    self.unsupported(format!("{first}{key}"));
+                } else {
+                    self.cancel();
+                }
+                return false;
+            }
+            Await::ReplaceMode => {
+                if key == "escape" || key == "ctrl-[" {
+                    self.cancel();
+                } else {
+                    self.message = Some((T::VimNotACommand, "R".into()));
+                }
                 return false;
             }
             Await::Object { around } => {
                 self.awaiting = Await::None;
-                if let Some(range) = self.object(key, around, ctx) {
-                    self.take_object(range, ctx, out);
+                if let Some((range, linewise)) = self.object(key, around, ctx) {
+                    self.take_object(range, linewise, ctx, out);
                 } else {
                     self.reset_pending();
                 }
@@ -586,34 +683,7 @@ impl Vim {
             return false;
         }
 
-        let operator = match key {
-            "d" => Some(Operator::Delete),
-            "c" => Some(Operator::Change),
-            "y" => Some(Operator::Yank),
-            ">" => Some(Operator::Indent),
-            "<" => Some(Operator::Outdent),
-            _ => None,
-        };
-        if let Some(op) = operator {
-            if visual {
-                let range = self.visual_range(text);
-                let linewise = self.mode == VimMode::VisualLine;
-                self.leave_visual();
-                self.operate(op, range, linewise, ctx, out);
-                self.reset_pending();
-            } else if self.operator == Some(op) {
-                // dd, cc, yy, >>, <<: whole lines
-                let lines = self.total_count();
-                let first = m::line_start(text, self.cursor);
-                let last_line =
-                    (m::line_index(text, self.cursor) + lines - 1).min(m::line_count(text) - 1);
-                let end = m::line_end(text, m::line_offset(text, last_line));
-                self.operate(op, first..end, true, ctx, out);
-                self.reset_pending();
-            } else {
-                self.operator = Some(op);
-                self.op_count = self.count.take();
-            }
+        if self.operate_with(key, ctx, out) {
             return false;
         }
 
@@ -623,6 +693,12 @@ impl Vim {
         }
         if visual && (key == "i" || key == "a") {
             self.awaiting = Await::Object { around: key == "a" };
+            return false;
+        }
+
+        // after an operator only what gives it a range goes on: any other key drops it, and does nothing itself
+        if self.operator.is_some() && one_char && !"fFtTg/?nN*#'`[]:".contains(ch) {
+            self.cancel();
             return false;
         }
 
@@ -650,14 +726,19 @@ impl Vim {
             "g" => self.awaiting = Await::G,
             "z" => self.awaiting = Await::Z,
             "r" => self.awaiting = Await::Replace,
+            "m" | "q" | "@" | "'" | "`" | "[" | "]" | "Z" => {
+                self.awaiting = Await::Unsupported(ch);
+            }
+            "R" if !visual => {
+                self.awaiting = Await::ReplaceMode;
+                self.message = Some((T::VimNotACommand, "R".into()));
+            }
             ":" => {
-                self.command = Some(":".into());
+                self.command = Some(if visual { ":'<,'>" } else { ":" }.into());
                 self.reset_pending();
             }
-            "/" | "?" => {
-                self.command = Some(key.into());
-                self.reset_pending();
-            }
+            // the operator, if any, waits for the pattern
+            "/" | "?" => self.command = Some(key.into()),
             "n" | "N" => {
                 if let Some((pattern, forward)) = self.last_search.clone() {
                     let forward = forward == (key == "n");
@@ -734,10 +815,20 @@ fn cursor(at: usize) -> Op {
     }
 }
 
-fn toggle_case(c: char) -> char {
-    if c.is_uppercase() {
-        c.to_lowercase().next().unwrap_or(c)
-    } else {
-        c.to_uppercase().next().unwrap_or(c)
+/// The text in small letters, capitals, or each the other way round. `ß` has two capitals.
+fn change_case(op: Operator, text: &str) -> String {
+    match op {
+        Operator::Lower => text.to_lowercase(),
+        Operator::Upper => text.to_uppercase(),
+        _ => text
+            .chars()
+            .flat_map(|c| {
+                if c.is_uppercase() {
+                    c.to_lowercase().collect::<Vec<_>>()
+                } else {
+                    c.to_uppercase().collect()
+                }
+            })
+            .collect(),
     }
 }

@@ -32,7 +32,9 @@ enum Class {
     Punctuation,
 }
 
-fn class(ch: char) -> Class {
+/// The class of a character by its first part: an accent or a joined emoji goes with it.
+fn class(character: &str) -> Class {
+    let ch = character.chars().next().unwrap_or(' ');
     if ch.is_whitespace() {
         Class::Space
     } else if ch.is_alphanumeric() || ch == '_' {
@@ -73,8 +75,8 @@ pub(crate) fn word_after(buffer: &Buffer, offset: usize) -> usize {
     let line = buffer.line(point.line).to_string();
     let rest = &line[point.column..];
     let mut chars = rest
-        .char_indices()
-        .skip_while(|(_, c)| class(*c) == Class::Space);
+        .grapheme_indices(true)
+        .skip_while(|(_, c)| class(c) == Class::Space);
     let Some((_, first)) = chars.next() else {
         return if rest.is_empty() {
             (offset + 1).min(buffer.len())
@@ -83,7 +85,7 @@ pub(crate) fn word_after(buffer: &Buffer, offset: usize) -> usize {
         };
     };
     let end = chars
-        .find(|(_, c)| class(*c) != class(first))
+        .find(|(_, c)| class(c) != class(first))
         .map_or(rest.len(), |(at, _)| at);
     offset + end
 }
@@ -95,9 +97,9 @@ pub(crate) fn word_before(buffer: &Buffer, offset: usize) -> usize {
     let head = &line[..point.column];
     let start = offset - point.column;
     let mut chars = head
-        .char_indices()
+        .grapheme_indices(true)
         .rev()
-        .skip_while(|(_, c)| class(*c) == Class::Space);
+        .skip_while(|(_, c)| class(c) == Class::Space);
     let Some((first_at, first)) = chars.next() else {
         return if head.is_empty() {
             offset.saturating_sub(1)
@@ -121,24 +123,23 @@ pub(crate) fn word_at(buffer: &Buffer, offset: usize) -> Range<usize> {
     let line = buffer.line(point.line).to_string();
     let start = offset - point.column;
     // the character under the pointer, or the one before it at the end of the line
-    let Some((at, ch)) = line[point.column..]
-        .chars()
-        .next()
-        .map(|c| (point.column, c))
-        .or_else(|| line.char_indices().next_back())
+    let Some((at, ch)) = line
+        .grapheme_indices(true)
+        .find(|(i, c)| point.column < i + c.len())
+        .or_else(|| line.grapheme_indices(true).next_back())
     else {
         return offset..offset;
     };
     let kind = class(ch);
     let from = line[..at]
-        .char_indices()
+        .grapheme_indices(true)
         .rev()
-        .take_while(|(_, c)| class(*c) == kind)
+        .take_while(|(_, c)| class(c) == kind)
         .last()
         .map_or(at, |(i, _)| i);
     let to = line[at..]
-        .char_indices()
-        .find(|(_, c)| class(*c) != kind)
+        .grapheme_indices(true)
+        .find(|(_, c)| class(c) != kind)
         .map_or(line.len(), |(i, _)| at + i);
     start + from..start + to
 }

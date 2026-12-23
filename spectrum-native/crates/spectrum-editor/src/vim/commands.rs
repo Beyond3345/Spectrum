@@ -3,9 +3,11 @@
 
 use std::ops::Range;
 
+use unicode_segmentation::UnicodeSegmentation;
+
 use super::{
-    Await, Ctx, Op, Operator, Outcome, Register, SHIFT, Vim, VimMode, cursor, motion as m,
-    toggle_case,
+    Await, Ctx, Op, Operator, Outcome, Register, SHIFT, T, Vim, VimMode, change_case, cursor,
+    motion as m,
 };
 
 impl Vim {
@@ -67,11 +69,11 @@ impl Vim {
             "p" | "P" => self.put(key == "p", count, ctx, out),
             "~" => {
                 let end = chars_right(count);
-                let swapped: String = text[at..end].chars().map(toggle_case).collect();
+                let swapped = change_case(Operator::Toggle, &text[at..end]);
                 let after = if end < le {
-                    end
+                    at + swapped.len()
                 } else {
-                    m::last_char(text, at)
+                    at + m::prev(&swapped, swapped.len())
                 };
                 out.ops.push(Op::Edit {
                     edits: vec![(at..end, swapped)],
@@ -130,7 +132,14 @@ impl Vim {
             _ => {
                 self.reset_pending();
                 // ⌘ and Alt keys, and anything else, go to the editor's own bindings
-                return key.chars().count() != 1;
+                if key.chars().count() != 1 {
+                    return true;
+                }
+                // `%`, `;` and `,` are here with nothing to go to
+                if !"%;,".contains(key) {
+                    self.unsupported(key.to_owned());
+                }
+                return false;
             }
         }
         self.after_command();
@@ -186,35 +195,24 @@ impl Vim {
         let range = self.visual_range(text);
         let linewise = self.mode == VimMode::VisualLine;
         match key {
-            "x" | "s" | "X" | "D" => {
+            "x" | "s" | "X" | "D" | "C" | "S" | "R" | "Y" | "~" | "u" | "U" => {
                 self.leave_visual();
-                let op = if key == "s" {
-                    Operator::Change
-                } else {
-                    Operator::Delete
+                let op = match key {
+                    "x" | "X" | "D" => Operator::Delete,
+                    "Y" => Operator::Yank,
+                    "~" => Operator::Toggle,
+                    "u" => Operator::Lower,
+                    "U" => Operator::Upper,
+                    _ => Operator::Change,
                 };
-                let range = if key == "X" || key == "D" {
+                // these take whole lines
+                let lines = "XDCSRY".contains(key);
+                let range = if lines {
                     m::line_start(text, range.start)..m::line_end(text, range.end)
                 } else {
                     range
                 };
-                let linewise = linewise || key == "X" || key == "D";
-                self.operate(op, range, linewise, ctx, out);
-            }
-            "~" | "u" | "U" => {
-                self.leave_visual();
-                let changed: String = text[range.clone()]
-                    .chars()
-                    .map(|c| match key {
-                        "~" => toggle_case(c),
-                        "u" => c.to_lowercase().next().unwrap_or(c),
-                        _ => c.to_uppercase().next().unwrap_or(c),
-                    })
-                    .collect();
-                out.ops.push(Op::Edit {
-                    edits: vec![(range.clone(), changed)],
-                    cursor: range.start,
-                });
+                self.operate(op, range, linewise || lines, ctx, out);
             }
             "J" => {
                 self.leave_visual();
@@ -254,8 +252,64 @@ impl Vim {
         }
     }
 
+    /// Starts the operator these keys name, or carries it out: on the selection, or on whole lines
+    /// when its key comes twice (`dd`, `gUU`, `gUgU`). False when they name none.
+    pub(super) fn operate_with(&mut self, keys: &str, ctx: &Ctx, out: &mut Outcome) -> bool {
+        let text = ctx.text;
+        // `zf` has no such form: its `f` finds a character
+        if let Some(op) = self
+            .operator
+            .filter(|op| op.name() == keys || op.name()[1..] == *keys && keys != "f")
+        {
+            let first = m::line_start(text, self.cursor);
+            let last = (m::line_index(text, self.cursor) + self.total_count() - 1)
+                .min(m::line_count(text) - 1);
+            let end = m::line_end(text, m::line_offset(text, last));
+            self.finish(op, first..end, true, ctx, out);
+            return true;
+        }
+        let Some(op) = Operator::named(keys) else {
+            return false;
+        };
+        if matches!(self.mode, VimMode::Visual | VimMode::VisualLine) {
+            if matches!(op, Operator::Unsupported(_)) {
+                self.unsupported(keys.to_owned());
+                return true;
+            }
+            let range = self.visual_range(text);
+            let linewise = self.mode == VimMode::VisualLine;
+            self.leave_visual();
+            self.operate(op, range, linewise, ctx, out);
+            self.reset_pending();
+        } else if self.operator.is_some() {
+            self.cancel();
+        } else {
+            self.operator = Some(op);
+            self.op_count = self.count.take();
+        }
+        true
+    }
+
+    /// Carries out the pending operator and ends the command; a change is kept for `.`.
+    pub(super) fn finish(
+        &mut self,
+        op: Operator,
+        range: Range<usize>,
+        linewise: bool,
+        ctx: &Ctx,
+        out: &mut Outcome,
+    ) {
+        self.operate(op, range, linewise, ctx, out);
+        if matches!(op, Operator::Yank | Operator::Unsupported(_)) {
+            self.cancel();
+        } else {
+            self.after_command();
+        }
+    }
+
     /// Carries out an operator on a range (whole lines when `linewise`: the range runs from the
     /// first line's start to the last line's end, without its break).
+    #[allow(clippy::too_many_lines)]
     pub(super) fn operate(
         &mut self,
         op: Operator,
@@ -324,6 +378,21 @@ impl Vim {
                     cursor: at,
                 });
                 self.mode = VimMode::Insert;
+            }
+            Operator::Lower | Operator::Upper | Operator::Toggle => {
+                let changed = change_case(op, &text[range.clone()]);
+                let at = if linewise && range.start == m::line_start(text, self.cursor) {
+                    self.cursor
+                } else {
+                    range.start
+                };
+                out.ops.push(Op::Edit {
+                    edits: vec![(range, changed)],
+                    cursor: at,
+                });
+            }
+            Operator::Unsupported(name) => {
+                self.message = Some((T::VimNotACommand, name.to_owned()));
             }
             Operator::Indent | Operator::Outdent => {
                 let first = m::line_index(text, range.start);
@@ -465,8 +534,7 @@ impl Vim {
             } else {
                 at
             };
-            let cursor_at =
-                insert_at + block.len() - block.chars().next_back().map_or(0, char::len_utf8);
+            let cursor_at = insert_at + m::prev(&block, block.len());
             out.ops.push(Op::Edit {
                 edits: vec![(insert_at..insert_at, block)],
                 cursor: cursor_at,
@@ -480,8 +548,8 @@ impl Vim {
             let range = self.visual_range(text);
             self.leave_visual();
             let replaced: String = text[range.clone()]
-                .chars()
-                .map(|c| if c == '\n' { "\n" } else { with })
+                .graphemes(true)
+                .map(|c| if c == "\n" { "\n" } else { with })
                 .collect();
             out.ops.push(Op::Edit {
                 edits: vec![(range.clone(), replaced)],

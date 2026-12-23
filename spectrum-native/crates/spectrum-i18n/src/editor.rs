@@ -70,6 +70,12 @@ crate::area! {
         VimBadPattern,
         /// Vim's pill after a search that found nothing.
         VimPatternNotFound,
+        /// Vim's pill after a `:` command for lines the file hasn't got.
+        VimNoSuchLines,
+        /// Vim's pill after `:s` with a flag this editor hasn't got (`c`, asking before each one).
+        VimBadFlag,
+        /// Vim's pill after a `:s` or `:g` with no pattern, before anything was searched for.
+        VimNoSearch,
         /// The Emacs pill after C-Space.
         EmacsMarkSet,
         /// A completion's source: the project defines it.

@@ -46,6 +46,10 @@ impl Vim {
                 } else {
                     line.saturating_sub(count)
                 };
+                // an operator with nowhere to go takes nothing
+                if self.operator.is_some() && line == m::line_index(text, at) {
+                    return None;
+                }
                 let to = if matches!(key, "+" | "-" | "enter") {
                     m::first_non_blank(text, m::line_offset(text, line))
                 } else {
@@ -204,8 +208,7 @@ impl Vim {
                 Kind::Inclusive => (a..m::next(text, b).min(text.len()), false),
                 Kind::Linewise => (m::line_start(text, a)..m::line_end(text, b), true),
             };
-            self.operate(op, range, linewise, ctx, out);
-            self.after_command();
+            self.finish(op, range, linewise, ctx, out);
             return;
         }
         // a sideways motion forgets the column j and k aimed for
@@ -223,11 +226,18 @@ impl Vim {
         self.recording = Change::default();
     }
 
-    /// A text object at the cursor: `w`, `W`, a bracket or a quote.
-    pub(super) fn object(&self, key: &str, around: bool, ctx: &Ctx) -> Option<Range<usize>> {
+    /// A text object at the cursor (`w`, `W`, `p`, a bracket or a quote), and whether it is whole
+    /// lines.
+    pub(super) fn object(
+        &self,
+        key: &str,
+        around: bool,
+        ctx: &Ctx,
+    ) -> Option<(Range<usize>, bool)> {
         let text = ctx.text;
         let at = self.cursor;
-        match key {
+        let range = match key {
+            "p" => return Some((m::paragraph_object(text, at, around), true)),
             "w" | "W" => Some(m::word_object(text, at, key == "W", around)),
             "(" | ")" | "b" => m::pair_object(text, at, '(', around),
             "{" | "}" | "B" => m::pair_object(text, at, '{', around),
@@ -235,51 +245,58 @@ impl Vim {
             "<" | ">" => m::pair_object(text, at, '<', around),
             "\"" | "'" | "`" | "$" => m::quote_object(text, at, key.chars().next()?, around),
             _ => None,
-        }
+        };
+        range.map(|r| (r, false))
     }
 
-    pub(super) fn take_object(&mut self, range: Range<usize>, ctx: &Ctx, out: &mut Outcome) {
+    pub(super) fn take_object(
+        &mut self,
+        range: Range<usize>,
+        linewise: bool,
+        ctx: &Ctx,
+        out: &mut Outcome,
+    ) {
         if matches!(self.mode, VimMode::Visual | VimMode::VisualLine) {
-            self.mode = VimMode::Visual;
+            self.mode = if linewise {
+                VimMode::VisualLine
+            } else {
+                VimMode::Visual
+            };
             self.anchor = range.start;
             self.cursor = m::prev(ctx.text, range.end).max(range.start);
             out.ops.push(self.visual_select(ctx.text));
             self.reset_pending();
         } else if let Some(op) = self.operator {
-            self.operate(op, range, false, ctx, out);
-            self.after_command();
+            self.finish(op, range, linewise, ctx, out);
         }
     }
 
-    /// `/`, `?`, `n`, `N`: the next match of a pattern (a regular expression, else the text itself).
+    /// `/`, `?`, `n`, `N`: the next match of a pattern (a regular expression, else the text itself),
+    /// or the one as many on as the count says.
     pub(super) fn search(&mut self, pattern: &str, forward: bool, ctx: &Ctx, out: &mut Outcome) {
         if pattern.is_empty() {
+            self.reset_pending();
             return;
         }
         self.last_search = Some((pattern.to_owned(), forward));
-        let re = regex::Regex::new(pattern).or_else(|_| regex::Regex::new(&regex::escape(pattern)));
+        // `^` and `$` are each line's
+        let re = regex::Regex::new(&format!("(?m){pattern}"))
+            .or_else(|_| regex::Regex::new(&regex::escape(pattern)));
         let Ok(re) = re else { return };
-        let text = ctx.text;
-        let from = self.cursor;
-        let found = if forward {
-            let start = m::next(text, from);
-            re.find_at(text, start)
-                .or_else(|| re.find(text))
-                .map(|f| f.start())
-        } else {
-            let all: Vec<usize> = re.find_iter(text).map(|f| f.start()).collect();
-            all.iter()
-                .rev()
-                .find(|s| **s < from)
-                .or(all.last())
-                .copied()
-        };
-        match found {
-            Some(to) => {
-                let kind = Kind::Exclusive;
-                self.apply_motion(Target { to, kind }, ctx, out);
-            }
-            None => self.message = Some((T::VimPatternNotFound, pattern.to_owned())),
+        let all: Vec<usize> = re.find_iter(ctx.text).map(|f| f.start()).collect();
+        if all.is_empty() {
+            self.message = Some((T::VimPatternNotFound, pattern.to_owned()));
+            self.reset_pending();
+            return;
         }
+        let count = self.total_count();
+        let to = if forward {
+            all[(all.partition_point(|s| *s <= self.cursor) + count - 1) % all.len()]
+        } else {
+            let before = all.partition_point(|s| *s < self.cursor);
+            all[(before + all.len() - count % all.len()) % all.len()]
+        };
+        let kind = Kind::Exclusive;
+        self.apply_motion(Target { to, kind }, ctx, out);
     }
 }

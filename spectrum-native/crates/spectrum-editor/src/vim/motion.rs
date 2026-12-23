@@ -2,6 +2,8 @@
 
 use std::ops::Range;
 
+use unicode_segmentation::UnicodeSegmentation;
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Class {
     Space,
@@ -19,15 +21,19 @@ fn class(c: char, big: bool) -> Class {
     }
 }
 
+/// The place after the character at `at`: a letter with its accents, or a whole emoji.
 pub(super) fn next(text: &str, at: usize) -> usize {
-    text[at..].chars().next().map_or(at, |c| at + c.len_utf8())
+    text[at..]
+        .graphemes(true)
+        .next()
+        .map_or(at, |g| at + g.len())
 }
 
 pub(super) fn prev(text: &str, at: usize) -> usize {
     text[..at]
-        .chars()
+        .graphemes(true)
         .next_back()
-        .map_or(at, |c| at - c.len_utf8())
+        .map_or(at, |g| at - g.len())
 }
 
 fn char_at(text: &str, at: usize) -> Option<char> {
@@ -77,7 +83,7 @@ pub(super) fn first_non_blank(text: &str, at: usize) -> usize {
 
 /// The column in characters.
 pub(super) fn column(text: &str, at: usize) -> usize {
-    text[line_start(text, at)..at].chars().count()
+    text[line_start(text, at)..at].graphemes(true).count()
 }
 
 /// The offset at a character column of line `line`, clamped to its last character.
@@ -85,7 +91,7 @@ pub(super) fn at_column(text: &str, line: usize, column: usize, past_end: bool) 
     let start = line_offset(text, line);
     let end = line_end(text, start);
     let at = text[start..end]
-        .char_indices()
+        .grapheme_indices(true)
         .nth(column)
         .map_or(end, |(i, _)| start + i);
     if past_end || at < end {
@@ -101,8 +107,8 @@ pub(super) fn word_forward(text: &str, at: usize, big: bool) -> usize {
     if let Some(c) = char_at(text, i) {
         let start = class(c, big);
         if start != Class::Space {
-            while let Some(c) = char_at(text, i).filter(|c| class(*c, big) == start) {
-                i += c.len_utf8();
+            while char_at(text, i).is_some_and(|c| class(c, big) == start) {
+                i = next(text, i);
             }
         }
     }
@@ -159,6 +165,29 @@ pub(super) fn word_back(text: &str, at: usize, big: bool) -> usize {
             Some(c) if class(c, big) == run => i = p,
             _ => break,
         }
+    }
+    i
+}
+
+/// `ge` / `gE`: the end of the word before.
+pub(super) fn word_end_back(text: &str, at: usize, big: bool) -> usize {
+    let mut i = at;
+    if let Some(run) = char_at(text, at)
+        .map(|c| class(c, big))
+        .filter(|run| *run != Class::Space)
+    {
+        while i > 0 && char_at(text, i).is_some_and(|c| class(c, big) == run) {
+            i = prev(text, i);
+        }
+    } else {
+        i = prev(text, i);
+    }
+    // an empty line counts as a word
+    while i > 0
+        && char_at(text, i).is_some_and(char::is_whitespace)
+        && !(text[i..].starts_with('\n') && text[..i].ends_with('\n'))
+    {
+        i = prev(text, i);
     }
     i
 }
@@ -297,6 +326,33 @@ pub(super) fn word_object(text: &str, at: usize, big: bool, around: bool) -> Ran
         }
     }
     start..end
+}
+
+/// `ip` `ap`: the lines round the cursor up to a blank one, or the blank ones it is in; `around`
+/// takes those that follow too, or come before when none do.
+pub(super) fn paragraph_object(text: &str, at: usize, around: bool) -> Range<usize> {
+    let lines: Vec<&str> = text.split('\n').collect();
+    let blank = |l: usize| lines[l].trim().is_empty();
+    let grow = |mut first: usize, mut last: usize, kind: bool| {
+        while first > 0 && blank(first - 1) == kind {
+            first -= 1;
+        }
+        while last + 1 < lines.len() && blank(last + 1) == kind {
+            last += 1;
+        }
+        (first, last)
+    };
+    let here = line_index(text, at);
+    let kind = blank(here);
+    let (mut first, mut last) = grow(here, here, kind);
+    if around {
+        if last + 1 < lines.len() {
+            last = grow(last + 1, last + 1, !kind).1;
+        } else if first > 0 && !kind {
+            first = grow(first - 1, first - 1, true).0;
+        }
+    }
+    line_offset(text, first)..line_end(text, line_offset(text, last))
 }
 
 /// `i(` `a(` and the other pairs: inside (or with) the innermost pair around `at`.

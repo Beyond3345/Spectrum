@@ -169,3 +169,25 @@ fn escape_then_tab_leaves_the_editor_instead_of_indenting(cx: &mut TestAppContex
     cx.simulate_keystrokes("tab");
     assert_ne!(text(&view, cx), "a");
 }
+
+/// editor-11: a letter with a separate accent is part of its word.
+#[gpui::test]
+fn word_moves_keep_accents_with_their_letters(cx: &mut TestAppContext) {
+    let (view, cx) = editor("a cafe\u{301}s 👨‍👩‍👧 b", cx);
+    let (word, emoji) = (2..9, 10..28);
+    let double_click = |cx: &mut VisualTestContext, offset| {
+        cx.read(|cx| {
+            super::super::movement::word_at(view.read(cx).document.read(cx).buffer(), offset)
+        })
+    };
+    // on the accent's own letter, beside it, and in the middle of the family
+    for offset in [2, 5, 8] {
+        assert_eq!(double_click(cx, offset), word, "{offset}");
+    }
+    assert_eq!(double_click(cx, 10), emoji);
+    set_cursor(&view, cx, 2);
+    cx.dispatch_action(MoveWordRight);
+    assert_eq!(spans(&view, cx), [(9, 9)]);
+    cx.dispatch_action(DeleteWordLeft);
+    assert_eq!(text(&view, cx), "a  👨‍👩‍👧 b");
+}

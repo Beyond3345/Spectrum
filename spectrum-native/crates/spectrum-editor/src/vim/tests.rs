@@ -503,3 +503,208 @@ fn only_putting_from_the_clipboard_reads_it() {
     d.keys("\"+p");
     assert_eq!(d.clipboard_reads.get(), 1);
 }
+
+/// The text after some keys.
+fn after(text: &str, keys: &str) -> String {
+    Doc::new(text).keys(keys).text.clone()
+}
+
+/// editor-10: a command Vim has and this doesn't changes nothing, whatever its later keys mean
+/// by themselves.
+#[test]
+fn unsupported_commands_change_nothing() {
+    let text = "one two\nthree\n\nfour";
+    for keys in [
+        "gqip", "gqq", "gqgq", "=ip", "==", "!ip", "gwap", "g?iw", "zfip", "g;", "gJ", "gi", "grx",
+        "ma", "mx", "qa", "@a", "'a", "`x", "[s", "]p", "ZZ", "Rabc", "K", "Q", "&", "ds", "yd",
+        "d'a", "dp", "dJ", "vgq", "v=", "vma",
+    ] {
+        let mut d = Doc::new(text);
+        d.keys(keys);
+        assert_eq!(d.text, text, "{keys}");
+        assert_ne!(d.vim.mode(), VimMode::Insert, "{keys}");
+        d.keys("<esc><esc>x");
+        assert_eq!(d.text.len(), text.len() - 1, "{keys} is over");
+    }
+    let mut d = Doc::new(text);
+    d.keys("gqip");
+    assert_eq!(said(&d), Some("Not an editor command: gq".into()));
+    d.keys("ma");
+    assert_eq!(said(&d), Some("Not an editor command: ma".into()));
+    // a motion with nowhere to go is no such thing
+    d.keys("%");
+    assert_eq!(said(&d), None);
+}
+
+#[test]
+fn case_operators() {
+    assert_eq!(after("word two", "gUiw"), "WORD two");
+    assert_eq!(after("word two", "gUiww."), "WORD TWO");
+    assert_eq!(after("ONE Two\nTHREE", "guu"), "one two\nTHREE");
+    assert_eq!(after("one\ntwo\nthree", "gUj"), "ONE\nTWO\nthree");
+    assert_eq!(after("one two", "gUgU"), "ONE TWO");
+    assert_eq!(after("One tWo", "g~~"), "oNE TwO");
+    assert_eq!(after("One tWo", "vegU"), "ONE tWo");
+    // ß has two capitals
+    assert_eq!(after("Straße x", "viwU"), "STRASSE x");
+    assert_eq!(after("Straße x", "gUiw"), "STRASSE x");
+    let mut d = Doc::new("ßa");
+    d.keys("~");
+    assert_eq!(at(&d), (2, "SSa"));
+}
+
+#[test]
+fn paragraph_objects() {
+    let text = "a\nb\n\nc\n  \nd";
+    assert_eq!(after(text, "dip"), "\nc\n  \nd");
+    assert_eq!(after(text, "jdap"), "c\n  \nd");
+    assert_eq!(
+        after(text, "Gdap"),
+        "a\nb\n\nc",
+        "with none after, those before"
+    );
+    assert_eq!(after(text, "2jdip"), "a\nb\nc\n  \nd");
+    let mut d = Doc::new(text);
+    d.keys("vip");
+    assert_eq!((d.selected(), d.vim.mode()), ("a\nb", VimMode::VisualLine));
+}
+
+#[test]
+fn motions_that_cannot_go_take_nothing() {
+    assert_eq!(after("one\ntwo", "dk"), "one\ntwo");
+    assert_eq!(after("one\ntwo", "jdj"), "one\ntwo");
+    assert_eq!(
+        after("one\ntwo", "d5j"),
+        "",
+        "part of the way is some of it"
+    );
+    let mut d = Doc::new("one two.\n\nthree");
+    d.keys("Gge");
+    assert_eq!(d.cursor, 9, "an empty line is a word");
+    d.keys("ge");
+    assert_eq!(d.cursor, 7);
+    d.keys("ge");
+    assert_eq!(d.cursor, 6);
+    d.keys("ge");
+    assert_eq!(d.cursor, 2, "the word's end, not its start");
+    d.keys("ge");
+    assert_eq!(d.cursor, 0);
+    let mut d = Doc::new("字　二");
+    d.keys("$ge");
+    assert_eq!(d.cursor, 0, "over a full-width space");
+}
+
+#[test]
+fn searches_after_an_operator_and_by_line() {
+    let mut d = Doc::new("one word two word\n\\section{a}\nx \\section\n\\section{b}");
+    d.keys("d/word<cr>");
+    assert_eq!(
+        d.text,
+        "word two word\n\\section{a}\nx \\section\n\\section{b}"
+    );
+    d.keys("l.");
+    assert_eq!(d.text, "wword\n\\section{a}\nx \\section\n\\section{b}");
+    d.keys("gg/^\\\\section<cr>n");
+    assert_eq!(d.cursor, d.text.rfind("\\section").unwrap());
+    // Escape and a pattern that isn't there drop the operator
+    assert_eq!(after("a b c", "d/b<esc>x"), " b c");
+    assert_eq!(after("a b c", "d/z<cr>x"), " b c");
+    assert_eq!(after("a b c", "c/c<cr>X<esc>"), "Xc");
+    assert_eq!(after("a b b b", "2d/b<cr>"), "b b");
+    let mut d = Doc::new("a b c");
+    d.keys("v/c<cr>");
+    assert_eq!(
+        d.selected(),
+        "a b c",
+        "a search in Visual mode selects up to it"
+    );
+}
+
+#[test]
+fn substitutions_refuse_what_they_cannot_do() {
+    let text = "a a\na\na";
+    let after_ex = |keys: &str| {
+        let mut d = Doc::new(text);
+        d.keys(keys);
+        (d.text.clone(), said(&d))
+    };
+    let unchanged = |said: &str| (text.to_owned(), Some(said.to_owned()));
+    assert_eq!(
+        after_ex(":s/a/b/gc<cr>"),
+        unchanged("Flag not supported: c")
+    );
+    assert_eq!(
+        after_ex(":%s//b/g<cr>"),
+        unchanged("No earlier search to repeat")
+    );
+    assert_eq!(after_ex(":2,9d<cr>"), unchanged("No such lines: 2,9d"));
+    assert_eq!(
+        after_ex(":3,1s/a/b/<cr>"),
+        unchanged("No such lines: 3,1s/a/b/")
+    );
+    assert_eq!(after_ex("Vj:s/a/b/<cr>").0, "b a\nb\na");
+    assert_eq!(
+        after_ex("Vj:s/a/b/<cr>x").0,
+        "b a\n\na",
+        "Normal mode again"
+    );
+    assert_eq!(after_ex(":%s/ /\\r/<cr>").0, "a\na\na\na");
+    assert_eq!(after_ex("/a<cr>:%s//b/g<cr>").0, "b b\nb\nb");
+    assert_eq!(after_ex(":.,+1s/a/b/<cr>").0, "b a\nb\na");
+    assert_eq!(after_ex(":2,$s/a/b/<cr>").0, "a a\nb\nb");
+}
+
+#[test]
+fn ex_lines_and_global() {
+    let text = "one\nkeep\none two\nlast one";
+    let mut d = Doc::new(text);
+    d.keys(":+2<cr>");
+    assert_eq!(d.cursor, 9);
+    d.keys(":-1<cr>");
+    assert_eq!(d.cursor, 4);
+    d.keys(":99<cr>");
+    assert_eq!(d.cursor, 17);
+    d.keys(":1,2d<cr>");
+    assert_eq!(at(&d), (0, "one two\nlast one"));
+    d.keys("p");
+    assert_eq!(d.text, "one two\none\nkeep\nlast one", "what :d took");
+    assert_eq!(after(text, ":g/one/d<cr>"), "keep");
+    assert_eq!(after(text, ":g/^one/d<cr>"), "keep\nlast one");
+    assert_eq!(after(text, ":v/one/d<cr>"), "one\none two\nlast one");
+    assert_eq!(after(text, ":g!/one/d<cr>"), "one\none two\nlast one");
+    assert_eq!(after(text, ":g/one/s//1/<cr>"), "1\nkeep\n1 two\nlast 1");
+    assert_eq!(after(text, ":g/./d<cr>"), "");
+    let mut d = Doc::new(text);
+    d.keys(":g/one/normal x<cr>");
+    assert_eq!(
+        said(&d),
+        Some("Not an editor command: g/one/normal x".into())
+    );
+    assert_eq!(d.text, text);
+}
+
+#[test]
+fn dot_repeats_a_line_deleted_and_not_a_yank() {
+    assert_eq!(after("a\nb\nc\nd", "dd."), "c\nd");
+    assert_eq!(after("a\nb\nc", ">>j."), "    a\n    b\nc");
+    assert_eq!(after("abc def", "xyw."), "c def");
+}
+
+/// editor-11
+#[test]
+fn letters_and_emoji_of_several_parts_stay_whole() {
+    let family = "👨‍👩‍👧";
+    assert_eq!(after(&format!("{family}ab"), "x"), "ab");
+    assert_eq!(after("cafe\u{301} x", "4lx"), "cafe\u{301}x");
+    assert_eq!(after("e\u{301}a", "x"), "a");
+    assert_eq!(after("e\u{301}a", "re"), "ea");
+    assert_eq!(after("e\u{301}a", "vrz"), "za");
+    assert_eq!(after("ae\u{301}b", "lylp"), "ae\u{301}e\u{301}b");
+    assert_eq!(after("cafe\u{301}s x", "dw"), "x");
+    assert_eq!(after("cafe\u{301}s x", "$bbiz<esc>"), "zcafe\u{301}s x");
+    assert_eq!(after("cafe\u{301}s x", "ea!<esc>"), "cafe\u{301}s! x");
+    assert_eq!(
+        after("e\u{301}e\u{301}x\nabc", "2ljx"),
+        "e\u{301}e\u{301}x\nab"
+    );
+}
