@@ -5,12 +5,13 @@ use serde_json::{Value, json};
 
 use super::ast::raw;
 use super::context::Ctx;
+use super::facts::Colour;
 use super::re::{exec, g, opt, re, replace, rewrite, span, test};
 use super::state::State;
-use super::typst_label;
+use super::{typst_colour, typst_label};
 use crate::js::trim;
-use crate::latex_read::brace_arg;
-use crate::maths::tex2typst;
+use crate::latex_read::{brace_arg, optional_arg};
+use crate::maths::house_maths;
 
 /// A maths environment's lines, split at `\\` outside braces and nested environments.
 fn math_lines(tex: &str) -> Vec<&str> {
@@ -49,16 +50,152 @@ fn math_lines(tex: &str) -> Vec<&str> {
         .collect()
 }
 
-/// TeX maths as Typst maths through tex2typst, after Spectrum's own rules; None when tex2typst
-/// can't read it.
-pub(crate) fn typst_maths(tex: &str) -> Option<String> {
-    let t = rewrite(tex, re!(r"\\x(right|left)arrow(?![A-Za-z])"), |m, s| {
-        let arg = brace_arg(s, span(m).1)?;
-        Some((
-            format!("\\overset{{{}}}{{\\long{}arrow}}", arg.arg, g(m, 1)),
-            arg.end,
-        ))
+/// Where the group or cell a switch at i is in ends: at the `}`, `&`, `\\`, `\end` or `\right`
+/// that closes it, or the end.
+fn scope_end(tex: &str, i: usize) -> usize {
+    let b = tex.as_bytes();
+    let mut depth = 0i32;
+    let mut k = i;
+    while k < b.len() {
+        let rest = &b[k..];
+        if rest.starts_with(b"\\begin") || rest.starts_with(b"\\left") && !letter(b, k + 5) {
+            depth += 1;
+        } else if rest.starts_with(b"\\end") || rest.starts_with(b"\\right") && !letter(b, k + 6) {
+            if depth == 0 {
+                return k;
+            }
+            depth -= 1;
+        }
+        match b[k] {
+            b'}' | b'&' if depth == 0 => return k,
+            b'\\' if depth == 0 && b.get(k + 1) == Some(&b'\\') => return k,
+            b'{' => depth += 1,
+            b'}' => depth -= 1,
+            b'\\' => k += 1,
+            _ => {}
+        }
+        k += 1;
+    }
+    b.len()
+}
+
+fn letter(b: &[u8], i: usize) -> bool {
+    b.get(i).is_some_and(u8::is_ascii_alphabetic)
+}
+
+/// `\color` and `\textcolor` with their colour as Typst has it; one Typst can't have goes, and is
+/// named in left.
+fn coloured(tex: &str, colours: &[(String, Colour)], left: &mut Vec<String>) -> String {
+    rewrite(tex, re!(r"\\(text)?color(?![A-Za-z])"), |m, s| {
+        let model = optional_arg(s, span(m).1);
+        let spec = brace_arg(s, model.as_ref().map_or(span(m).1, |a| a.end))?;
+        let (body, end) = if opt(m, 1).is_some() {
+            let body = brace_arg(s, spec.end)?;
+            (body.arg, body.end)
+        } else {
+            let end = scope_end(s, spec.end);
+            (s[spec.end.min(end)..end].to_owned(), end)
+        };
+        let body = coloured(&body, colours, left);
+        let colour = typst_colour(&spec.arg, model.as_ref().map(|a| a.arg.as_str()), colours);
+        Some(match colour {
+            Some(colour) => (format!("\\textcolor{{{colour}}}{{{body}}}"), end),
+            None => {
+                left.push(format!("colour {}", spec.arg));
+                (format!("{{{body}}}"), end)
+            }
+        })
+    })
+}
+
+/// The LaTeX everyday maths has and tex2typst doesn't read, in the words it does.
+fn plain_commands(tex: &str) -> String {
+    // sizes, and what prints nothing of its own
+    let t = replace(
+        re!(
+            r"\\(?:[bB]igg?|displaylimits|scriptstyle|scriptscriptstyle|mathstrut|strut|relax|allowbreak|allowdisplaybreaks|ensuremath|math[clr]lap|smash(?:\[[tb]\])?)(?![A-Za-z])"
+        ),
+        tex,
+        |_| " ".to_owned(),
+    );
+    let t = replace(re!(r"\\[lr]vert(?![A-Za-z])"), &t, |_| "|".to_owned());
+    let t = replace(re!(r"\\(?:bm|mathbold)(?![A-Za-z])"), &t, |_| {
+        "\\boldsymbol".to_owned()
     });
+    let t = replace(re!(r"\\math(?:ds|bbm)(?![A-Za-z])"), &t, |_| {
+        "\\mathbb".to_owned()
+    });
+    let t = replace(re!(r"\\cfrac\s*(?:\[[clr]\])?(?![A-Za-z])"), &t, |_| {
+        "\\dfrac".to_owned()
+    });
+    let t = replace(re!(r"\\stackrel(?![A-Za-z])"), &t, |_| {
+        "\\overset".to_owned()
+    });
+    let t = replace(re!(r"\\negthinspace(?![A-Za-z])"), &t, |_| "\\!".to_owned());
+    let t = rewrite(&t, re!(r"\\vphantom(?![A-Za-z])"), |m, s| {
+        Some((String::new(), brace_arg(s, span(m).1)?.end))
+    });
+    let t = rewrite(&t, re!(r"\\tag(\*?)(?![A-Za-z])"), |m, s| {
+        let tag = brace_arg(s, span(m).1)?;
+        let text = if g(m, 1).is_empty() {
+            format!("({})", tag.arg)
+        } else {
+            tag.arg
+        };
+        Some((format!("\\qquad\\text{{{text}}}"), tag.end))
+    });
+    rewrite(
+        &t,
+        re!(r"\\(mbox|hbox|text(?:normal|rm|up|md|sc|bf|it|sl|sf|tt)|emph)(?![A-Za-z])"),
+        |m, s| {
+            let text = brace_arg(s, span(m).1)?;
+            if text.arg.is_empty() {
+                return Some((String::new(), text.end));
+            }
+            let font = match g(m, 1) {
+                "textbf" => "\\mathbf",
+                "textit" | "textsl" | "emph" => "\\mathit",
+                "textsf" => "\\mathsf",
+                "texttt" => "\\mathtt",
+                _ => return Some((format!("\\text{{{}}}", text.arg), text.end)),
+            };
+            Some((format!("{font}{{\\text{{{}}}}}", text.arg), text.end))
+        },
+    )
+}
+
+/// [`read_maths`] in a document that defines no colours.
+#[cfg(test)]
+pub(crate) fn typst_maths(tex: &str) -> Option<String> {
+    read_maths(tex, &[], &mut Vec::new())
+}
+
+/// TeX maths as Typst maths through tex2typst, after Spectrum's own rules; None when tex2typst
+/// can't read it. colours: the document's own. left: what Typst can't have, for a note.
+fn read_maths(tex: &str, colours: &[(String, Colour)], left: &mut Vec<String>) -> Option<String> {
+    let t = coloured(&plain_commands(tex), colours, left);
+    let t = rewrite(
+        &t,
+        re!(r"\\x((?:left|right|leftright|Left|Right|Leftright)arrow|mapsto)(?![A-Za-z])"),
+        |m, s| {
+            let under = optional_arg(s, span(m).1);
+            let over = brace_arg(s, under.as_ref().map_or(span(m).1, |a| a.end))?;
+            let name = g(m, 1);
+            let long = if name.starts_with(char::is_uppercase) {
+                format!("\\Long{}", name.to_lowercase())
+            } else {
+                format!("\\long{name}")
+            };
+            let mut arrow = format!("\\overset{{{}}}{{{long}}}", over.arg);
+            if trim(&over.arg).is_empty() {
+                arrow = long;
+            }
+            if let Some(under) = under.filter(|u| !trim(&u.arg).is_empty()) {
+                arrow = format!("\\underset{{{}}}{{{arrow}}}", under.arg);
+            }
+            Some((arrow, over.end))
+        },
+    );
     let t = replace(
         re!(r"\\mathop\s*\{\\(?:mathrm|operatorname)\s*\{([^{}]*)\}\}"),
         &t,
@@ -91,10 +228,11 @@ pub(crate) fn typst_maths(tex: &str) -> Option<String> {
     let t = replace(re!(r"\\(?:nonumber|notag)(?![A-Za-z])"), &t, |_| {
         String::new()
     });
-    let out = tex2typst(trim(&t))?;
+    let mut unknown = Vec::new();
+    let out = house_maths(trim(&t), &mut unknown)?;
+    left.extend(unknown.into_iter().map(|name| format!("\\{name}")));
     let out = replace(re!(r"\s*\n\s*"), &out, |_| " ".to_owned());
-    let out = replace(re!(r"\bcoloneqq\b"), trim(&out), |_| ":=".to_owned());
-    Some(replace(re!(r"\beqqcolon\b"), &out, |_| "=:".to_owned()))
+    Some(trim(&out).to_owned())
 }
 
 /// One line of a display: its TeX without its label, the label, and whether LaTeX numbers it.
@@ -104,9 +242,23 @@ struct Line {
     numbered: bool,
 }
 
-/// Maths as a node: tex2typst's Typst, or pandoc's own maths node when it can't read it.
-fn math(tex: &str, block: bool) -> Value {
-    match typst_maths(tex) {
+/// Maths as a node: tex2typst's Typst, or pandoc's own maths node when it can't read it. What it
+/// holds that Typst can't have is noted.
+fn math(tex: &str, block: bool, st: &State, ctx: &mut Ctx) -> Value {
+    let mut left = Vec::new();
+    let read = read_maths(tex, &ctx.facts.colours, &mut left);
+    if read.is_some() && !left.is_empty() {
+        left.dedup();
+        ctx.note(
+            st,
+            tex,
+            format!(
+                "Spectrum has no Typst for {} in this equation; an unknown command is printed as its name, and a colour is left out.",
+                left.join(", ")
+            ),
+        );
+    }
+    match read {
         Some(typst) if block => raw(&format!("$ {typst} $")),
         Some(typst) => raw(&format!("${typst}$")),
         None => json!({
@@ -138,7 +290,7 @@ pub(crate) fn maths(display: bool, tex: &str, st: &State, ctx: &mut Ctx) -> Vec<
     let name = env.as_ref().map_or("", |e| g(e, 1));
     let body = env.as_ref().map_or(tex, |e| g(e, 3));
     if !display {
-        return vec![math(body, false)];
+        return vec![math(body, false, st, ctx)];
     }
     let multi = env.is_some() && name != "equation";
     let sources = if multi { math_lines(body) } else { vec![body] };
@@ -165,13 +317,13 @@ pub(crate) fn maths(display: bool, tex: &str, st: &State, ctx: &mut Ctx) -> Vec<
     if count == 0 {
         return vec![
             raw("#math.equation(block: true, numbering: none, "),
-            math(&join(&lines), true),
+            math(&join(&lines), true, st, ctx),
             raw(")"),
         ];
     }
     ctx.equations = true;
     if count == 1 {
-        return labelled(math(&join(&lines), true), &lines);
+        return labelled(math(&join(&lines), true, st, ctx), &lines);
     }
     // Typst numbers a whole equation, so each numbered line becomes one, with the unnumbered
     // lines before it
@@ -199,7 +351,7 @@ pub(crate) fn maths(display: bool, tex: &str, st: &State, ctx: &mut Ctx) -> Vec<
         if i > 0 {
             out.push(raw("\n"));
         }
-        out.extend(labelled(math(&join(group), true), group));
+        out.extend(labelled(math(&join(group), true, st, ctx), group));
     }
     out
 }
