@@ -152,17 +152,20 @@ pub fn kill_group(pid: u32) {
     #[cfg(unix)]
     unix::kill_group(pid);
     #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        // no process groups: taskkill walks the tree down from the child, so only while it still runs
-        let _ = std::process::Command::new("taskkill")
-            .args(["/pid", &pid.to_string(), "/t", "/f"])
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .creation_flags(CREATE_NO_WINDOW)
-            .spawn();
-    }
+    drop(taskkill(pid));
+}
+
+/// Windows has no process groups: taskkill walks the tree down from the child, so only while it still runs.
+#[cfg(windows)]
+fn taskkill(pid: u32) -> std::io::Result<std::process::Child> {
+    use std::os::windows::process::CommandExt;
+    std::process::Command::new("taskkill")
+        .args(["/pid", &pid.to_string(), "/t", "/f"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .creation_flags(CREATE_NO_WINDOW)
+        .spawn()
 }
 
 /// Kills the group when dropped, so a compile future dropped mid-pass leaves nothing running; on a Mac or Linux
@@ -182,9 +185,14 @@ impl GroupGuard {
 impl Drop for GroupGuard {
     fn drop(&mut self) {
         if let Some(pid) = self.0.take() {
-            kill_group(pid);
             #[cfg(unix)]
-            unix::ended(pid);
+            {
+                kill_group(pid);
+                unix::ended(pid);
+            }
+            // waited for: the child, which is dropped next, ends at once, and what it started can't be found after
+            #[cfg(windows)]
+            let _ = taskkill(pid).and_then(|mut done| done.wait());
         }
     }
 }
@@ -329,6 +337,7 @@ pub(crate) async fn run(
             CompileError::io("couldn't start", &program, e)
         }
     })?;
+    // after the child, so it is dropped before it
     let mut guard = GroupGuard::new(child.id());
     if let (Some(input), Some(mut pipe)) = (spawn.stdin, child.stdin.take()) {
         // a program that never reads it closes the pipe first
@@ -801,6 +810,50 @@ mod tests {
         .await
         .unwrap_err();
         assert!(matches!(err, CompileError::NotFound(name) if name == "no-such-engine"));
+    }
+
+    /// compile-15: the helper a dropped compile's program started, here `ping` under `cmd`, holds its output
+    /// file for as long as it runs.
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn dropping_a_run_ends_what_its_program_started() {
+        let dir = tempfile::tempdir().unwrap();
+        let held = dir.path().join("held.txt");
+        let parent = dir.path().join("parent.cmd");
+        std::fs::write(
+            &parent,
+            "@cmd /d /c \"ping -n 60 127.0.0.1 > held.txt\"\r\n",
+        )
+        .unwrap();
+        let env = Env::safe_system();
+        let (mut sink, cancel) = (LogSink::default(), CancelToken::new());
+        let run = run(
+            Spawn {
+                program: &parent,
+                args: vec![],
+                cwd: dir.path(),
+                env: &env,
+                limit: Duration::from_mins(1),
+                stdin: None,
+                profile: None,
+            },
+            &mut sink,
+            &cancel,
+        );
+        assert!(
+            tokio::time::timeout(Duration::from_secs(3), run)
+                .await
+                .is_err()
+        );
+        let mut removed = Ok(());
+        for _ in 0..20 {
+            removed = std::fs::remove_file(&held);
+            if removed.is_ok() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        assert!(removed.is_ok(), "ping runs on: {removed:?}");
     }
 
     /// Whether a process is still alive (a zombie counts as gone).
