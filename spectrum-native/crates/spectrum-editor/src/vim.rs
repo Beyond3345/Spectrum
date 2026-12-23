@@ -75,7 +75,8 @@ pub(crate) enum Op {
 /// What [`Vim::key`] needs to know about the editor.
 pub(crate) struct Ctx<'a> {
     pub text: &'a str,
-    /// The primary cursor's offset.
+    /// The primary selection: where it was started, and the cursor.
+    pub anchor: usize,
     pub cursor: usize,
     /// The system clipboard's text, for `"+p`.
     pub clipboard: Option<String>,
@@ -293,20 +294,66 @@ impl Vim {
         self.op_count.unwrap_or(1) * self.count.unwrap_or(1)
     }
 
+    /// Takes the selection from the view, which the mouse, a cut, an undo or an edit from elsewhere
+    /// moves without Vim: text selected there is Visual mode, and a cursor alone ends it.
+    pub(crate) fn follow(&mut self, ctx: &Ctx) {
+        // `.` gives Visual mode a selection the view never shows
+        if self.mode == VimMode::Insert || self.replaying {
+            return;
+        }
+        let text = ctx.text;
+        let visual = matches!(self.mode, VimMode::Visual | VimMode::VisualLine);
+        let shown = Op::Select {
+            anchor: ctx.anchor,
+            head: ctx.cursor,
+        };
+        if visual
+            && text.is_char_boundary(self.anchor)
+            && text.is_char_boundary(self.cursor)
+            && self.visual_select(text) == shown
+        {
+            return;
+        }
+        if ctx.anchor == ctx.cursor {
+            if visual {
+                self.leave_visual();
+                self.reset_pending();
+            }
+            self.cursor = ctx.cursor.min(m::last_char(text, ctx.cursor));
+            return;
+        }
+        // Visual mode's two ends are characters inside the selection, not the places around it
+        let (start, end) = (ctx.anchor.min(ctx.cursor), ctx.anchor.max(ctx.cursor));
+        let last = m::prev(text, end);
+        let lines = self.mode == VimMode::VisualLine
+            && start == m::line_start(text, start)
+            && end == m::line_end(text, end);
+        self.mode = if lines {
+            VimMode::VisualLine
+        } else {
+            VimMode::Visual
+        };
+        (self.anchor, self.cursor) = if ctx.cursor > ctx.anchor {
+            (start, last)
+        } else {
+            (last, start)
+        };
+        self.goal = None;
+        self.reset_pending();
+    }
+
     /// Handles one key: `h`, `$`, `escape`, `enter`, `backspace`, `ctrl-r`, …
     pub(crate) fn key(&mut self, key: &str, ctx: &Ctx) -> Outcome {
         if self.mode == VimMode::Insert {
             return self.insert_key(key, ctx);
         }
+        self.follow(ctx);
         if self.command.is_some() {
             return self.command_key(key, ctx);
         }
         self.message = None;
         let (mode, anchor, head) = (self.mode, self.anchor, self.cursor);
         let visual = matches!(mode, VimMode::Visual | VimMode::VisualLine);
-        if !visual {
-            self.cursor = ctx.cursor.min(m::last_char(ctx.text, ctx.cursor));
-        }
         if !self.replaying {
             self.recording.keys.push(key.to_owned());
         }

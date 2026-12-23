@@ -696,3 +696,55 @@ fn typst_windows_verbatim_paths() {
     );
     assert_eq!(unc[0].path.as_deref(), Some(Path::new("chapters/one.typ")));
 }
+
+/// compile-03: names with brackets, in the lines real pdfLaTeX printed.
+#[test]
+fn names_with_brackets_keep_their_errors_and_warnings() {
+    let log = [
+        "This is pdfTeX, Version 3.141592653-2.6-1.40.29 (TeX Live 2026) (preloaded format=pdflatex)",
+        "(./main (1).tex",
+        "(./Draft (old)/one.tex",
+        "",
+        "LaTeX Warning: Reference `nope' on page 1 undefined on input line 1.",
+        "",
+        "./Draft (old)/one.tex:4: Undefined control sequence.",
+        r"l.4 \nosuchcommand",
+        "                  ",
+        ")",
+        "",
+        "LaTeX Warning: Reference `x' on page 1 undefined on input line 5.",
+        "",
+        "./main (1).tex:6: Undefined control sequence.",
+        r"l.6 \other",
+    ]
+    .join("\n");
+    assert_eq!(
+        brief(&log),
+        [
+            r(
+                "error",
+                "Draft (old)/one.tex",
+                4,
+                r"Undefined control sequence \nosuchcommand."
+            ),
+            r(
+                "error",
+                "main (1).tex",
+                6,
+                r"Undefined control sequence \other."
+            ),
+            r(
+                "warning",
+                "Draft (old)/one.tex",
+                1,
+                "Reference `nope' on page 1 undefined on input line 1."
+            ),
+            r(
+                "warning",
+                "main (1).tex",
+                5,
+                "Reference `x' on page 1 undefined on input line 5."
+            ),
+        ]
+    );
+}

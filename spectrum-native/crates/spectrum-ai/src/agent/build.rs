@@ -46,7 +46,7 @@ impl ToolContext {
 pattern!(TEX_START, r"^This is [A-Za-z-]*TeX, Version ");
 pattern!(
     FILE_LINE,
-    r"^(?:\./)?[^\s:]+\.(?:tex|sty|cls|bib|bbl):\d+: "
+    r"^(?:\./)?[^\s:()][^:]*\.(?:tex|sty|cls|bib|bbl):\d+: "
 );
 pattern!(TYPST_ERROR, r"^(?:\S*\.typ|<stdin>):\d+:\d+: error: ");
 pattern!(UNDEFINED, r"(?:Citation|Reference) .* undefined");
@@ -54,19 +54,7 @@ pattern!(UNDEFINED, r"(?:Citation|Reference) .* undefined");
 /// `file:line: message` for each error in a log (of its last pass, for a LaTeX log of several), how many
 /// warnings it has, and the citations and references it calls undefined.
 pub fn log_errors(log: &str) -> Value {
-    // TeX breaks its lines at 79 characters
-    let mut all: Vec<String> = Vec::new();
-    let mut carry = String::new();
-    for line in log.split('\n') {
-        let line = line.strip_suffix('\r').unwrap_or(line);
-        carry.push_str(line);
-        if line.chars().count() != 79 {
-            all.push(std::mem::take(&mut carry));
-        }
-    }
-    if !carry.is_empty() {
-        all.push(carry);
-    }
+    let all = spectrum_compile::joined_lines(log);
     // a LaTeX log holds every pass of the compile, and a citation or reference undefined in the first is often
     // found by the last: how the document stands is what the last pass says
     let last = all
@@ -317,6 +305,14 @@ pub type SharedToolchain = Arc<Toolchain>;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn errors_in_files_with_spaces_and_brackets_are_listed() {
+        let found = log_errors(
+            "This is pdfTeX, Version 3.14\n./main (1).tex:4: Undefined control sequence.\n./Draft (old)/a b.tex:2: Missing $ inserted.",
+        );
+        assert_eq!(found["errors"].as_array().unwrap().len(), 2, "{found}");
+    }
 
     #[test]
     fn the_log_reader_takes_the_last_pass_and_says_each_error_with_its_line() {

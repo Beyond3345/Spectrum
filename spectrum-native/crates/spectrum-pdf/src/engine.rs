@@ -14,7 +14,9 @@ use crate::nav::{MAX_MATCHES, OutlineEntry, PdfLink};
 use crate::text::{PageBox, TextLine, join_lines};
 use crossbeam_channel::{Receiver, Sender, unbounded};
 use futures::channel::oneshot;
-use pdfium_render::prelude::{PdfBitmap, PdfBitmapFormat, PdfDocument, PdfRenderConfig, Pdfium};
+use pdfium_render::prelude::{
+    PdfBitmap, PdfBitmapFormat, PdfDocument, PdfPage, PdfRenderConfig, Pdfium,
+};
 use std::collections::HashMap;
 use std::future::Future;
 use std::path::{Path, PathBuf};
@@ -143,6 +145,11 @@ enum Job {
         u32,
         oneshot::Sender<Result<crate::vectors::PageVectors, PdfError>>,
     ),
+    Frame(
+        DocId,
+        u32,
+        oneshot::Sender<Result<crate::frame::PageFrame, PdfError>>,
+    ),
     Close(DocId),
 }
 
@@ -251,6 +258,17 @@ impl PdfEngine {
     ) -> impl Future<Output = Result<Vec<Bitmap>, PdfError>> + Send + 'static {
         let (reply, answer) = oneshot::channel();
         let _ = self.jobs.send(Job::Render(request, reply));
+        async move { answer.await.map_err(|_| PdfError::Closed)? }
+    }
+
+    /// How a page (0-based) is turned and cropped, for places SyncTeX gives or is asked about.
+    pub fn frame(
+        &self,
+        doc: DocId,
+        page: u32,
+    ) -> impl Future<Output = Result<crate::frame::PageFrame, PdfError>> + Send + use<> {
+        let (reply, answer) = oneshot::channel();
+        let _ = self.jobs.send(Job::Frame(doc, page, reply));
         async move { answer.await.map_err(|_| PdfError::Closed)? }
     }
 
@@ -423,12 +441,8 @@ fn actor(library: &Path, queue: &Receiver<Job>, ready: oneshot::Sender<Result<()
                 if reply.is_canceled() {
                     continue;
                 }
-                let result = docs.get(&id).ok_or(PdfError::Closed).and_then(|doc| {
-                    let loaded = load_page(doc, page, |d| PdfError::Text {
-                        page: page + 1,
-                        detail: d,
-                    })?;
-                    crate::nav::page_letters(&loaded, page as usize)
+                let result = on_page(&docs, id, page, |_, loaded| {
+                    crate::nav::page_letters(loaded, page as usize)
                 });
                 let _ = reply.send(result);
             }
@@ -436,12 +450,8 @@ fn actor(library: &Path, queue: &Receiver<Job>, ready: oneshot::Sender<Result<()
                 if reply.is_canceled() {
                     continue;
                 }
-                let result = docs.get(&id).ok_or(PdfError::Closed).and_then(|doc| {
-                    let loaded = load_page(doc, page, |d| PdfError::Text {
-                        page: page + 1,
-                        detail: d,
-                    })?;
-                    crate::vectors::read(&loaded, page)
+                let result = on_page(&docs, id, page, |_, loaded| {
+                    crate::vectors::read(loaded, page)
                 });
                 let _ = reply.send(result);
             }
@@ -461,12 +471,8 @@ fn actor(library: &Path, queue: &Receiver<Job>, ready: oneshot::Sender<Result<()
                 if reply.is_canceled() {
                     continue;
                 }
-                let result = docs.get(&id).ok_or(PdfError::Closed).and_then(|doc| {
-                    let loaded = load_page(doc, page, |d| PdfError::Text {
-                        page: page + 1,
-                        detail: d,
-                    })?;
-                    Ok(crate::nav::links(doc, &loaded, page as usize))
+                let result = on_page(&docs, id, page, |doc, loaded| {
+                    crate::nav::links(doc, loaded, page as usize)
                 });
                 let _ = reply.send(result);
             }
@@ -484,6 +490,15 @@ fn actor(library: &Path, queue: &Receiver<Job>, ready: oneshot::Sender<Result<()
                     }
                     out.truncate(MAX_MATCHES);
                     Ok(out)
+                });
+                let _ = reply.send(result);
+            }
+            Job::Frame(id, page, reply) => {
+                if reply.is_canceled() {
+                    continue;
+                }
+                let result = on_page(&docs, id, page, |_, loaded| {
+                    crate::frame::frame(loaded, page as usize)
                 });
                 let _ = reply.send(result);
             }
@@ -545,11 +560,26 @@ fn open<'a>(pdfium: &'a Pdfium, path: &Path) -> Result<(PdfDocument<'a>, Vec<Pag
     Ok((doc, pages))
 }
 
+/// What `read` makes of one page of an open document.
+fn on_page<T>(
+    docs: &HashMap<DocId, PdfDocument<'_>>,
+    id: DocId,
+    page: u32,
+    read: impl FnOnce(&PdfDocument<'_>, &PdfPage<'_>) -> Result<T, PdfError>,
+) -> Result<T, PdfError> {
+    let doc = docs.get(&id).ok_or(PdfError::Closed)?;
+    let loaded = load_page(doc, page, |detail| PdfError::Text {
+        page: page + 1,
+        detail,
+    })?;
+    read(doc, &loaded)
+}
+
 fn load_page<'a>(
     doc: &'a PdfDocument<'_>,
     page: u32,
     fail: impl Fn(String) -> PdfError,
-) -> Result<pdfium_render::prelude::PdfPage<'a>, PdfError> {
+) -> Result<PdfPage<'a>, PdfError> {
     let index = i32::try_from(page).map_err(|e| fail(e.to_string()))?;
     doc.pages().get(index).map_err(|e| fail(e.to_string()))
 }
@@ -559,22 +589,21 @@ fn lines(doc: &PdfDocument<'_>, page: u32) -> Result<Vec<TextLine>, PdfError> {
         page: page + 1,
         detail,
     };
-    let index = i32::try_from(page).map_err(|e| fail(e.to_string()))?;
-    let page = doc.pages().get(index).map_err(|e| fail(e.to_string()))?;
-    let height = page.height().value;
+    let index = page as usize;
+    let page = load_page(doc, page, fail)?;
+    let frame = crate::frame::frame(&page, index)?;
     let text = page.text().map_err(|e| fail(e.to_string()))?;
     let runs = text
         .segments()
         .iter()
         .map(|segment| {
-            let bounds = segment.bounds();
+            let drawn = frame.rect(index, &segment.bounds());
             TextLine {
                 text: segment.text(),
-                x: bounds.left().value,
-                // PDF's y runs up from the page's foot
-                y: height - bounds.top().value,
-                width: bounds.width().value,
-                height: bounds.height().value,
+                x: drawn.x,
+                y: drawn.y,
+                width: drawn.width,
+                height: drawn.height,
             }
         })
         .collect();

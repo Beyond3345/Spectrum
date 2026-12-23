@@ -545,6 +545,7 @@ impl WorkspaceView {
         let Some(pdf) = self.pdf.read(cx).path().map(Path::to_path_buf) else {
             return;
         };
+        let frame = self.pdf.read(cx).page_frame(page);
         let name = slashed(&doc);
         let shown = name.clone();
         let store = self
@@ -558,6 +559,8 @@ impl WorkspaceView {
             .map(|d| (slashed(&d.rel), d.document.read(cx).buffer().text()))
             .collect();
         cx.spawn_in(window, async move |this, cx| {
+            // the spot on the sheet TeX set, as SyncTeX counts
+            let (x, y) = frame.await.map_or((x, y), |f| f.to_tex(x, y));
             let (spot, png) = cx
                 .background_executor()
                 .spawn(async move {
@@ -608,7 +611,7 @@ impl WorkspaceView {
     /// (LaTeX, by SyncTeX) or its page, with the pages as pictures (four at most).
     pub(super) fn notes_to_agent(
         &mut self,
-        notes: Vec<spectrum_pdf::NoteMark>,
+        mut notes: Vec<spectrum_pdf::NoteMark>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -618,6 +621,10 @@ impl WorkspaceView {
         ) else {
             return;
         };
+        let frames: Vec<_> = notes
+            .iter()
+            .map(|n| self.pdf.read(cx).page_frame(n.page))
+            .collect();
         let name = slashed(&doc);
         let store = self
             .synctex
@@ -630,6 +637,12 @@ impl WorkspaceView {
             .map(|d| (slashed(&d.rel), d.document.read(cx).buffer().text()))
             .collect();
         cx.spawn_in(window, async move |this, cx| {
+            // each spot on the sheet TeX set, as SyncTeX counts
+            for (n, frame) in notes.iter_mut().zip(frames) {
+                if let Some(frame) = frame.await {
+                    (n.x, n.y) = frame.to_tex(n.x, n.y);
+                }
+            }
             let (prompt, pictures) = cx
                 .background_executor()
                 .spawn(async move {

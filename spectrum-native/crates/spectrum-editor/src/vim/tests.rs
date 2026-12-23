@@ -67,6 +67,7 @@ impl Doc {
     fn key(&mut self, key: &str) {
         let ctx = Ctx {
             text: &self.text.clone(),
+            anchor: self.anchor,
             cursor: self.cursor,
             clipboard: self.clipboard.clone(),
             page: 20,
@@ -150,6 +151,9 @@ impl Doc {
             }
             Op::Clipboard(t) => self.clipboard = Some(t.clone()),
             Op::Dispatch(name) => self.dispatched.push(name),
+        }
+        if !matches!(op, Op::Select { .. }) {
+            self.anchor = self.cursor;
         }
     }
 
@@ -386,6 +390,7 @@ fn escape_with_nothing_pending_goes_to_the_editor() {
     let mut vim = Vim::default();
     let ctx = Ctx {
         text: "abc",
+        anchor: 0,
         cursor: 0,
         clipboard: None,
         page: 20,
@@ -446,4 +451,33 @@ fn dot_repeats_a_change_to_a_selection() {
     assert_eq!(after("abcdef", "xvly."), "cdef");
     // a named register comes back with the change
     assert_eq!(after("one two six", "\"ayiwwviw\"apw."), "one one one");
+}
+
+/// editor-05: what the mouse or another command selects is what Vim's keys act on.
+#[test]
+fn a_selection_made_outside_vim_is_visual_mode() {
+    let mut d = Doc::new("one 二三 four\nfive\nsix");
+    // forwards and backwards, `d` takes what is shown and no more
+    for (anchor, cursor) in [(4, 10), (10, 4)] {
+        (d.anchor, d.cursor) = (anchor, cursor);
+        d.keys("d");
+        assert_eq!(d.text, "one  four\nfive\nsix");
+        assert_eq!(d.vim.mode(), VimMode::Normal);
+        d.keys("u");
+        assert_eq!(d.text, "one 二三 four\nfive\nsix");
+    }
+    // a motion goes on from its end
+    (d.anchor, d.cursor) = (0, 3);
+    d.keys("l");
+    assert_eq!((d.selected(), d.vim.mode()), ("one ", VimMode::Visual));
+    // a click ends it, and a count typed before it
+    (d.anchor, d.cursor) = (17, 17);
+    d.keys("x");
+    assert_eq!(d.text, "one 二三 four\nfve\nsix");
+    // lines that moved because of an edit above them stay lines
+    d.keys("Vj");
+    d.text.insert_str(0, "new\n");
+    (d.anchor, d.cursor) = (d.anchor + 4, d.cursor + 4);
+    d.keys("d");
+    assert_eq!(d.text, "new\none 二三 four");
 }

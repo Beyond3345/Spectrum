@@ -5,6 +5,7 @@ mod missing_char;
 mod pinpoint;
 mod tex;
 mod typst;
+pub(crate) mod wrapped;
 
 use std::ops::Range;
 use std::path::PathBuf;
@@ -12,6 +13,7 @@ use std::path::PathBuf;
 pub use pinpoint::{find_char_occurrences, format_char_context, pinpoint_in_line};
 pub use tex::{last_pass, parse_tex_log, project_file};
 pub use typst::parse_typst_diagnostics;
+pub use wrapped::joined_lines;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Severity {
@@ -83,7 +85,7 @@ impl Diagnostic {
 }
 
 /// Lines split as JavaScript's `split(/\r?\n/)` does.
-fn lines(log: &str) -> impl Iterator<Item = &str> {
+fn lines(log: &str) -> impl Iterator<Item = &str> + Clone {
     log.split('\n')
         .map(|line| line.strip_suffix('\r').unwrap_or(line))
 }

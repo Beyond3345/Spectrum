@@ -182,28 +182,10 @@ pub(crate) fn latex_diagnostics(log: &str, generated_name: &str) -> Vec<Diagnost
         .collect()
 }
 
-/// The log's lines with TeX's wrapping at 79 columns undone, which `LuaTeX` counts in bytes (a Korean letter is
-/// three).
-fn unwrapped(log: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut carry = String::new();
-    for line in log.lines() {
-        carry.push_str(line);
-        if line.encode_utf16().count() == 79 || line.len() == 79 {
-            continue;
-        }
-        out.push(std::mem::take(&mut carry));
-    }
-    if !carry.is_empty() {
-        out.push(carry);
-    }
-    out
-}
-
 /// The unwrapped lines from the last TeX pass's banner on (Tectonic: its last "note: Running TeX"), as an
 /// earlier pass's warnings are repeats or stale.
 fn last_pass(log: &str) -> Vec<String> {
-    let mut lines = unwrapped(log);
+    let mut lines = crate::joined_lines(log);
     if let Some(start) = lines.iter().rposition(|l| BANNER.is_match(l)) {
         lines.drain(..start);
     }
@@ -393,7 +375,7 @@ fn font_name(font: &str) -> String {
 /// error (Chinese in pandoc's Latin Modern, Korean in the bundled Chinese font), naming the characters and the
 /// font, at the .md line where the first of them is.
 pub(crate) fn missing_glyphs(log: &str, parts: &[Part], main_rel: &str) -> Vec<Diagnostic> {
-    let text = unwrapped(log).join("\n");
+    let text = crate::joined_lines(log).join("\n");
     let mut fonts: Vec<(String, Vec<char>)> = Vec::new();
     let found = MISSING
         .captures_iter(&text)

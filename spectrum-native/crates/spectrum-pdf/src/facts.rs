@@ -119,6 +119,7 @@ fn pages(doc: &PdfDocument<'_>, out: &mut Vec<PageFacts>) -> Option<Vec<FontFact
             height,
             ..PageFacts::default()
         };
+        let frame = crate::frame::PageFrame::of(&page);
         if let Ok(text) = page.text() {
             text.all().trim().clone_into(&mut facts.text);
             for ch in text.chars().iter() {
@@ -132,12 +133,13 @@ fn pages(doc: &PdfDocument<'_>, out: &mut Vec<PageFacts>) -> Option<Vec<FontFact
                 // upright text only, as 2.8: a rotated run's box would need turning first
                 if !facts.outside
                     && ch.angle_degrees().is_ok_and(|a| a.abs() < 0.01)
-                    && let Ok(b) = ch.loose_bounds()
+                    && let (Ok(b), Ok(frame)) = (ch.loose_bounds(), &frame)
                 {
-                    facts.outside = b.left().value < -1.0
-                        || b.right().value > width + 1.0
-                        || b.bottom().value < -1.0
-                        || b.top().value > height + 1.0;
+                    let b = frame.rect(0, &b);
+                    facts.outside = b.x < -1.0
+                        || b.x + b.width > width + 1.0
+                        || b.y < -1.0
+                        || b.y + b.height > height + 1.0;
                 }
             }
         }

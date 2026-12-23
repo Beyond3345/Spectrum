@@ -42,7 +42,7 @@ const fn item(dest: &'static str, source: Source) -> Item {
 
 /// The bundle, in the order it is assembled. The paths match where the app looks: spectrum-pdf's
 /// `find_library` (`../Frameworks`), spectrum-compile's `bundled_dir` (beside the executable),
-/// and `../Resources/{dictionaries,templates}` in spectrum-app. Skills and fonts go where 2.8
+/// and `../Resources/{dictionaries,templates,xjyutping}` in spectrum-app. Skills and fonts go where 2.8
 /// shipped them (`Resources/skills`, `Resources/fonts/cjk`).
 pub fn layout() -> Vec<Item> {
     vec![
@@ -80,6 +80,7 @@ pub fn layout() -> Vec<Item> {
         item("Resources/dictionaries", Source::Repo("dictionaries")),
         item("Resources/templates", Source::Repo("templates")),
         item("Resources/skills", Source::Repo("skills")),
+        item("Resources/xjyutping", Source::Repo("vendor/xjyutping")),
         item("Resources/fonts/cjk", Source::CjkFonts),
     ]
 }

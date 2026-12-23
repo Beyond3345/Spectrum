@@ -49,7 +49,7 @@ pub const VERSION: &str = match option_env!("SPECTRUM_VERSION") {
     None => env!("CARGO_PKG_VERSION"),
 };
 
-/// Logs where this run found what Spectrum ships (PDFium, the engines, dictionaries, templates),
+/// Logs where this run found what Spectrum ships (PDFium, the engines, dictionaries, templates, xjyutping, fonts),
 /// so a packaged build can be checked from its log. File lookups only; call it off the UI thread.
 pub fn log_resources(paths: &spectrum_core::AppPaths) {
     let dir = workspace::engines_dir();
@@ -66,6 +66,8 @@ pub fn log_resources(paths: &spectrum_core::AppPaths) {
         texlab = ?engine("texlab"),
         dictionaries = ?workspace::dictionaries_dir(),
         templates = %home::templates_dir().display(),
+        xjyutping = ?workspace::jyutping_compile::bundled_xjyutping(),
+        cjk_fonts = ?workspace::jyutping_compile::bundled_cjk_fonts(),
         "bundled resources"
     );
 }

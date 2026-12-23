@@ -1,0 +1,28 @@
+% The rotation test's fixture: `pdflatex turned.tex` twice (TeX Live 2026) gives turned.pdf.
+% A plain page, pages turned each way (pdflscape writes /Rotate 90), and a cropped one, each with a word to find, a link
+% and a bookmark.
+\documentclass[11pt]{article}
+\usepackage[a5paper,margin=18mm]{geometry}
+\usepackage{pdflscape}
+\usepackage{hyperref}
+\pdfinfoomitdate=1 \pdftrailerid{} \pdfsuppressptexinfo=-1
+\begin{document}
+\section{Plain}\label{plain}
+A zebra here, see Section~\ref{turned}.
+\begin{landscape}
+\section{Turned}\label{turned}
+A zebra lies down, see Section~\ref{plain}.
+\end{landscape}
+\clearpage
+\pdfpageattr{/Rotate 180}
+\section{Over}
+A zebra upside down.
+\clearpage
+\pdfpageattr{/CropBox [40 200 380 580]}
+\section{Cropped}
+A zebra in a smaller page.
+\clearpage
+\pdfpageattr{/Rotate 270 /CropBox [40 200 380 580]}
+\noindent\rotatebox{-90}{\parbox{80mm}{\section{Both}
+A zebra in a smaller page on its side.}}
+\end{document}

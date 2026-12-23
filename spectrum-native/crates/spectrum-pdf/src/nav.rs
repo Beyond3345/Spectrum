@@ -3,10 +3,12 @@
 //! PDFium calls take the engine's open document.
 
 use crate::engine::PdfError;
+use crate::frame::{PageFrame, frame};
 use crate::text::{PageBox, find_all, match_boxes};
 use pdfium_render::prelude::{
     PdfActionType, PdfBookmark, PdfDestination, PdfDestinationViewSettings, PdfDocument, PdfPage,
 };
+use std::collections::HashMap;
 
 /// A place in the PDF: a page (0-based) and, when the PDF names one, a height on it in points
 /// from its top.
@@ -46,37 +48,67 @@ pub struct PdfLink {
 /// Most matches a search marks (2.8's limit).
 pub const MAX_MATCHES: usize = 1000;
 
-fn target(doc: &PdfDocument<'_>, dest: &PdfDestination<'_>) -> Option<PdfTarget> {
+/// The frames of the pages that places are on, each read once.
+struct Frames<'a, 'd> {
+    doc: &'a PdfDocument<'d>,
+    seen: HashMap<i32, Option<PageFrame>>,
+}
+
+impl<'a, 'd> Frames<'a, 'd> {
+    fn new(doc: &'a PdfDocument<'d>) -> Self {
+        Self {
+            doc,
+            seen: HashMap::new(),
+        }
+    }
+
+    fn get(&mut self, index: i32) -> Option<PageFrame> {
+        *self.seen.entry(index).or_insert_with(|| {
+            let page = self.doc.pages().get(index).ok()?;
+            PageFrame::of(&page).ok()
+        })
+    }
+}
+
+fn target(frames: &mut Frames<'_, '_>, dest: &PdfDestination<'_>) -> Option<PdfTarget> {
     let index = dest.page_index().ok()?;
     let page = usize::try_from(index).ok()?;
-    let height = doc.pages().page_size(index).ok()?.height().value;
-    let y = match dest.view_settings().ok()? {
-        PdfDestinationViewSettings::SpecificCoordinatesAndZoom(_, Some(y), _)
-        | PdfDestinationViewSettings::FitPageHorizontallyToWindow(Some(y))
-        | PdfDestinationViewSettings::FitBoundsHorizontallyToWindow(Some(y)) => {
-            Some((height - y.value).max(0.))
+    // on a turned page the way down is the page's own way across
+    let at = match dest.view_settings().ok()? {
+        PdfDestinationViewSettings::SpecificCoordinatesAndZoom(x, Some(y), _) => {
+            Some((x.map_or(0., |x| x.value), y.value))
         }
+        PdfDestinationViewSettings::FitPageHorizontallyToWindow(Some(y))
+        | PdfDestinationViewSettings::FitBoundsHorizontallyToWindow(Some(y)) => Some((0., y.value)),
         PdfDestinationViewSettings::FitPageToRectangle(rect) => {
-            Some((height - rect.top().value).max(0.))
+            let drawn = frames.get(index)?.rect(page, &rect);
+            return Some(PdfTarget {
+                page,
+                y: Some(drawn.y.max(0.)),
+            });
         }
         _ => None,
+    };
+    let y = match at {
+        Some((x, y)) => Some(frames.get(index)?.point(x, y).1.max(0.)),
+        None => None,
     };
     Some(PdfTarget { page, y })
 }
 
-fn bookmark_target(doc: &PdfDocument<'_>, mark: &PdfBookmark<'_>) -> Option<PdfTarget> {
+fn bookmark_target(frames: &mut Frames<'_, '_>, mark: &PdfBookmark<'_>) -> Option<PdfTarget> {
     if let Some(dest) = mark.destination() {
-        return target(doc, &dest);
+        return target(frames, &dest);
     }
     let action = mark.action()?;
     let local = action.as_local_destination_action()?;
-    target(doc, &local.destination().ok()?)
+    target(frames, &local.destination().ok()?)
 }
 
 /// The PDF's bookmarks, depth first; empty when it has none (no hyperref).
 pub(crate) fn outline(doc: &PdfDocument<'_>) -> Vec<OutlineEntry> {
     fn walk(
-        doc: &PdfDocument<'_>,
+        frames: &mut Frames<'_, '_>,
         first: Option<PdfBookmark<'_>>,
         level: usize,
         out: &mut Vec<OutlineEntry>,
@@ -90,44 +122,39 @@ pub(crate) fn outline(doc: &PdfDocument<'_>) -> Vec<OutlineEntry> {
             out.push(OutlineEntry {
                 title: mark.title().unwrap_or_default().trim().to_owned(),
                 level,
-                target: bookmark_target(doc, &mark),
+                target: bookmark_target(frames, &mark),
             });
             if level < 16 {
-                walk(doc, mark.first_child(), level + 1, out);
+                walk(frames, mark.first_child(), level + 1, out);
             }
             next = mark.next_sibling();
         }
     }
     let mut out = Vec::new();
     let first = doc.bookmarks().root();
-    walk(doc, first, 0, &mut out);
+    walk(&mut Frames::new(doc), first, 0, &mut out);
     out
 }
 
-fn page_box(page_index: usize, height: f32, rect: pdfium_render::prelude::PdfRect) -> PageBox {
-    PageBox {
-        page: page_index,
-        x: rect.left().value,
-        y: height - rect.top().value,
-        width: rect.width().value,
-        height: rect.height().value,
-    }
-}
-
 /// A page's links.
-pub(crate) fn links(doc: &PdfDocument<'_>, page: &PdfPage<'_>, index: usize) -> Vec<PdfLink> {
-    let height = page.height().value;
+pub(crate) fn links(
+    doc: &PdfDocument<'_>,
+    page: &PdfPage<'_>,
+    index: usize,
+) -> Result<Vec<PdfLink>, PdfError> {
+    let frame = frame(page, index)?;
+    let mut frames = Frames::new(doc);
     let mut out = Vec::new();
     for link in page.links().iter() {
         let Ok(rect) = link.rect() else { continue };
         let found = if let Some(dest) = link.destination() {
-            target(doc, &dest).map(LinkTarget::Page)
+            target(&mut frames, &dest).map(LinkTarget::Page)
         } else if let Some(action) = link.action() {
             match action.action_type() {
                 PdfActionType::GoToDestinationInSameDocument => action
                     .as_local_destination_action()
                     .and_then(|a| a.destination().ok())
-                    .and_then(|d| target(doc, &d))
+                    .and_then(|d| target(&mut frames, &d))
                     .map(LinkTarget::Page),
                 PdfActionType::Uri => action
                     .as_uri_action()
@@ -143,12 +170,12 @@ pub(crate) fn links(doc: &PdfDocument<'_>, page: &PdfPage<'_>, index: usize) -> 
         };
         if let Some(target) = found {
             out.push(PdfLink {
-                area: page_box(index, height, rect),
+                area: frame.rect(index, &rect),
                 target,
             });
         }
     }
-    out
+    Ok(out)
 }
 
 /// A page's letters with their boxes (generated breaks have none).
@@ -156,7 +183,7 @@ pub(crate) fn page_letters(
     page: &PdfPage<'_>,
     index: usize,
 ) -> Result<crate::select::Letters, PdfError> {
-    let height = page.height().value;
+    let frame = frame(page, index)?;
     let text = page.text().map_err(|e| PdfError::Text {
         page: u32::try_from(index + 1).unwrap_or(u32::MAX),
         detail: e.to_string(),
@@ -165,7 +192,7 @@ pub(crate) fn page_letters(
         .chars()
         .iter()
         .map(|c| {
-            let rect = c.loose_bounds().ok().map(|r| page_box(index, height, r));
+            let rect = c.loose_bounds().ok().map(|r| frame.rect(index, &r));
             (c.unicode_char().unwrap_or(' '), rect)
         })
         .collect())
@@ -182,13 +209,13 @@ pub(crate) fn search_page(
         page: u32::try_from(index + 1).unwrap_or(u32::MAX),
         detail,
     };
-    let height = page.height().value;
+    let frame = frame(page, index)?;
     let text = page.text().map_err(|e| fail(e.to_string()))?;
     let mut chars = Vec::new();
     for c in text.chars().iter() {
         let ch = c.unicode_char().unwrap_or(' ');
         // generated breaks have no box: they still count as white space
-        let rect = c.loose_bounds().ok().map(|r| page_box(index, height, r));
+        let rect = c.loose_bounds().ok().map(|r| frame.rect(index, &r));
         chars.push((ch, rect));
     }
     let letters: Vec<char> = chars.iter().map(|(c, _)| *c).collect();

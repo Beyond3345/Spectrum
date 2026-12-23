@@ -184,3 +184,16 @@ fn text_with_crlf_leaves_the_cursor_at_its_end(cx: &mut TestAppContext) {
     assert_eq!(text(&view, cx), "one\ntwo\n");
     assert_eq!(spans(&view, cx), [(8, 8)]);
 }
+
+/// editor-06: a snippet's fields are where they stand in the text.
+#[gpui::test]
+fn a_snippet_with_crlf_selects_its_fields(cx: &mut TestAppContext) {
+    let (view, cx) = editor("", cx);
+    cx.update(|_, cx| {
+        view.update(cx, |v, cx| {
+            assert!(v.insert_snippet_body("one\r\n${1:two}\r\n", 0..0, cx));
+        });
+    });
+    assert_eq!(text(&view, cx), "one\ntwo\n");
+    assert_eq!(spans(&view, cx), [(4, 7)]);
+}

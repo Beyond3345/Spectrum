@@ -18,9 +18,8 @@ use spectrum_ui::{SpectrumIcon, icon};
 
 use super::{EditorView, LanguageEvent, TypingSettings};
 use crate::{
-    CompletionInsert, CompletionItem, CompletionKind, CompletionRequest, Edit, EditKind, Language,
-    ProjectWords, RankedItem, Selection, SelectionSet, Transaction, complete, merge, rank,
-    shared_start,
+    CompletionInsert, CompletionItem, CompletionKind, CompletionRequest, EditKind, Language,
+    ProjectWords, RankedItem, Transaction, complete, merge, rank, shared_start,
 };
 
 /// Rows the list shows at once.
@@ -366,9 +365,7 @@ impl EditorView {
             return;
         };
         let text = format!("\\{}", &shared[1..]);
-        let tx = Transaction::new(vec![Edit::new(start..head, &text)])
-            .with_selections(SelectionSet::cursor(start + text.len()))
-            .with_kind(EditKind::Insert);
+        let tx = Transaction::replace(start..head, &text).with_kind(EditKind::Insert);
         self.edit_own(tx, cx);
         self.show_completions(false, cx);
     }
@@ -388,18 +385,12 @@ impl EditorView {
         let reopen = item.label.ends_with("{}");
         match &item.insert {
             CompletionInsert::Text(text) => {
-                let tx = Transaction::new(vec![Edit::new(range.clone(), text)])
-                    .with_selections(SelectionSet::cursor(range.start + text.len()))
-                    .with_kind(EditKind::Other);
-                self.edit_own(tx, cx);
+                self.edit_own(Transaction::replace(range.clone(), text), cx);
             }
             CompletionInsert::Snippet(body) => {
                 if !self.insert_snippet_body(body, range.clone(), cx) {
                     // a body the snippet reader refuses goes in as it is
-                    let tx = Transaction::new(vec![Edit::new(range.clone(), body)])
-                        .with_selections(Selection::cursor(range.start + body.len()).into())
-                        .with_kind(EditKind::Other);
-                    self.edit_own(tx, cx);
+                    self.edit_own(Transaction::replace(range.clone(), body), cx);
                 }
             }
         }

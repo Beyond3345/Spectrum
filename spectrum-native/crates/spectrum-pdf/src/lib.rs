@@ -16,6 +16,7 @@ pub mod cache;
 mod colour;
 mod engine;
 mod facts;
+mod frame;
 pub mod layout;
 mod nav;
 mod presentation;
@@ -30,6 +31,7 @@ pub use engine::{
     find_library, page_pixels,
 };
 pub use facts::{FontFacts, PageFacts, PdfFacts};
+pub use frame::PageFrame;
 pub use layout::Zoom;
 pub use nav::{LinkTarget, MAX_MATCHES, OutlineEntry, PdfLink, PdfTarget};
 pub use presentation::PresentationView;

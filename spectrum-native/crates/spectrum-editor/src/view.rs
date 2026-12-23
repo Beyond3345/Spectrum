@@ -378,6 +378,7 @@ impl EditorView {
     ) -> Range<usize> {
         let primary = self.selections.primary().range();
         let doc = self.document.read(cx).buffer().text();
+        let text = &crate::buffer::normalise(text);
         let (range, insert) =
             crate::insert::layout_insert(&doc, primary.start, primary.end, text, layout);
         let start = range.start;
