@@ -178,6 +178,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::ZoteroAllow => "在 Zotero 中允许 Spectrum…",
         Key::ZoteroCiteFrom => "从 Zotero 引用…",
         Key::ZoteroSync => "同步文献集",
+        Key::ZoteroSyncFailed => "未能更新 Zotero 文献集",
         Key::ZoteroDisconnect => "中断连接",
         Key::RefInputPlaceholder => "DOI、arXiv ID、链接或文字",
         Key::RefOnStandardChange => "切换标准时（例如 {from} → {to}）：",

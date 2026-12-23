@@ -182,6 +182,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::ZoteroAllow => "在 Zotero 中允許 Spectrum⋯",
         Key::ZoteroCiteFrom => "從 Zotero 引用⋯",
         Key::ZoteroSync => "同步文獻集",
+        Key::ZoteroSyncFailed => "未能更新 Zotero 文獻集",
         Key::ZoteroDisconnect => "中斷連線",
         Key::RefInputPlaceholder => "DOI、arXiv ID、連結或文字",
         Key::RefOnStandardChange => "切換標準時（例如 {from} → {to}）：",

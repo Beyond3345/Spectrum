@@ -610,3 +610,29 @@ fn the_reference_helper_follows_the_main_documents_setup(cx: &mut TestAppContext
     );
 }
 
+/// The syncs start by themselves (B-311).
+#[gpui_kit::test]
+fn a_zotero_sync_that_fails_says_so_once(cx: &mut TestAppContext) {
+    use spectrum_references::SyncOutcome;
+    let mut t = open(&[("main.tex", TEXT)], cx);
+    let told = |t: &mut Loop<'_>, why: &str| {
+        t.cx.update(|_, cx| {
+            cx.set_global(spectrum_ui::LastNotice(
+                spectrum_core::UserNotice::new("", ""),
+                spectrum_ui::Tone::Info,
+            ));
+        });
+        let outcome = SyncOutcome::Error(why.into());
+        t.update(|w, _, cx| w.zotero_synced(&outcome, cx));
+        t.cx.run_until_parked();
+        t.cx.read(|cx| {
+            let notice = &cx.global::<spectrum_ui::LastNotice>().0;
+            spectrum_ui::notice_message(notice)
+        })
+    };
+    assert_eq!(told(&mut t, "Zotero said no."), "Zotero said no.");
+    assert_eq!(told(&mut t, "Zotero said no."), "", "the same fault again");
+    assert_eq!(told(&mut t, "Disk full."), "Disk full.");
+    t.update(|w, _, cx| w.zotero_synced(&SyncOutcome::Unreachable("closed".into()), cx));
+}
+

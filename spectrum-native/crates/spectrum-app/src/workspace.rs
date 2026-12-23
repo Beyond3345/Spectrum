@@ -112,6 +112,8 @@ pub enum WorkspaceEvent {
     ShowProjects,
     /// The project switcher picked another project, or Home at a folder.
     Switch(crate::switcher::SwitchTo),
+    /// Something done by itself in the background failed: a notice.
+    Failed(UserNotice),
 }
 
 /// Which folders are open in each project's Files tree, kept while the app runs so a project

@@ -48,6 +48,8 @@ pub enum ResearchEvent {
     Cite(Vec<String>),
     /// Entries went into the project's `.bib` (the Zotero collection follows).
     BibWritten { added: Vec<String> },
+    /// A sync of the project's Zotero collection ended.
+    ZoteroSynced(spectrum_references::SyncOutcome),
     /// Show a claim's line.
     Jump { file: String, line: u32 },
     /// Open a project file (a PDF a claim was checked in).

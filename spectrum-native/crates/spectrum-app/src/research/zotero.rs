@@ -230,6 +230,7 @@ impl ResearchPanel {
                     && outcome != SyncOutcome::Off
                 {
                     this.zotero_note = sync_line(&outcome, cx);
+                    cx.emit(ResearchEvent::ZoteroSynced(outcome));
                     cx.notify();
                 }
             });

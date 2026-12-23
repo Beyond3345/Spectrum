@@ -337,6 +337,7 @@ crate::area! {
         ZoteroCiteFrom,
         /// Zotero › sync the project's collection.
         ZoteroSync,
+        ZoteroSyncFailed,
         /// Zotero › forget Zotero's key.
         ZoteroDisconnect,
         /// References › the resolve box's placeholder.
