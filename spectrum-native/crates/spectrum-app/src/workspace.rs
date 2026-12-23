@@ -211,6 +211,11 @@ pub struct WorkspaceView {
     compile_menu: bool,
     /// What the compile menu read from disk when it opened.
     menu_info: compile_settings::MenuInfo,
+    /// How often the folder was scanned, for tests.
+    #[cfg(test)]
+    scans: usize,
+    /// The folder is being scanned, and whether it must be again (`true`): it changed meanwhile.
+    scanning: Option<bool>,
     menu_task: Task<()>,
     /// The project's own compile choices, as kept in its settings file.
     project_compile: serde_json::Map<String, serde_json::Value>,
@@ -518,6 +523,9 @@ impl WorkspaceView {
             review: review::Review::default(),
             compile_menu: false,
             menu_info: compile_settings::MenuInfo::default(),
+            #[cfg(test)]
+            scans: 0,
+            scanning: None,
             menu_task: Task::ready(()),
             project_compile: serde_json::Map::new(),
             chapter_only: false,
@@ -928,8 +936,19 @@ impl WorkspaceView {
     }
 
     /// Rescans the folder off the UI thread (and reads the to-dos again: a pull may have brought others).
+    /// One scan at a time: what is asked during one is answered by a single scan after it, so a pull of a
+    /// thousand files takes a few and an older tree never replaces a newer one.
     pub fn refresh(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(again) = &mut self.scanning {
+            *again = true;
+            return;
+        }
+        self.scanning = Some(false);
         self.todos.store.update(cx, crate::todos::TodoStore::load);
+        #[cfg(test)]
+        {
+            self.scans += 1;
+        }
         let root = self.root.clone();
         let task = cx.spawn_in(window, async move |this, cx| {
             let tree = cx
@@ -939,7 +958,13 @@ impl WorkspaceView {
                     Ok((tree, file_order::read(&root)))
                 })
                 .await;
-            let _ = this.update_in(cx, |this, window, cx| this.set_tree(tree, window, cx));
+            let _ = this.update_in(cx, |this, window, cx| {
+                let again = this.scanning.take() == Some(true);
+                this.set_tree(tree, window, cx);
+                if again {
+                    this.refresh(window, cx);
+                }
+            });
         });
         task.detach();
     }

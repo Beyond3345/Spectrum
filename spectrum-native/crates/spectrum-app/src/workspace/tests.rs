@@ -955,4 +955,5 @@ fn closing_the_project_ends_its_compile(cx: &mut TestAppContext) {
     compile_ends_with(false, cx);
 }
 
+mod files;
 mod panels;
