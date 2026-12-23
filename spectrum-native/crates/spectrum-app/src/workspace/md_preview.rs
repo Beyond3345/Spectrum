@@ -16,7 +16,7 @@ use spectrum_editor::EditorView;
 use spectrum_i18n::editor::Key as T;
 use spectrum_theme::SpectrumTheme;
 use spectrum_ui::{tr, tr_fill};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -30,7 +30,7 @@ pub enum MarkdownPreviewEvent {
 #[derive(Debug, Clone)]
 enum Piece {
     /// Markdown the Assistant's renderer draws.
-    Text(String),
+    Text(Vec<markdown::Block>),
     /// A picture alone in its paragraph: the file (when it is in the project) and its alt text.
     Picture(Option<PathBuf>, String),
     /// A Mermaid block: the picture Spectrum keeps of it, else its code.
@@ -63,13 +63,29 @@ pub struct MarkdownPreview {
     blocks: Vec<Block>,
     scroll: ScrollHandle,
     top_line: usize,
+    /// The document's formulas in its order, each with its block's line.
+    formulas: Vec<(usize, String)>,
+    /// The formulas drawn or being drawn, in `colour`.
     maths: HashMap<String, Maths>,
-    /// Mermaid blocks being drawn (`None`) or that Mermaid couldn't draw (why), by their code.
-    mermaid: HashMap<String, Option<String>>,
+    colour: String,
+    /// How many formulas are being drawn.
+    at_work: usize,
+    /// Mermaid blocks that Mermaid couldn't draw (why), by their code.
+    mermaid: HashMap<String, String>,
+    mermaid_task: Task<()>,
+    /// Mermaid's command line, a process for each picture; a test's stand-in.
+    draw_mermaid: fn(&str) -> Result<Vec<u8>, String>,
+    /// The Mermaid pictures made here, by their code: one the text no longer has goes.
+    drew: Vec<(String, PathBuf)>,
     typst: Option<PathBuf>,
     read_task: Task<()>,
     _subscriptions: Vec<Subscription>,
 }
+
+/// How many formulas are drawn at once.
+const AT_ONCE: usize = 4;
+/// How long typing rests before a changed Mermaid block is drawn.
+const MERMAID_PAUSE: Duration = Duration::from_secs(1);
 
 impl EventEmitter<MarkdownPreviewEvent> for MarkdownPreview {}
 
@@ -218,7 +234,7 @@ fn read_blocks(root: &Path, doc: &Path, text: &str) -> (Meta, Vec<Block>) {
             let tex = slice.trim_matches('$').trim().to_owned();
             Piece::Equation(tex, number.clone())
         } else {
-            Piece::Text(slice)
+            Piece::Text(markdown::parse(&slice))
         };
         // a caption whose line is before this block goes first
         let before: Vec<usize> = captions.keys().copied().filter(|l| *l < line).collect();
@@ -249,6 +265,24 @@ fn read_blocks(root: &Path, doc: &Path, text: &str) -> (Meta, Vec<Block>) {
     (prepared.meta, blocks)
 }
 
+/// Every formula of the blocks: a display one as it is, one in a sentence by its [`markdown::inline_key`].
+fn formulas_of(blocks: &[Block]) -> Vec<(usize, String)> {
+    let mut found = Vec::new();
+    for block in blocks {
+        match &block.piece {
+            Piece::Text(parsed) => {
+                let inline = markdown::inline_maths(parsed);
+                let inline = inline.iter().map(|tex| markdown::inline_key(tex));
+                let all = markdown::display_maths(parsed).into_iter().chain(inline);
+                found.extend(all.map(|tex| (block.line, tex)));
+            }
+            Piece::Equation(tex, _) => found.push((block.line, tex.clone())),
+            _ => {}
+        }
+    }
+    found
+}
+
 impl MarkdownPreview {
     pub fn new(
         root: PathBuf,
@@ -268,8 +302,14 @@ impl MarkdownPreview {
             blocks: Vec::new(),
             scroll: ScrollHandle::new(),
             top_line: 0,
+            formulas: Vec::new(),
             maths: HashMap::new(),
+            colour: String::new(),
+            at_work: 0,
             mermaid: HashMap::new(),
+            mermaid_task: Task::ready(()),
+            draw_mermaid: spectrum_diagram::studios::graphs::mermaid::draw_png,
+            drew: Vec::new(),
             typst,
             read_task: Task::ready(()),
             _subscriptions: vec![follow],
@@ -315,6 +355,11 @@ impl MarkdownPreview {
                     .await;
                 let _ = this.update(cx, |this, cx| {
                     (this.meta, this.blocks) = read;
+                    this.formulas = formulas_of(&this.blocks);
+                    let wanted: HashSet<&str> =
+                        this.formulas.iter().map(|(_, tex)| tex.as_str()).collect();
+                    this.maths.retain(|tex, _| wanted.contains(tex.as_str()));
+                    this.draw_diagrams(first, cx);
                     this.scroll_to_line(this.top_line);
                     cx.notify();
                 });
@@ -346,22 +391,37 @@ impl MarkdownPreview {
         !self.meta.title.is_empty() || !self.meta.authors.is_empty() || !self.meta.date.is_empty()
     }
 
-    /// Draws `tex` once: a display formula, or by its [`markdown::inline_key`] one in a sentence.
-    fn draw_maths(&mut self, tex: &str, colour: &str, cx: &mut Context<Self>) {
-        let key = format!("{colour}{tex}");
-        let (tex, inline) = match tex.strip_prefix('\0') {
-            Some(tex) => (tex, true),
-            None => (tex, false),
-        };
-        if self.maths.contains_key(&key) {
-            return;
+    /// Draws the formulas that aren't yet, a few at a time and those from the editor's top line on first: each
+    /// is a Typst process.
+    fn draw_formulas(&mut self, cx: &mut Context<Self>) {
+        while self.at_work < AT_ONCE {
+            let shown = self.formulas.iter().position(|(l, _)| *l > self.top_line);
+            let (before, after) = self.formulas.split_at(shown.unwrap_or(0));
+            let next = after
+                .iter()
+                .chain(before.iter().rev())
+                .find(|(_, tex)| !self.maths.contains_key(tex));
+            let Some(tex) = next.map(|(_, tex)| tex.clone()) else {
+                break;
+            };
+            self.draw_maths(tex, cx);
         }
+    }
+
+    /// Draws one formula of the list.
+    fn draw_maths(&mut self, key: String, cx: &mut Context<Self>) {
+        let (tex, inline) = match key.strip_prefix('\0') {
+            Some(tex) => (tex.to_owned(), true),
+            None => (key.clone(), false),
+        };
         let Some(typst) = self.typst.clone() else {
             self.maths.insert(key, Maths::Failed);
             return;
         };
         self.maths.insert(key.clone(), Maths::Drawing);
-        let (tex, colour) = (tex.to_owned(), colour.to_owned());
+        self.at_work += 1;
+        let colour = self.colour.clone();
+        let drawn_in = colour.clone();
         let drawing = cx.background_executor().spawn(async move {
             let typst_maths = crate::assistant::maths::tex_to_typst(&tex)
                 .ok_or_else(|| "not translated".to_owned())?;
@@ -383,7 +443,11 @@ impl MarkdownPreview {
                 Err(_) => Maths::Failed,
             };
             let _ = this.update(cx, |this, cx| {
-                this.maths.insert(key, state);
+                this.at_work -= 1;
+                // gone from the text, or for another theme: let go
+                if this.colour == drawn_in && this.maths.contains_key(&key) {
+                    this.maths.insert(key, state);
+                }
                 cx.notify();
             });
         })
@@ -392,39 +456,83 @@ impl MarkdownPreview {
 }
 
 impl MarkdownPreview {
-    /// Draws a Mermaid block without a kept picture once, into the picture a compile keeps.
-    fn draw_mermaid_block(&mut self, code: &str, cx: &mut Context<Self>) {
-        if self.mermaid.contains_key(code) {
+    /// Draws the Mermaid blocks without a kept picture, one after another, into the pictures a compile keeps:
+    /// at once when the document opens, else after a pause in the typing. A picture made here whose block has
+    /// changed since is removed (a compile draws it again if another document has it).
+    fn draw_diagrams(&mut self, first: bool, cx: &mut Context<Self>) {
+        let codes: HashSet<&str> = self
+            .blocks
+            .iter()
+            .filter_map(|b| match &b.piece {
+                Piece::Mermaid(_, code) => Some(code.as_str()),
+                _ => None,
+            })
+            .collect();
+        self.mermaid.retain(|code, _| codes.contains(code.as_str()));
+        let gone: Vec<PathBuf> = self
+            .drew
+            .extract_if(.., |(code, _)| !codes.contains(code.as_str()))
+            .map(|(_, picture)| picture)
+            .collect();
+        let undrawn: Vec<String> = self
+            .blocks
+            .iter()
+            .filter_map(|b| match &b.piece {
+                Piece::Mermaid(None, code) if !self.mermaid.contains_key(code) => {
+                    Some(code.clone())
+                }
+                _ => None,
+            })
+            .collect();
+        if gone.is_empty() && undrawn.is_empty() {
+            self.mermaid_task = Task::ready(());
             return;
         }
-        self.mermaid.insert(code.to_owned(), None);
-        let picture = mermaid_picture(&self.root, code);
-        let (source, keep) = (code.to_owned(), picture.clone());
-        let drawing = cx.background_executor().spawn(async move {
-            spectrum_diagram::studios::graphs::mermaid::draw_png(&source)
-                .and_then(|png| spectrum_core::write_atomic(&keep, &png).map_err(|e| e.to_string()))
-        });
-        let code = code.to_owned();
-        cx.spawn(async move |this, cx| {
-            let drawn = drawing.await;
-            let _ = this.update(cx, |this, cx| {
-                match drawn {
-                    Ok(()) => {
-                        this.mermaid.remove(&code);
-                        for block in &mut this.blocks {
-                            if matches!(&block.piece, Piece::Mermaid(None, c) if *c == code) {
-                                block.piece = Piece::Mermaid(Some(picture.clone()), code.clone());
+        let (root, draw) = (self.root.clone(), self.draw_mermaid);
+        self.mermaid_task = cx.spawn(async move |this, cx| {
+            let background = cx.background_executor().clone();
+            background
+                .spawn(async move {
+                    for picture in gone {
+                        let _ = std::fs::remove_file(picture);
+                    }
+                })
+                .await;
+            if !first {
+                background.timer(MERMAID_PAUSE).await;
+            }
+            for code in undrawn {
+                let picture = mermaid_picture(&root, &code);
+                let (source, keep) = (code.clone(), picture.clone());
+                let drawn = background
+                    .spawn(async move {
+                        draw(&source).and_then(|png| {
+                            spectrum_core::write_atomic(&keep, &png).map_err(|e| e.to_string())
+                        })
+                    })
+                    .await;
+                let kept = this.update(cx, |this, cx| {
+                    match drawn {
+                        Ok(()) => {
+                            for block in &mut this.blocks {
+                                if matches!(&block.piece, Piece::Mermaid(None, c) if *c == code) {
+                                    block.piece =
+                                        Piece::Mermaid(Some(picture.clone()), code.clone());
+                                }
                             }
+                            this.drew.push((code, picture));
+                        }
+                        Err(why) => {
+                            this.mermaid.insert(code, why);
                         }
                     }
-                    Err(why) => {
-                        this.mermaid.insert(code, Some(why));
-                    }
+                    cx.notify();
+                });
+                if kept.is_err() {
+                    break;
                 }
-                cx.notify();
-            });
-        })
-        .detach();
+            }
+        });
     }
 }
 
@@ -433,44 +541,12 @@ impl Render for MarkdownPreview {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.global::<SpectrumTheme>().clone();
         let colour = crate::assistant::hex_of(theme.text);
-        // every formula in view is drawn once
-        let mut wanted: Vec<String> = Vec::new();
-        let parsed: Vec<Option<Vec<markdown::Block>>> = self
-            .blocks
-            .iter()
-            .map(|b| match &b.piece {
-                Piece::Text(text) => {
-                    let blocks = markdown::parse(text);
-                    wanted.extend(markdown::display_maths(&blocks));
-                    wanted.extend(
-                        markdown::inline_maths(&blocks)
-                            .iter()
-                            .map(|tex| markdown::inline_key(tex)),
-                    );
-                    Some(blocks)
-                }
-                Piece::Equation(tex, _) => {
-                    wanted.push(tex.clone());
-                    None
-                }
-                _ => None,
-            })
-            .collect();
-        for tex in &wanted {
-            self.draw_maths(tex, &colour, cx);
+        if self.colour != colour {
+            self.colour = colour;
+            self.maths.clear();
         }
-        let undrawn: Vec<String> = self
-            .blocks
-            .iter()
-            .filter_map(|b| match &b.piece {
-                Piece::Mermaid(None, code) => Some(code.clone()),
-                _ => None,
-            })
-            .collect();
-        for code in &undrawn {
-            self.draw_mermaid_block(code, cx);
-        }
-        let maths = |tex: &str| match self.maths.get(&format!("{colour}{tex}")) {
+        self.draw_formulas(cx);
+        let maths = |tex: &str| match self.maths.get(tex) {
             Some(Maths::Ready(image, size)) => MathsView::Image(image.clone(), *size),
             _ => MathsView::Source,
         };
@@ -522,21 +598,21 @@ impl Render for MarkdownPreview {
                     .into_any_element(),
             );
         }
-        for (ix, (block, parsed)) in self.blocks.iter().zip(parsed).enumerate() {
+        for (ix, block) in self.blocks.iter().enumerate() {
             let line = block.line;
-            let body: AnyElement = match (&block.piece, parsed) {
-                (Piece::Text(_), Some(blocks)) => div()
+            let body: AnyElement = match &block.piece {
+                Piece::Text(blocks) => div()
                     .flex()
                     .flex_col()
                     .gap(px(6.))
                     .children(markdown::render(
                         &format!("md-{ix}"),
-                        &blocks,
+                        blocks,
                         &theme,
                         &maths,
                     ))
                     .into_any_element(),
-                (Piece::Picture(Some(path), _) | Piece::Mermaid(Some(path), _), _) => div()
+                Piece::Picture(Some(path), _) | Piece::Mermaid(Some(path), _) => div()
                     .flex()
                     .justify_center()
                     .child(
@@ -546,7 +622,7 @@ impl Render for MarkdownPreview {
                             .object_fit(ObjectFit::Contain),
                     )
                     .into_any_element(),
-                (Piece::Picture(None, alt), _) => div()
+                Piece::Picture(None, alt) => div()
                     .p(px(12.))
                     .rounded(px(10.))
                     .border_1()
@@ -558,7 +634,7 @@ impl Render for MarkdownPreview {
                         alt.clone()
                     })
                     .into_any_element(),
-                (Piece::Mermaid(None, code), _) => div()
+                Piece::Mermaid(None, code) => div()
                     .flex()
                     .flex_col()
                     .gap(px(4.))
@@ -576,12 +652,12 @@ impl Render for MarkdownPreview {
                             .text_size(px(11.))
                             .text_color(theme.text_tertiary)
                             .child(match self.mermaid.get(code) {
-                                Some(Some(why)) => tr_fill(cx, T::MdMermaidFailed, &[("why", why)]),
+                                Some(why) => tr_fill(cx, T::MdMermaidFailed, &[("why", why)]),
                                 _ => tr(cx, T::MdMermaidDrawing).to_owned(),
                             }),
                     )
                     .into_any_element(),
-                (Piece::Equation(tex, number), _) => div()
+                Piece::Equation(tex, number) => div()
                     .flex()
                     .items_center()
                     .child(div().flex_1().min_w_0().children(markdown::render(
@@ -597,8 +673,7 @@ impl Render for MarkdownPreview {
                             .child(format!("({number})")),
                     )
                     .into_any_element(),
-                (Piece::Caption(text), _) => caption(text.clone()).into_any_element(),
-                (Piece::Text(_), None) => div().into_any_element(),
+                Piece::Caption(text) => caption(text.clone()).into_any_element(),
             };
             children.push(
                 div()
@@ -657,6 +732,114 @@ impl Render for MarkdownPreview {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::workspace::tests::open;
+    use gpui_kit::TestAppContext;
+
+    /// workspace-30: with a stand-in for Typst.
+    #[cfg(unix)]
+    #[gpui_kit::test]
+    fn formulas_are_drawn_a_few_at_a_time_and_old_ones_let_go(cx: &mut TestAppContext) {
+        let formulas = |n: std::ops::Range<usize>| {
+            n.map(|n| format!("$$ x_{{{n}}} $$"))
+                .collect::<Vec<_>>()
+                .join("\n\n")
+        };
+        let mut t = open(&[("notes.md", &formulas(0..40))], cx);
+        let typst = t.root.join("typst.sh");
+        std::fs::write(
+            &typst,
+            "#!/bin/sh\ncat > /dev/null\necho '<svg width=\"9pt\" height=\"9pt\"></svg>'\n",
+        )
+        .unwrap();
+        let mode = std::os::unix::fs::PermissionsExt::from_mode(0o755);
+        std::fs::set_permissions(&typst, mode).unwrap();
+        let editor = t.update(|w, _, _| w.editor()).unwrap();
+        let root = t.root.clone();
+        let preview = t.cx.update(|window, cx| {
+            let preview = cx
+                .new(|cx| MarkdownPreview::new(root, "notes.md".into(), &editor, Some(typst), cx));
+            let shown = preview.clone();
+            window.replace_root(cx, |window, cx| {
+                gpui_kit::base::Root::new(shown, window, cx)
+            });
+            preview
+        });
+        let drawn = |p: &MarkdownPreview| {
+            p.maths
+                .values()
+                .filter(|m| matches!(m, Maths::Ready(..)))
+                .count()
+        };
+        let seen = preview.clone();
+        t.wait("the text", move |_, cx| !seen.read(cx).formulas.is_empty());
+        t.cx.update(|_, cx| {
+            preview.update(cx, |p, cx| {
+                p.maths.clear();
+                p.draw_formulas(cx);
+                assert!(
+                    p.at_work > 0 && p.at_work <= AT_ONCE,
+                    "{} at once",
+                    p.at_work
+                );
+            });
+        });
+        let seen = preview.clone();
+        t.wait("the formulas", move |_, cx| drawn(seen.read(cx)) == 40);
+        // the text has two of them left
+        t.update(|w, _, cx| {
+            super::super::documents::replace_text(&w.docs[0].document, &formulas(0..2), cx);
+        });
+        let seen = preview.clone();
+        t.wait("the old formulas to go", move |_, cx| {
+            seen.read(cx).maths.len() == 2
+        });
+    }
+
+    /// workspace-30
+    #[gpui_kit::test]
+    fn a_diagram_being_typed_leaves_no_pictures(cx: &mut TestAppContext) {
+        let block = |end: &str| format!("```mermaid\ngraph TD; A-->{end}\n```\n");
+        let mut t = open(&[("notes.md", &block("B"))], cx);
+        let editor = t.update(|w, _, _| w.editor()).unwrap();
+        let root = t.root.clone();
+        let preview = t.cx.update(|window, cx| {
+            let preview = cx.new(|cx| {
+                let mut p = MarkdownPreview::new(root, "notes.md".into(), &editor, None, cx);
+                p.draw_mermaid = |_| Ok(b"png".to_vec());
+                p
+            });
+            let shown = preview.clone();
+            window.replace_root(cx, |window, cx| {
+                gpui_kit::base::Root::new(shown, window, cx)
+            });
+            preview
+        });
+        let has = |p: &MarkdownPreview, end: &str| {
+            let end = format!("-->{end}");
+            p.blocks
+                .iter()
+                .any(|b| matches!(&b.piece, Piece::Mermaid(Some(_), code) if code.ends_with(&end)))
+        };
+        let seen = preview.clone();
+        t.wait("the first picture", move |_, cx| has(seen.read(cx), "B"));
+        for end in ["Be", "Bee", "Beef"] {
+            t.update(|w, _, cx| {
+                super::super::documents::replace_text(&w.docs[0].document, &block(end), cx);
+            });
+            // longer than a pause between words
+            for _ in 0..30 {
+                t.cx.run_until_parked();
+                t.cx.executor().advance_clock(Duration::from_millis(10));
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        }
+        let seen = preview.clone();
+        t.wait("the last picture", move |_, cx| has(seen.read(cx), "Beef"));
+        let kept = std::fs::read_dir(t.root.join(".spectrum/mermaid"))
+            .unwrap()
+            .count();
+        assert_eq!(kept, 1, "pictures nothing names stay");
+    }
 
     #[test]
     fn blocks_keep_their_source_lines_and_figures() {
