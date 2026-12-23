@@ -202,6 +202,11 @@ impl SettingsView {
                             )));
                         }
                         match followed.shared {
+                            _ if followed.skill_failure.is_some() => tr_fill(
+                                cx,
+                                S::CantSync,
+                                &[("error", &followed.skill_failure.unwrap_or_default())],
+                            ),
                             Some(true) => tr(cx, S::SyncedUpToDate).to_owned(),
                             Some(false) => tr(cx, S::SyncNotShared).to_owned(),
                             None => String::new(),
