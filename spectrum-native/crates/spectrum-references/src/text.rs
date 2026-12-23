@@ -256,7 +256,8 @@ fn greek_entity(name: &str) -> Option<String> {
         .map(|(c, _)| c.to_string())
 }
 
-/// HTML entities decoded (`&amp;`, `&#8211;`, `&uuml;`); an unknown one stays as written.
+/// HTML entities decoded (`&amp;`, `&#8211;`, `&uuml;`); an unknown one stays as written, and so does one
+/// without its semicolon unless a space follows (a link's `&reg=2`).
 pub fn decode_entities(value: &str) -> String {
     let mut out = String::with_capacity(value.len());
     let mut rest = value;
@@ -267,6 +268,7 @@ pub fn decode_entities(value: &str) -> String {
             .char_indices()
             .take(32)
             .find(|(_, c)| !(c.is_ascii_alphanumeric() || *c == '#'))
+            .filter(|(_, c)| *c == ';' || c.is_whitespace())
             .map(|(i, _)| i);
         if let Some((e, v)) = end.and_then(|e| entity(&tail[..e]).map(|v| (e, v))) {
             out.push_str(&v);

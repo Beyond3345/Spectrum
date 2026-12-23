@@ -138,7 +138,7 @@ static PROCEEDINGS: LazyLock<Regex> = LazyLock::new(|| {
     )
 });
 static NUMBERING: LazyLock<Regex> = LazyLock::new(|| re(r"^\s*(?:\[\d+\]|\(\d+\)|\d+\.)\s+"));
-static URL_IN: LazyLock<Regex> = LazyLock::new(|| re(r"https?://\S+"));
+static URL_IN: LazyLock<Regex> = LazyLock::new(|| re(r"https?://[^\s，。；：、！？」』】》”’]+"));
 static LINKS: LazyLock<Regex> = LazyLock::new(|| {
     re(
         r"(?i)\s*(?:\[Online\]\.?\s*)?(?:(?:Retrieved from|Available(?: at)?:?)\s*)?(?:https?://\S+|doi:\s*\S+)",

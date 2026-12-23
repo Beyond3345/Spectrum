@@ -154,3 +154,39 @@ fn labels_and_applies_editions() {
     assert_eq!(next.key, "Cormen2022");
     assert_eq!(next.get("isbn"), "9780262046305");
 }
+
+/// references-26
+#[test]
+fn a_date_in_chinese_is_written_as_it_is() {
+    for date in ["民國109年", "二〇二〇"] {
+        let entry = format_entry(&draft("article", &[("date", date)]), Style::default());
+        assert!(entry.contains(date) && !entry.contains("year"), "{entry}");
+    }
+}
+
+/// references-24
+#[test]
+fn specials_are_escaped_once_and_never_in_a_key_or_a_link() {
+    for name in [
+        "crossref", "xref", "xdata", "ids", "related", "entryset", "Crossref",
+    ] {
+        assert_eq!(tex_value(name, "smith_2020"), "smith_2020", "{name}");
+    }
+    for (typed, written) in [
+        ("R&D in 50% of #1 a_b", r"R\&D in 50\% of \#1 a\_b"),
+        (
+            r"See \url{https://x.test/a_b?c=1&d#e} & more",
+            r"See \url{https://x.test/a_b?c=1&d#e} \& more",
+        ),
+        (
+            r"\href{https://x.test/a_b}{a_b}",
+            r"\href{https://x.test/a_b}{a\_b}",
+        ),
+        ("$a_b$ & c_d", r"$a_b$ \& c\_d"),
+        (r"\$5 & \$6", r"\$5 \& \$6"),
+        (r"One \\& two", r"One \\\& two"),
+    ] {
+        assert_eq!(tex_value("note", typed), written);
+        assert_eq!(tex_value("note", written), written, "escaped twice");
+    }
+}

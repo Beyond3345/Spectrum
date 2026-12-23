@@ -134,3 +134,62 @@ fn reads_isbns_and_ris() {
     );
     assert_eq!(recs[0].issued, vec![2019]);
 }
+
+/// references-25
+#[test]
+fn a_doi_or_link_ends_where_chinese_text_does() {
+    for (line, doi) in [
+        ("参见10.1038/nature14539。", "10.1038/nature14539"),
+        (
+            "王小明（2015）。深度學習。https://doi.org/10.1038/nature14539。",
+            "10.1038/nature14539",
+        ),
+        ("（doi：10.1145/3065386），另見下文", "10.1145/3065386"),
+        ("「10.1145/3065386」", "10.1145/3065386"),
+        ("10.1145/3065386等", "10.1145/3065386"),
+        (
+            "10.1002/(SICI)1097(199805)49:6<693::AID-ASI4>3.0.CO;2-O",
+            "10.1002/(SICI)1097(199805)49:6<693::AID-ASI4>3.0.CO;2-O",
+        ),
+    ] {
+        let item = detect_input(line);
+        assert_eq!(
+            (item.kind, item.id.as_str()),
+            (ItemKind::Doi, doi),
+            "{line}"
+        );
+    }
+    assert_eq!(detect_input("x10.1038/nature14539").kind, ItemKind::Query);
+    let ids: Vec<_> = split_lines("10.1038/nature14539，10.1145/3065386。")
+        .into_iter()
+        .map(|i| i.id)
+        .collect();
+    assert_eq!(ids, ["10.1038/nature14539", "10.1145/3065386"]);
+    assert_eq!(
+        detect_input("見https://x.test/a。另見").id,
+        "https://x.test/a"
+    );
+    assert_eq!(
+        detect_input("https://zh.wikipedia.org/wiki/王小明（作家）").id,
+        "https://zh.wikipedia.org/wiki/王小明（作家）"
+    );
+    assert_eq!(
+        classify_line("書名，ISBN：978-0-262-04630-5。").kind,
+        ItemKind::Isbn
+    );
+}
+
+/// references-26
+#[test]
+fn an_isbn_in_other_digits_is_none() {
+    for raw in [
+        "９７８-0",
+        "二〇二〇",
+        "12345678é",
+        "9780262é4630",
+        "é23456789",
+    ] {
+        assert_eq!(isbn_of(raw), "", "{raw}");
+    }
+    assert_eq!(classify_line("ISBN ٩٧٨٠٢٦٢٠٤٦").kind, ItemKind::Query);
+}

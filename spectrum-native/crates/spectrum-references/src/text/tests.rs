@@ -104,3 +104,15 @@ fn decodes_entities_and_folds() {
     assert_eq!(without_comments("a % b\nc \\% d"), "a \nc \\% d");
     assert_eq!(match_brace("x{a{b}c}d", 1), Some(7));
 }
+
+/// references-24: a link's `&reg=2` is no ®.
+#[test]
+fn an_entity_without_its_semicolon_is_not_read_in_a_link() {
+    let url = "https://x.test/?a=1&reg=2&copy=3&sect_id=4&amp=5";
+    assert_eq!(clean_text(url), url);
+    assert_eq!(
+        clean_text("https://x.test/?a=1&amp;b=2"),
+        "https://x.test/?a=1&b=2"
+    );
+    assert_eq!(clean_text("Tom &amp Jerry"), "Tom & Jerry");
+}
