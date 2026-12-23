@@ -620,3 +620,63 @@ async fn a_doi_that_redirects_to_this_computer_is_not_followed() {
         "the local service was asked"
     );
 }
+
+/// references-10: a title and a year are shared by many works, so the author must agree too.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pasted_citation_never_takes_another_authors_work() {
+    let lecun = json!({ "type": "article-journal", "title": "Deep learning", "author": [{"family": "LeCun", "given": "Yann"}], "issued": { "date-parts": [[2015]] }, "container-title": "Nature", "DOI": "10.1038/nature14539" });
+    let doc = lecun.to_string();
+    let server = Server::start(move |req| match req.path.as_str() {
+        "/crossref/works" => {
+            let mut item = lecun.clone();
+            item["title"] = json!(["Deep learning"]);
+            reply_json(200, &json!({ "message": { "items": [item] } }).to_string())
+        }
+        "/doi/10.1038/nature14539" => text(200, "application/vnd.citationstyles.csl+json", &doc),
+        p if p.ends_with("/search.json") => reply_json(200, r#"{"docs":[{"key":"/works/OL1W","title":"Linear Algebra","author_name":["Serge Lang"],"isbn":["9780387964126"]}]}"#),
+        p if p.ends_with("/api/books") => reply_json(200, r#"{"ISBN:9780387964126":{"title":"Linear Algebra","authors":[{"name":"Serge Lang"}],"publishers":[{"name":"Springer"}],"publish_date":"2010"}}"#),
+        _ => text(404, "text/plain", "nope"),
+    })
+    .await;
+    let resolver = Resolver::new(Http::new(Endpoints::local(&server.base)));
+    let dir = project(&[("main.tex", "\\bibliography{refs}")]);
+    let one = async |input: &str| {
+        let out = resolve_references(&resolver, dir.path(), input, "", None, true)
+            .await
+            .unwrap();
+        let r = out.results.into_iter().next().unwrap();
+        (r.verified, r.draft.unwrap())
+    };
+    let (sure, draft) = one("LeCun, Y. (2015). Deep learning. Nature, 521(7553), 436–444.").await;
+    assert_eq!((sure, draft.get("doi")), (true, "10.1038/nature14539"));
+    let (sure, draft) =
+        one("Schmidhuber, J. (2015). Deep learning. Scholarpedia, 10(11), 32832.").await;
+    assert_eq!((sure, draft.get("doi")), (false, ""));
+    assert_eq!(draft.get("author"), "Schmidhuber, J.");
+    let (sure, draft) = one("Lang, S. (2010). Linear algebra (3rd ed.). Springer.").await;
+    assert_eq!((sure, draft.get("isbn")), (true, "9780387964126"));
+    let (sure, draft) = one("Shilov, G. (2010). Linear algebra (3rd ed.). Dover.").await;
+    assert_eq!((sure, draft.get("isbn")), (false, ""));
+}
+
+/// references-11: Crossref lists a book's chapters under its ISBN as well.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_isbn_gives_the_book_not_its_first_chapter() {
+    let server = Server::start(|req| match req.path.as_str() {
+        "/crossref/works" => {
+            let item = |kind: &str, title: &str| json!({ "type": kind, "title": [title], "author": [{"family": "Ang", "given": "A."}], "publisher": "P", "issued": { "date-parts": [[2019]] }, "ISBN": ["9780387964126"] });
+            let only_chapters = req.q("filter").contains("9780262033848");
+            let mut items = vec![item("book-chapter", "Front Matter")];
+            if !only_chapters {
+                items.push(item("monograph", "The Whole Book"));
+            }
+            reply_json(200, &json!({ "message": { "items": items } }).to_string())
+        }
+        _ => text(404, "text/plain", "nope"),
+    })
+    .await;
+    let resolver = Resolver::new(Http::new(Endpoints::local(&server.base)));
+    let found = resolver.record_from_isbn("9780387964126").await.unwrap();
+    assert_eq!(found.record.title, "The Whole Book");
+    assert!(resolver.record_from_isbn("9780262033848").await.is_err());
+}

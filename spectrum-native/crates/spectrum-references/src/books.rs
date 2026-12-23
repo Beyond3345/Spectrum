@@ -6,7 +6,9 @@ use std::sync::LazyLock;
 use regex::Regex;
 use serde_json::Value;
 
-use crate::csl::{Record, parse_name, str_of, year_issued, year_of};
+use crate::csl::{
+    BOOK_TYPES, Record, identity_of, parse_name, same_author, str_of, year_issued, year_of,
+};
 use crate::detect::isbn_of;
 use crate::entry::Edition;
 use crate::error::RefError;
@@ -163,10 +165,20 @@ impl Resolver {
                             .and_then(google_books_record)
                     }),
                 _ => self
-                    .json_or_none(&format!("{}/works?filter=isbn:{isbn}&rows=1", e.crossref))
+                    .json_or_none(&format!(
+                        "{}/works?filter=isbn:{isbn}{}&rows=20",
+                        e.crossref,
+                        BOOK_TYPES
+                            .iter()
+                            .map(|t| format!(",type:{t}"))
+                            .collect::<String>()
+                    ))
                     .await
-                    .and_then(|v| crossref_items(&v).into_iter().next())
-                    .filter(|r| !r.title.is_empty()),
+                    .and_then(|v| {
+                        crossref_items(&v)
+                            .into_iter()
+                            .find(|r| BOOK_TYPES.contains(&r.kind.as_str()) && !r.title.is_empty())
+                    }),
             };
             let Some(found) = found else { continue };
             match record.as_mut() {
@@ -416,16 +428,22 @@ impl Resolver {
         Ok(editions)
     }
 
-    /// A formatted citation checked online: the work Crossref has under the same title (and year), a book's ISBN
+    /// A formatted citation checked online: the work Crossref has under the same title, first author
+    /// and year, a book's ISBN
     /// from the book search, or else the citation as it reads.
     pub(crate) async fn verify_citation(&self, parsed: &Record, input: &str) -> FoundRecord {
         let want = normalise_title(&parsed.title);
         let year = year_of(parsed);
-        let same_title = |rec: &Record| normalise_title(&clean_text(&rec.title)) == want;
+        let author = identity_of(parsed).first_author;
+        // many works share a title: one by another first author is never taken for the one cited
+        let fits = |rec: &Record| {
+            normalise_title(&clean_text(&rec.title)) == want
+                && same_author(&author, &identity_of(rec).first_author) != Some(false)
+        };
         if let Ok(hits) = self.search_crossref(input).await
-            && let Some(hit) = hits.iter().find(|r| {
-                same_title(r) && (year.is_empty() || year_of(r).is_empty() || year_of(r) == year)
-            })
+            && let Some(hit) = hits
+                .iter()
+                .find(|r| fits(r) && (year.is_empty() || year_of(r) == year))
             && let Ok(record) = self.record_from_doi(&hit.doi).await
         {
             return FoundRecord {
@@ -449,7 +467,7 @@ impl Resolver {
             .collect::<Vec<_>>()
             .join(" ");
             if let Ok(books) = self.search_books(&q).await
-                && let Some(book) = books.iter().find(|b| same_title(&b.rec))
+                && let Some(book) = books.iter().find(|b| fits(&b.rec))
                 && let Ok(found) = self.record_from_isbn(&book.isbn).await
             {
                 // the edition pasted stands; the book found gives its ISBN when its year agrees

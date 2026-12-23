@@ -737,7 +737,8 @@ pub(crate) fn same_author(a: &str, b: &str) -> Option<bool> {
     Some(sorted(a) == sorted(b) || long.starts_with(short) || long.ends_with(short))
 }
 
-const BOOK_TYPES: &[&str] = &["book", "monograph", "edited-book", "reference-book"];
+/// The types of a whole book; a chapter carries its book's ISBN as well.
+pub(crate) const BOOK_TYPES: &[&str] = &["book", "monograph", "edited-book", "reference-book"];
 
 /// What a record is known by, as [`crate::dedupe::bib_identity`] has it for an entry.
 pub fn identity_of(rec: &Record) -> crate::dedupe::Identity {
