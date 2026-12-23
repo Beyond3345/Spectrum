@@ -46,6 +46,63 @@ fn another_english_changes_the_spelling_check(cx: &mut TestAppContext) {
     t.wait("the American check", |w, _| !marked(w));
 }
 
+/// workspace-23
+#[gpui_kit::test]
+fn a_long_list_in_logs_lays_out_only_what_shows(cx: &mut TestAppContext) {
+    let mut t = open(&[("main.tex", "x\n")], cx);
+    t.update(|w, window, cx| {
+        let diagnostics = (1..=3000).map(|line| spectrum_compile::Diagnostic {
+            path: Some("main.tex".into()),
+            line: Some(line),
+            column: None,
+            severity: spectrum_compile::Severity::Warning,
+            message: "Overfull".into(),
+            kind: spectrum_compile::DiagnosticKind::BadBox,
+            context: None,
+        });
+        w.set_diagnostics(diagnostics.collect());
+        w.set_tools_tab(spectrum_theme::ToolsTab::Logs, window, cx);
+        w.set_tools_open(true, cx);
+    });
+    t.cx.run_until_parked();
+    assert!(t.cx.debug_bounds("log-row-0").is_some(), "the first shows");
+    assert!(
+        t.cx.debug_bounds("log-row-2999").is_none(),
+        "one far below isn't laid out"
+    );
+}
+
+/// A language server that marks the first three letters of each text it is given or told of.
+const SERVER: &str = r#"
+import json, sys
+def send(m):
+    b = json.dumps(m).encode()
+    sys.stdout.buffer.write(b"Content-Length: %d\r\n\r\n" % len(b) + b)
+    sys.stdout.buffer.flush()
+while True:
+    n = 0
+    while True:
+        line = sys.stdin.buffer.readline()
+        if not line: sys.exit(0)
+        if not line.strip(): break
+        if line.lower().startswith(b"content-length:"): n = int(line.split(b":")[1])
+    m = json.loads(sys.stdin.buffer.read(n))
+    way = m.get("method", "")
+    if way == "initialize": send({"jsonrpc": "2.0", "id": m["id"], "result": {"capabilities": {}}})
+    elif way in ("textDocument/didOpen", "textDocument/didChange"):
+        at = {"start": {"line": 0, "character": 0}, "end": {"line": 0, "character": 3}}
+        send({"jsonrpc": "2.0", "method": "textDocument/publishDiagnostics", "params": {
+            "uri": m["params"]["textDocument"]["uri"],
+            "diagnostics": [{"range": at, "message": way.split("/")[1]}]}})
+    elif "id" in m: send({"jsonrpc": "2.0", "id": m["id"], "result": None})
+"#;
+
+fn server_said(w: &super::WorkspaceView, what: &str) -> bool {
+    w.docs[0].marks.lsp.iter().any(
+        |m| matches!(&m.note, crate::workspace::marks::Note::Message(message) if message == what),
+    )
+}
+
 /// workspace-22
 #[cfg(unix)]
 #[gpui_kit::test]

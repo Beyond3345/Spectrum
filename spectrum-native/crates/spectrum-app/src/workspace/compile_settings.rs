@@ -385,12 +385,13 @@ impl WorkspaceView {
                     let notice = UserNotice::new(tr(cx, K::CmCouldntExport), detail);
                     show_notice(window, cx, &notice, Tone::Error);
                     if !outcome.diagnostics.is_empty() {
-                        this.diagnostics = outcome.diagnostics;
-                        this.log = format!(
+                        this.locate_task = gpui_kit::Task::ready(());
+                        this.set_diagnostics(outcome.diagnostics);
+                        this.set_log(format!(
                             "Export: {label}\nDocument: {}\n\n{}",
                             main.display(),
                             outcome.log
-                        );
+                        ));
                         for ix in 0..this.docs.len() {
                             this.mark_compile(ix, cx);
                         }

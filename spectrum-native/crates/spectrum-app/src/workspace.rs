@@ -232,6 +232,9 @@ pub struct WorkspaceView {
     raw_log: bool,
     /// Whether the Logs list shows interpreted error messages (true) or original TeX messages.
     log_interpreted: bool,
+    log_lines: logs::LogLines,
+    /// Finds the last compile's diagnostics' exact places.
+    locate_task: Task<()>,
     /// The maths and figure previews.
     previews: preview::Previews,
     pdf: Entity<PdfPanel>,
@@ -535,6 +538,8 @@ impl WorkspaceView {
             log_filter: logs::LogFilter::All,
             raw_log: false,
             log_interpreted: true,
+            log_lines: logs::LogLines::default(),
+            locate_task: Task::ready(()),
             previews: preview::Previews::default(),
             pdf,
             pdf_doc: None,
@@ -673,6 +678,7 @@ impl WorkspaceView {
         let recheck = checks(&self.settings) != checks(&settings);
         if self.settings.interpret_log_errors != settings.interpret_log_errors {
             self.log_interpreted = settings.interpret_log_errors;
+            self.list_logs();
         }
         self.settings = settings;
         self.composers_use_settings(cx);
