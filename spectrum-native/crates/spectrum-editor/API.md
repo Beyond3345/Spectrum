@@ -82,7 +82,7 @@ the crate; the ledger links here.
   wait for it: `editor::SuggestCompletion`, `spectrum::SaveCheckpoint`, `spectrum::CompileOpenDocument`,
   `spectrum::ToggleAssistant`, `spectrum::CheckGrammar` (name a new action so and its key binds). Settings helpers (11a):
   `shortcut(id)`, `shortcut_key(overrides, id, mac)`, `canonical`, `format_shortcut` (⇧⌘K / Ctrl+Shift+K), `to_keystrokes`
-  (GPUI), `from_keystroke` (recording), `shortcut_problem(binding, id, overrides, mac)` (2.8's messages), `fixed_shortcuts(mac)`.
+  (GPUI), `from_keystroke` (recording), `shortcut_problem(binding, id, overrides, mac)` (2.8's messages), `fixed_shortcuts(mac)` (Ctrl+Tab and Ctrl+Shift+Tab among them).
 - Vim and Emacs (2e): `KeyMode::{Standard, Vim, Emacs}` is a global (`KeyMode::from_settings`); every `EditorView` holds a
   keystroke interceptor that, when its editor is focused, turns keys into its own commands before the key bindings
   (`src/vim.rs` is a pure state machine answering ops; Emacs is a table in `view/modal.rs`). `vim_mode() -> Option<VimMode>`;

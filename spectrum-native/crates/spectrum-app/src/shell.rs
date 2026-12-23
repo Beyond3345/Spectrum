@@ -372,7 +372,7 @@ pub fn commands(locale: Locale) -> Vec<Command> {
             SpectrumIcon::AllProjects.into(),
             Tint::Plain,
             Box::new(NewProject),
-            &[ScreenKind::Home, ScreenKind::Workspace],
+            &[ScreenKind::Home],
         ),
         appearance(K::CmdLightAppearance, Box::new(UseLightAppearance)),
         appearance(K::CmdDarkAppearance, Box::new(UseDarkAppearance)),

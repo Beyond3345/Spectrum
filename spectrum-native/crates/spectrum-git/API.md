@@ -33,4 +33,4 @@ the crate; the ledger links here.
   `default_machine_name`, `system_names`, `known_machine_names(root, data_dir)` (for telling conflicted copies);
   `move_here(..) -> Moved { root, files, left_in, left }` (a sync app's folder copied into the projects folder, every file checked).
 - `SettingsRepo::new(data_dir, github, login, author, Machine)`: `sync(own_skills)`, `sync_personas(&[Value])`, `sync_skills`.
-- `GitError` (Display = user copy, `.notice()`, `.is_waiting()`); https for libgit2 is our reqwest transport (`transport.rs`).
+- `GitError` (Display = user copy, `.notice()`, `.is_waiting()`; `InSyncFolder`: a cloud app syncs the folder); https for libgit2 is our reqwest transport (`transport.rs`).
