@@ -121,11 +121,11 @@ impl WorkspaceView {
                 .ok()
                 .and_then(|v| v.as_str().map(str::to_owned)),
             todos,
-            open_texts: self
+            open: self
                 .docs
                 .iter()
                 .filter(|d| !d.deleted)
-                .map(|d| (slashed(&d.rel), d.document.read(cx).buffer().text()))
+                .map(|d| (slashed(&d.rel), d.document.clone()))
                 .collect(),
         }
     }

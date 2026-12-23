@@ -2,15 +2,18 @@
 //! view): headings, paragraphs with emphasis, code and links, lists, quotes, tables, code blocks
 //! highlighted by the editor's grammars, and display maths drawn once to an image.
 
+use std::cell::RefCell;
 use std::ops::Range;
+use std::rc::Rc;
 
 use gpui_kit::{
     AnyElement, FontStyle, FontWeight, HighlightStyle, InteractiveText, IntoElement, ParentElement,
     SharedString, StrikethroughStyle, Styled, StyledText, UnderlineStyle, div, prelude::*, px,
 };
 use pulldown_cmark::{Event, HeadingLevel, Options, Parser, Tag, TagEnd};
-use spectrum_editor::{Buffer, HighlightRole, Language, Syntax};
+use spectrum_editor::{Buffer, HighlightRole, HighlightSpan, Language, Syntax};
 use spectrum_theme::{SpectrumTheme, editor_font_family};
+use crate::memo::{Memo, memo};
 
 /// How a stretch of a paragraph looks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -483,20 +486,37 @@ fn fence_language(lang: &str) -> Option<Language> {
     }
 }
 
+thread_local! {
+    static PARSED: Memo<Rc<[Block]>> = RefCell::default();
+    static CODE: Memo<Rc<[HighlightSpan]>> = RefCell::default();
+}
+
+/// [`parse`], kept between redraws.
+pub(crate) fn parsed(text: &str) -> Rc<[Block]> {
+    memo(&PARSED, text, || parse(text).into())
+}
+
+/// A code block's spans, kept between redraws: each needs a syntax tree of its own.
+fn code_spans(lang: &str, text: &str) -> Rc<[HighlightSpan]> {
+    let Some(language) = fence_language(lang) else {
+        return Rc::default();
+    };
+    memo(&CODE, (lang, text), || {
+        let buffer = Buffer::from_text(text);
+        let mut syntax = Syntax::new(language, &buffer);
+        syntax.parse(&buffer);
+        syntax.highlight(&buffer, 0..buffer.len_lines()).into()
+    })
+}
+
 fn code_highlights(
     lang: &str,
     text: &str,
     theme: &SpectrumTheme,
 ) -> Vec<(Range<usize>, HighlightStyle)> {
-    let Some(language) = fence_language(lang) else {
-        return Vec::new();
-    };
     let c = theme.editor();
-    let buffer = Buffer::from_text(text);
-    let syntax = Syntax::new(language, &buffer);
-    syntax
-        .highlight(&buffer, 0..buffer.len_lines())
-        .into_iter()
+    code_spans(lang, text)
+        .iter()
         .map(|span| {
             use HighlightRole as R;
             let colour = match span.role {
@@ -509,7 +529,7 @@ fn code_highlights(
                 _ => c.foreground,
             };
             (
-                span.range,
+                span.range.clone(),
                 HighlightStyle {
                     color: Some(colour),
                     ..HighlightStyle::default()
@@ -723,6 +743,17 @@ mod tests {
             matches!(&blocks[5], Block::Table { head, rows } if head.len() == 2 && rows[0][1].text == "2")
         );
         assert_eq!(display_maths(&blocks), vec!["\\frac{a}{b}".to_owned()]);
+    }
+
+    /// panels-19
+    #[test]
+    fn a_text_drawn_again_is_not_parsed_again() {
+        let text = "Some *text*.\n\n```latex\n\\section{A}\n```\n";
+        assert!(Rc::ptr_eq(&parsed(text), &parsed(text)));
+        assert_eq!(&*parsed(text), parse(text).as_slice());
+        let code = || code_spans("latex", "\\section{A}\nWords \\emph{x}.\n");
+        assert_ne!(code().len(), 0);
+        assert!(Rc::ptr_eq(&code(), &code()));
     }
 
     #[test]

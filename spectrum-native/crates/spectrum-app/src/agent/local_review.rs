@@ -3,6 +3,9 @@
 //! the workspace (a "Before AI changes" checkpoint before the first), a binary file's bytes too; a file settled whole becomes the base of
 //! the agent's copy, applied or rejected, so the agent goes on from there (AG34).
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use gpui_kit::{
     AnyElement, AppContext as _, Context, FontWeight, IntoElement, ParentElement, SharedString,
     Styled, div, prelude::*, px,
@@ -16,6 +19,7 @@ use super::hunks::{self, Choice};
 use super::panel::{AgentPanel, AgentPanelEvent, ApplyRequest, Write};
 use super::transcript::Item;
 use super::view::{Tone, button};
+use crate::memo::{Memo, memo};
 
 /// One file under review: what is left of its change, and the file as it is now.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -42,6 +46,16 @@ impl LocalFile {
             &self.original,
             self.current.as_deref().unwrap_or_default(),
             &self.proposed,
+        )
+    }
+
+    /// [`Self::review`] as it is drawn, kept between redraws.
+    fn shown(&self) -> Rc<hunks::Review> {
+        thread_local!(static KEPT: Memo<Rc<hunks::Review>> = RefCell::default());
+        memo(
+            &KEPT,
+            (&self.original, &self.current, &self.proposed),
+            || Rc::new(self.review()),
         )
     }
 
@@ -103,7 +117,7 @@ impl AgentPanel {
     /// Review: the changes taken apart, against the open files' text, the others read off the UI thread.
     pub(super) fn local_review_open(&mut self, cx: &mut Context<Self>) {
         let changes = self.local.changes.clone();
-        let texts = (self.context)(cx).open_texts;
+        let texts = (self.context)(cx).open_texts(cx);
         let root = self.root.clone();
         cx.spawn(async move |this, cx| {
             let files = cx
@@ -488,7 +502,7 @@ impl AgentPanel {
                 .child(tr(cx, T::LocalReviewKeys)),
         );
         for (fi, f) in files.iter().enumerate() {
-            let r = f.review();
+            let r = f.shown();
             let (added, removed) = hunks::count(&r.hunks);
             let head = div()
                 .px(px(10.))
@@ -653,7 +667,7 @@ fn local_places(files: &[LocalFile]) -> Vec<(usize, usize)> {
             let n = if file.deleted || file.binary.is_some() {
                 1
             } else {
-                file.review().hunks.len().max(1)
+                file.shown().hunks.len().max(1)
             };
             (0..n).map(move |h| (f, h))
         })

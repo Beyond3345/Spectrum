@@ -20,7 +20,7 @@ impl AgentPanel {
 
     fn read_tray(&mut self, cx: &mut Context<Self>) {
         let open = thread::open_changes(&self.thread.messages);
-        let texts = (self.context)(cx).open_texts;
+        let texts = (self.context)(cx).open_texts(cx);
         let root = self.root.clone();
         self.tray_task = cx.spawn(async move |this, cx| {
             let changes = cx

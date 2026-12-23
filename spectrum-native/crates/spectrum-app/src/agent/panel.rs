@@ -17,6 +17,7 @@ use serde_json::Value;
 use spectrum_ai::agent::{Model, Picture};
 use spectrum_ai::{CancellationToken, Effort, EffortLevel};
 use spectrum_core::UserNotice;
+use spectrum_editor::SharedDocument;
 use spectrum_ui::i18n::agents::Key as T;
 use spectrum_ui::input::{InputEvent, TextareaState};
 use spectrum_ui::tr;
@@ -41,8 +42,20 @@ pub struct AgentContext {
     pub engine: Option<String>,
     /// The project's open to-dos, as the agent reads them.
     pub todos: Vec<Value>,
-    /// The open files' text, which is the file as it is now for the review.
-    pub open_texts: HashMap<String, String>,
+    /// The open files, whose text is the file as it is now for the review.
+    pub open: Vec<(String, Entity<SharedDocument>)>,
+}
+
+impl AgentContext {
+    /// Each open file's text: a copy of them all, so read when a review needs it, not to draw the panel.
+    pub fn open_texts(&self, cx: &App) -> HashMap<String, String> {
+        let text = |d: &Entity<SharedDocument>| d.read(cx).buffer().text();
+        self.open
+            .iter()
+            .map(|(p, d)| (p.clone(), text(d)))
+            .collect()
+    }
+
 }
 
 pub type AgentContextFn = Rc<dyn Fn(&App) -> AgentContext>;
