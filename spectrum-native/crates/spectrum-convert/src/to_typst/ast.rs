@@ -3,12 +3,12 @@
 //! out between SPXPIECESTART and SPXPIECEEND lines.
 
 use serde_json::{Map, Value, json};
+use typst_syntax::is_id_continue;
 
 use super::context::Ctx;
 use super::maths::maths;
 use super::re::{exec, g, re, test};
 use super::state::State;
-use super::typst_label;
 use crate::js::{json_string, trim};
 
 pub(crate) fn raw(text: &str) -> Value {
@@ -43,6 +43,17 @@ fn tight(blocks: &Value) -> Value {
     }
 }
 
+/// Whether a node's text would carry on the name of a label straight before it.
+fn carries_on(node: &Value) -> bool {
+    let text = match kind(node) {
+        Some("Str") => node["c"].as_str(),
+        Some("RawInline") => node["c"][1].as_str(),
+        _ => None,
+    };
+    text.and_then(|t| t.trim_start_matches(['.', ':']).chars().next())
+        .is_some_and(is_id_continue)
+}
+
 struct Walker<'a> {
     st: &'a State,
     ctx: &'a mut Ctx,
@@ -69,19 +80,15 @@ impl Walker<'_> {
                 out.push(self.walk(item));
             }
         }
-        // @label straight before a letter, digit or the like would take it into its name; Typst
-        // leaves a full stop or colon out of the label only at its end
+        // @label straight before a letter or digit of any script would take it into its name
         for i in 0..out.len().saturating_sub(1) {
             let label = out[i]["c"][1].as_str().unwrap_or("");
             if kind(&out[i]) == Some("RawInline")
-                && test(re!(r"^@[^\s\[]+$"), label)
-                && kind(&out[i + 1]) == Some("Str")
-                && test(
-                    re!(r"^(?:[A-Za-z0-9_-]|[.:][A-Za-z0-9_])"),
-                    out[i + 1]["c"].as_str().unwrap_or(""),
-                )
+                && carries_on(&out[i + 1])
+                && let Some(last) = exec(re!(r"(?:^| )@([^\s\[]+)$"), label)
             {
-                out[i] = raw(&format!("#ref(<{}>)", &label[1..]));
+                let before = &label[..label.len() - g(&last, 1).len() - 1];
+                out[i] = raw(&format!("{before}#ref(<{}>)", g(&last, 1)));
             }
         }
         Value::Array(out)
@@ -178,7 +185,7 @@ impl Walker<'_> {
             inlines.push(raw(&format!("{} ", "=".repeat(level))));
             inlines.extend(self.walked(&c[2]));
             if !id.is_empty() && self.ctx.has_label(id) {
-                inlines.push(raw(&format!(" <{}>", typst_label(id))));
+                inlines.push(raw(&format!(" <{}>", self.ctx.labels.typst(id))));
             }
         }
         vec![json!({ "t": "Para", "c": inlines })]
@@ -226,7 +233,13 @@ impl Walker<'_> {
             .filter(|t| !t.is_empty())
             .map(|t| {
                 if self.ctx.has_label(t) {
-                    format!("@{}", typst_label(t))
+                    let name = self.ctx.labels.typst(t);
+                    // Typst leaves a full stop or colon out of the label at its end
+                    if name.ends_with(['.', ':']) {
+                        format!("#ref(<{name}>)")
+                    } else {
+                        format!("@{name}")
+                    }
                 } else {
                     "??".to_owned()
                 }

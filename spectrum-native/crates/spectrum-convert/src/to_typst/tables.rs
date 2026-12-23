@@ -1,11 +1,11 @@
 //! A LaTeX table read into the table tool's model (2.8's `tableRecord`, `tabularModel`,
 //! `columnSpec` and `tableRows`).
 
-use super::blocks::{command_in, label_in, piece, without};
+use super::blocks::{caption_piece, command_in, figure_record, label_in, piece, rest_of, without};
 use super::context::Ctx;
 use super::re::{self, all, exec, g, re, span, test};
 use super::some_label;
-use super::state::{BlockKind, Figure, Layout, State, Table, Tabular};
+use super::state::{BlockKind, State, Table, Tabular};
 use crate::floats::{TableEnv, TableLines, TableMerge, TableModel, TablePartRule, table_edges};
 use crate::js::trim;
 use crate::latex_read::{
@@ -420,15 +420,9 @@ pub(crate) fn table_record(env: &Env, st: &mut State, ctx: &mut Ctx) -> BlockKin
         environments(&format!("\\begin{{{name}}}{body}\\end{{{name}}}"), &names)
     };
     if tabulars.is_empty() {
-        return BlockKind::Figure(Box::new(Figure {
-            placement: placed,
-            caption: None,
-            label: None,
-            layout: Layout::Content {
-                content: piece(st, ctx, body, true),
-                table: true,
-            },
-        }));
+        let mut figure = figure_record(&env.body, st, ctx);
+        figure.table = true;
+        return BlockKind::Figure(Box::new(figure));
     }
     if let Some(second) = tabulars.get(1) {
         ctx.note(
@@ -460,10 +454,19 @@ pub(crate) fn table_record(env: &Env, st: &mut State, ctx: &mut Ctx) -> BlockKin
         Some(label) => some_label(Some(label)),
         None => tables.iter().find_map(|t| t.label.clone()),
     };
+    if float || env.name == "threeparttable" {
+        let cut: Vec<_> = environments(&own, &["tablenotes"])
+            .iter()
+            .map(|e| (e.start, e.end))
+            .collect();
+        if let Some(rest) = rest_of(&own, &cut, st) {
+            notes.push((String::new(), piece(st, ctx, &rest, true)));
+        }
+    }
     BlockKind::Table(Box::new(Table {
         float: float || caption.is_some(),
         placement: placed,
-        caption: caption.map(|c| piece(st, ctx, &c, false)),
+        caption: caption.map(|c| caption_piece(st, ctx, &c)),
         tables,
         label,
         notes,

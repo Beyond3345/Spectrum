@@ -34,6 +34,10 @@ pub(crate) use prepare::prepare_latex;
 pub(crate) use regions::mark_latex_input;
 pub(crate) use state::State;
 
+use std::collections::BTreeSet;
+
+use typst_syntax::is_id_continue;
+
 use crate::js::{fixed, number, trim};
 use crate::service::unknown::xcolor;
 use facts::Colour;
@@ -92,18 +96,69 @@ pub(crate) const TEXT_COMMANDS: [&str; 7] =
 /// The names typed before a reference, `Figure~\ref{fig:x}`, which Typst prints itself.
 pub(crate) const REFERENCE_NAMES: &str = r"\b(?:Figures?|Fig\.|Tables?|Sections?|Chapters?|Equations?|Eqs?\.|Listings?|Algorithms?|Appendix|Theorems?|Lemmas?|Definitions?|Examples?)";
 
-/// A Typst label for a LaTeX one: letters, digits and _ : . - only.
-pub(crate) fn typst_label(name: &str) -> String {
-    trim(name)
+/// A LaTeX label with only what a Typst one takes: letters and digits of any script, _ : . and -.
+fn plain_label(name: &str) -> String {
+    let mut out: String = trim(name)
         .chars()
         .map(|c| {
-            if c.is_ascii_alphanumeric() || matches!(c, '_' | ':' | '.' | '-') {
-                c.to_string()
+            if is_id_continue(c) || matches!(c, ':' | '.') {
+                c
             } else {
-                "-".repeat(c.len_utf16())
+                '-'
             }
         })
-        .collect()
+        .collect();
+    if out.starts_with([':', '.']) {
+        out.insert(0, '-');
+    }
+    out
+}
+
+/// The document's labels by the name each has in Typst, no two the same: one whose name had to
+/// change into another's, or into a source's key, takes a number.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Labels(Vec<(String, String)>);
+
+impl Labels {
+    pub(crate) fn new(labels: &[String], keys: &BTreeSet<String>) -> Self {
+        let mut names: Vec<(usize, String)> = Vec::new();
+        let mut taken = keys.clone();
+        // a name that stays as it is comes first
+        let (same, changed): (Vec<_>, Vec<_>) = labels
+            .iter()
+            .enumerate()
+            .partition(|(_, l)| plain_label(l) == **l);
+        for (place, label) in same.into_iter().chain(changed) {
+            let plain = plain_label(label);
+            let name = std::iter::once(plain.clone())
+                .chain((2..).map(|n| format!("{plain}-{n}")))
+                .find(|name| !taken.contains(name))
+                .unwrap_or(plain);
+            taken.insert(name.clone());
+            names.push((place, name));
+        }
+        names.sort_unstable();
+        let names = names.into_iter().map(|(_, name)| name);
+        Self(labels.iter().cloned().zip(names).collect())
+    }
+
+    pub(crate) fn has(&self, label: &str) -> bool {
+        self.0.iter().any(|(l, _)| l == label)
+    }
+
+    /// A label's name in Typst.
+    pub(crate) fn typst(&self, label: &str) -> String {
+        let label = trim(label);
+        self.0
+            .iter()
+            .find(|(l, _)| l == label)
+            .map_or_else(|| plain_label(label), |(_, name)| name.clone())
+    }
+
+    /// Every label's name in Typst.
+    pub(crate) fn names(&self) -> Vec<String> {
+        self.0.iter().map(|(_, name)| name.clone()).collect()
+    }
 }
 
 /// A label that is there: 2.8 took an empty one for none.

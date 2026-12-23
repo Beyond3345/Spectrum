@@ -8,7 +8,7 @@ use super::context::Ctx;
 use super::facts::Colour;
 use super::re::{exec, g, opt, re, replace, rewrite, span, test};
 use super::state::State;
-use super::{typst_colour, typst_label};
+use super::typst_colour;
 use crate::js::trim;
 use crate::latex_read::{brace_arg, optional_arg};
 use crate::maths::house_maths;
@@ -266,10 +266,10 @@ fn math(tex: &str, block: bool, st: &State, ctx: &mut Ctx) -> Value {
     }
 }
 
-fn labelled(node: Value, group: &[Line]) -> Vec<Value> {
+fn labelled(node: Value, group: &[Line], ctx: &Ctx) -> Vec<Value> {
     let mut out = vec![node];
     if let Some(label) = group.iter().find_map(|l| l.label.as_ref()) {
-        out.push(raw(&format!(" <{}>", typst_label(label))));
+        out.push(raw(&format!(" <{}>", ctx.labels.typst(label))));
     }
     out
 }
@@ -321,7 +321,7 @@ pub(crate) fn maths(display: bool, tex: &str, st: &State, ctx: &mut Ctx) -> Vec<
     }
     ctx.equations = true;
     if count == 1 {
-        return labelled(math(&join(&lines), true, st, ctx), &lines);
+        return labelled(math(&join(&lines), true, st, ctx), &lines, ctx);
     }
     // Typst numbers a whole equation, so each numbered line becomes one, with the unnumbered
     // lines before it
@@ -349,7 +349,7 @@ pub(crate) fn maths(display: bool, tex: &str, st: &State, ctx: &mut Ctx) -> Vec<
         if i > 0 {
             out.push(raw("\n"));
         }
-        out.extend(labelled(math(&join(group), true, st, ctx), group));
+        out.extend(labelled(math(&join(group), true, st, ctx), group, ctx));
     }
     out
 }

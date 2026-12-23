@@ -85,6 +85,11 @@ fn flagged(n: usize, st: &State) -> Option<(&'static str, String, usize)> {
                 .any(|m| !test(rule, g(m, 1)))
                 .then_some(("titlepage", original, line))
         }
+        BlockKind::Algorithm(algorithm) if algorithm.source.is_some() => {
+            let names = ["algorithm", "algorithm*", "algorithmic"];
+            let (original, line) = latex_original(n, st, &names)?;
+            Some(("unknown-environment", original, line))
+        }
         BlockKind::Table(_) => {
             let (original, line) = latex_original(n, st, &TABLES)?;
             approximated_latex(&mask_comments(&original)).then_some((

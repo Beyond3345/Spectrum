@@ -13,7 +13,7 @@ use crate::service::checks::{
 };
 use crate::service::compile::{ConvertOptions, compile_scratch, typst_query};
 use crate::to_typst::re::{all, g, opt, re, replace, span};
-use crate::to_typst::{REFERENCE_NAMES, typst_label};
+use crate::to_typst::{Labels, REFERENCE_NAMES};
 
 /// What the checks of a LaTeX to Typst conversion need, kept so they can run again on a copy of
 /// the new project whose files have changed since (as the AI tidying asks).
@@ -28,7 +28,7 @@ pub(crate) struct Recheck {
     pub theorems: Vec<String>,
     /// A report or a book, whose top-level sections are chapters.
     pub report: bool,
-    pub labels: Vec<String>,
+    pub labels: Labels,
     pub bib_keys: BTreeSet<String>,
     pub unknown_text: Vec<String>,
     pub title_text: Option<String>,
@@ -162,7 +162,7 @@ impl Recheck {
         let typst = typst_whole(files);
         let code = without_raw(&typst);
         let mut label_names: Vec<String> = Vec::new();
-        for m in all(re!(r"(?<![(\w])<([A-Za-z0-9_:.-]+)>"), &code) {
+        for m in all(re!(r"(?<![(\w])<([\p{L}\p{M}\p{N}_:.-]+)>"), &code) {
             if !label_names.iter().any(|l| l == g(&m, 1)) {
                 label_names.push(g(&m, 1).to_owned());
             }
@@ -172,7 +172,7 @@ impl Recheck {
         } else {
             None
         };
-        let source_labels: Vec<String> = self.labels.iter().map(|l| typst_label(l)).collect();
+        let source_labels = self.labels.names();
         let missing: Vec<String> = source_labels
             .iter()
             .filter(|label| match &found {
@@ -191,11 +191,16 @@ impl Recheck {
             &self.whole,
         )
         .iter()
-        .flat_map(|m| g(m, 1).split(',').map(typst_label).collect::<Vec<_>>())
+        .flat_map(|m| {
+            g(m, 1)
+                .split(',')
+                .map(|l| self.labels.typst(l))
+                .collect::<Vec<_>>()
+        })
         .filter(|target| !target.is_empty())
         .collect();
         let uses: Vec<String> = all(
-            re!(r"(?<![\p{L}\p{N}\\])@([A-Za-z0-9_:.-]*[A-Za-z0-9_-])|#ref\(<([^>]+)>"),
+            re!(r"(?<!\\)@([\p{L}\p{M}\p{N}_:.-]*[\p{L}\p{M}\p{N}_-])|#ref\(<([^>]+)>"),
             &code,
         )
         .iter()

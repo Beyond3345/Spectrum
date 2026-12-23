@@ -28,7 +28,7 @@ use crate::regions::{RegionFile, finish_regions, region_note};
 use crate::tex::{dirname, inline_inputs, project_files, safe_join};
 use crate::to_typst::re::{all, g, re, replace_first, test};
 use crate::to_typst::{
-    Ctx, QueueItem, State, assemble_typst, ast_to_typst, counterparts, latex_facts,
+    Ctx, Labels, QueueItem, State, assemble_typst, ast_to_typst, counterparts, latex_facts,
     picture_document, prepare_latex, typst_definitions, typst_preamble,
 };
 use crate::typst_read::expression_end;
@@ -355,7 +355,6 @@ pub async fn latex_to_typst(
     // what the whole document has, \input and \include files too
     let whole = counterparts(&inline_inputs(root, doc, true));
     let mut ctx = Ctx::new(facts);
-    ctx.labels = labels_of(&whole);
     ctx.files = files;
     ctx.main_dir = main_dir;
     let dirs = [ctx.main_dir.clone(), String::new()];
@@ -378,6 +377,7 @@ pub async fn latex_to_typst(
     }
     let bib_text = bib_texts.join("\n\n");
     ctx.bib_keys = bib_keys(&bib_text).into_iter().collect();
+    ctx.labels = Labels::new(&labels_of(&whole), &ctx.bib_keys);
     ctx.queue.push(QueueItem {
         src: doc.to_owned(),
         out: crate::to_typst::typ_path(doc),

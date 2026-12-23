@@ -8,7 +8,7 @@ use super::maths::typst_maths;
 use super::prepare::prepare_latex;
 use super::re::{re, test};
 use super::state::{BlockKind, Layout};
-use super::typst_colour;
+use super::{Labels, typst_colour};
 
 #[test]
 fn the_maths_rules_spectrum_adds_to_tex2typst() {
@@ -62,7 +62,7 @@ fn the_pre_pass_holds_each_house_construct_for_pandoc_with_units_in_maths_as_tex
     assert_eq!(facts.margin.as_deref(), Some("25mm"));
     assert_eq!(facts.language, Some(("en", "AU")));
     let mut ctx = Ctx::new(facts);
-    ctx.labels = vec!["fig:line".to_owned(), "thm:e".to_owned()];
+    ctx.labels = Labels::new(&["fig:line".to_owned(), "thm:e".to_owned()], &ctx.bib_keys);
     let prepared = prepare_latex(&source, &mut ctx, "main.tex", true);
     let (input, state) = (prepared.input, prepared.state);
     assert!(
@@ -130,6 +130,36 @@ fn mhchem_formulas_become_typst_text_subscripts_charges_and_arrows_upright() {
         None,
         "a formula with a command keeps its text another way"
     );
+}
+
+#[test]
+fn a_size_after_centering_is_read() {
+    let source = "\\begin{document}\\begin{table}\\centering\\small\\begin{tabular}{l}a\\end{tabular}\nSource\\end{table}\\end{document}";
+    let input = prepare_latex(source, &mut Ctx::default(), "main.tex", true).input;
+    assert!(
+        !input.contains("centering") && input.contains("Source"),
+        "{input}"
+    );
+}
+
+#[test]
+fn labels_keep_letters_of_any_script_and_stay_apart() {
+    let labels: Vec<String> = ["sec:引言", "eq:a/b", "eq:a+b", "eq:a-b", "smith", "a b."]
+        .map(str::to_owned)
+        .to_vec();
+    let names = Labels::new(&labels, &std::iter::once("smith".to_owned()).collect());
+    assert_eq!(
+        names.names(),
+        [
+            "sec:引言",
+            "eq:a-b-2",
+            "eq:a-b-3",
+            "eq:a-b",
+            "smith-2",
+            "a-b."
+        ]
+    );
+    assert_eq!(names.typst(" eq:a/b "), "eq:a-b-2");
 }
 
 #[test]

@@ -36,10 +36,20 @@ pub(crate) enum Graphic {
     },
 }
 
-/// One panel of a figure: a sub-figure or a minipage.
-#[derive(Debug, Clone, PartialEq)]
+impl Graphic {
+    pub(crate) fn size(&self) -> Option<&ImageSize> {
+        let (Self::Picture { size, .. } | Self::Standalone { size, .. } | Self::Image { size, .. }) =
+            self;
+        size.as_ref()
+    }
+}
+
+/// One panel of a figure: a sub-figure, a minipage or a picture.
+#[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct Panel {
-    pub graphic: Option<Graphic>,
+    pub graphics: Vec<Graphic>,
+    /// What else it has, a piece.
+    pub text: Option<usize>,
     pub top: bool,
     pub centre: bool,
     pub caption: Option<usize>,
@@ -65,11 +75,8 @@ pub(crate) enum Layout {
         panels: Vec<Panel>,
         columns: usize,
     },
-    /// Anything else (text, a box), a piece; table: a table float with no tabular.
-    Content {
-        content: usize,
-        table: bool,
-    },
+    /// Anything else (text, a box), a piece.
+    Content(usize),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -77,6 +84,10 @@ pub(crate) struct Figure {
     pub placement: String,
     pub caption: Option<usize>,
     pub label: Option<String>,
+    /// What is under it to read, a source line, each a piece.
+    pub notes: Vec<usize>,
+    /// A table float with no tabular.
+    pub table: bool,
     pub layout: Layout,
 }
 
@@ -128,6 +139,10 @@ pub(crate) struct Listing {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Algorithm {
+    /// Whether it is a float, not pseudocode in the text.
+    pub float: bool,
+    /// Pseudocode in commands the converter doesn't know, as its LaTeX.
+    pub source: Option<String>,
     pub placement: String,
     pub caption: Option<usize>,
     pub label: Option<String>,

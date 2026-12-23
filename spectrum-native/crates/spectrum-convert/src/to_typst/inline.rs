@@ -8,7 +8,7 @@ use super::chemistry::chemistry_typst;
 use super::context::Ctx;
 use super::re::{self, Caps, all, g, re, replace, rewrite, span, test};
 use super::state::{BlockKind, State};
-use super::{LOOKS, REFERENCE_NAMES, SIZE_NAMES, TODAY, size_of, typst_colour, typst_label};
+use super::{LOOKS, REFERENCE_NAMES, SIZE_NAMES, TODAY, size_of, typst_colour};
 use crate::floats::typst_markup;
 use crate::js::{json_string, number, trim};
 use crate::latex_read::{
@@ -26,12 +26,19 @@ pub(crate) fn inline_pass(text: &str, st: &mut State, ctx: &mut Ctx) -> String {
     let out = references(&out, st, ctx);
     let out = plain_lists(&out);
     let out = styled_groups(&out, st, false);
-    let out = sizes(&out, st);
+    let out = sizes(&apart(&out), st);
     let out = looks(&out, st);
     let out = colours(&out, st, ctx);
     let out = chemistry(&out, st);
-    let out = tidy(&out);
+    let out = tidy(&apart(&out));
     page_commands(&out, st, ctx)
+}
+
+/// A token straight after a command, `\centering\small`, kept out of the command's name.
+fn apart(text: &str) -> String {
+    replace(re!(r"(\\[A-Za-z]+?)(?=SPX[A-Z]\d+X)"), text, |m| {
+        format!("{} ", g(m, 1))
+    })
 }
 
 /// siunitx's quantities, each as text and as maths, as the Typst style writes a quantity in prose
@@ -138,7 +145,7 @@ fn references(text: &str, st: &mut State, ctx: &mut Ctx) -> String {
         let text = if ctx.has_label(trim(&arg.arg)) {
             st.inline(&format!(
                 "#ref(<{}>, form: \"page\")",
-                typst_label(&arg.arg)
+                ctx.labels.typst(&arg.arg)
             ))
         } else {
             "??".to_owned()

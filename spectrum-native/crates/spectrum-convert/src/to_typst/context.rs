@@ -4,6 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use super::Labels;
 use super::facts::Facts;
 use super::re::{re, replace_first, test};
 use super::state::State;
@@ -61,8 +62,7 @@ pub(crate) enum Standalone {
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Ctx {
     pub facts: Facts,
-    /// The document's labels, in the order found.
-    pub labels: Vec<String>,
+    pub labels: Labels,
     pub bib_keys: BTreeSet<String>,
     /// What the Typst uses of the house preamble: algorithm, subfigure, code, appendix, proof,
     /// solution and `theorem:name`.
@@ -116,7 +116,7 @@ impl Ctx {
     }
 
     pub(crate) fn has_label(&self, label: &str) -> bool {
-        self.labels.iter().any(|l| l == label)
+        self.labels.has(label)
     }
 
     /// A file of the project by name, looked for in each folder in turn.
