@@ -2,6 +2,7 @@
 //! regressions the 3.1 audit found (its ids are beside each test).
 
 use super::*;
+use crate::studios::kit::num;
 use serde_json::json;
 
 /// A drawing as its file, opened.
@@ -929,6 +930,55 @@ fn a_coordinate_typed_by_hand_gives_way_when_its_point_is_moved() {
         "{}",
         session.code()
     );
+}
+
+/// diagram-b-24
+#[test]
+fn a_place_typed_another_way_moves_the_point() {
+    let at = |session: &Session, key: &str| {
+        let point = &session.drawing().unwrap().model()["points"][1];
+        point[key].as_f64().unwrap()
+    };
+    for (place, x, y) in [
+        ("30:4", 3.4641, 2.),
+        ("90:2cm", 0., 2.),
+        ("1cm,2", 1., 2.),
+        ("15 mm, -1in", 1.5, -2.54),
+        ("2*2,{sqrt(2)}", 4., 1.41421),
+        ("1e1,2", 10., 2.),
+    ] {
+        let mut session = vectors();
+        let typed_line = format!("\\coordinate (A) at ({place});");
+        typed(&mut session, "\\coordinate (A) at (4,1);", &typed_line);
+        let near = |a: f64, b: f64| (a - b).abs() < 1e-4;
+        let (now_x, now_y) = (at(&session, "x"), at(&session, "y"));
+        assert!(
+            near(now_x, x) && near(now_y, y),
+            "{place}: {now_x}, {now_y}"
+        );
+        assert!(session.code().contains(&typed_line), "{}", session.code());
+        moved(&mut session, "v2", 4., -8.);
+        assert_eq!(lines_with(&session, "\\coordinate (A)"), 1);
+        let (x, y) = (at(&session, "x"), at(&session, "y"));
+        let written = format!("\\coordinate (A) at ({},{});", num(x), num(y));
+        assert!(
+            session.code().contains(&written),
+            "{written}\n{}",
+            session.code()
+        );
+    }
+    // what the canvas can't work out stays the code's, and says so
+    for place in ["{4*cos(30)},2", "$(O)+(1,1)$", "O", "1em,2"] {
+        let mut session = vectors();
+        let typed_line = format!("\\coordinate (A) at ({place});");
+        typed(&mut session, "\\coordinate (A) at (4,1);", &typed_line);
+        assert!(near_four(at(&session, "x")), "{place}");
+        assert_eq!(session.raw_lines(), 1, "{place}");
+    }
+}
+
+fn near_four(x: f64) -> bool {
+    (x - 4.).abs() < 1e-9
 }
 
 /// diagram-b-23

@@ -215,9 +215,25 @@ fn both_changed(was: &[&str], mine: &[&str], new: &[&str]) -> String {
     if kept * 2 < was_words.iter().filter(|token| word(token)).count() {
         return mine;
     }
-    merge3(&was_words, &mine_words, &new_words, |_, _, new| {
+    let merged = merge3(&was_words, &mine_words, &new_words, |_, _, new| {
         new.concat()
-    })
+    });
+    // `{sqrt(2)}` typed for a number leaves half its brackets behind: the drawing's line is whole
+    if brackets(&merged) == brackets(&new) || brackets(&merged) == brackets(&mine) {
+        merged
+    } else {
+        new
+    }
+}
+
+/// How many more of each bracket are opened than closed.
+fn brackets(text: &str) -> [i32; 3] {
+    let left = |open: char, close: char| {
+        text.chars()
+            .map(|c| i32::from(c == open) - i32::from(c == close))
+            .sum()
+    };
+    [left('(', ')'), left('[', ']'), left('{', '}')]
 }
 
 /// The hand edits kept against the picture the drawing wrote (`before`), moved onto the one it

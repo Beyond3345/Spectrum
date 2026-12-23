@@ -7,7 +7,9 @@ use super::model::{self, VectorModel};
 use crate::format::{DiagramCode, DiagramLanguage, Drawing};
 use crate::studio::{ComposerDefaults, ParseError, Parsed, RawBlock, StudioError};
 use crate::studios::kit::handwork::{hand_edits, picture_of, with_hand_edits};
-use crate::studios::kit::{P, num};
+use crate::studios::kit::{P, num, to_precision};
+use crate::studios::plots::eval::Expression;
+use crate::studios::plots::import::split_top;
 use regex::Regex;
 use serde_json::{Map, Value, json};
 use std::sync::LazyLock;
@@ -59,14 +61,48 @@ pub(super) fn to_code(drawing: &Drawing, raw: &[RawBlock]) -> Result<DiagramCode
     Ok(code)
 }
 
-/// A free point's line as the code writes it: `\coordinate (A) at (1,2.5);`.
+/// One number of a place, in cm: `2`, `1.5cm`, `2*2`, `{sqrt(2)}`. Not one with an angle's function in
+/// it, which TikZ reads in degrees.
+fn length(text: &str) -> Option<f64> {
+    const UNITS: [(&str, f64); 4] = [("cm", 1.), ("mm", 0.1), ("in", 2.54), ("pt", 2.54 / 72.27)];
+    let text = text.trim();
+    let text = (text.strip_prefix('{').and_then(|t| t.strip_suffix('}'))).unwrap_or(text);
+    let unit = UNITS
+        .iter()
+        .find_map(|(unit, cm)| Some((text.strip_suffix(unit)?, *cm)));
+    let (text, unit) = unit.unwrap_or((text, 1.));
+    let words = text.replace("sqrt", "");
+    let digits = |c: char| c.is_ascii_digit() || matches!(c, '.' | '+' | '-');
+    // letters only as a power of ten's: 1e1
+    let plain = words.char_indices().all(|(at, c)| {
+        !c.is_ascii_alphabetic()
+            || (matches!(c, 'e' | 'E')
+                && words[..at].ends_with(digits)
+                && words[at + 1..].starts_with(digits))
+    });
+    Expression::constant(text)
+        .filter(|_| plain)
+        .map(|v| v * unit)
+}
+
+/// A free point's line, as the code writes it (`\coordinate (A) at (1,2.5);`) or with its place typed
+/// another way: `(30:4)`, `(1cm,2)`, `(2*2,{sqrt(2)})`.
 fn coordinate(line: &str) -> Option<(&str, f64, f64)> {
     static LINE: LazyLock<Option<Regex>> = LazyLock::new(|| {
-        Regex::new(r"^\s*\\coordinate\s*\(([A-Za-z0-9]+)\)\s*at\s*\(\s*(-?[0-9.]+)\s*,\s*(-?[0-9.]+)\s*\)\s*;\s*$").ok()
+        Regex::new(r"^\s*\\coordinate\s*\(([A-Za-z0-9]+)\)\s*at\s*\((.*)\)\s*;\s*$").ok()
     });
     let found = LINE.as_ref()?.captures(line)?;
-    let name = found.get(1)?.as_str();
-    Some((name, found[2].parse().ok()?, found[3].parse().ok()?))
+    let (name, place) = (found.get(1)?.as_str(), found.get(2)?.as_str());
+    if let [x, y] = split_top(place, ",", false)[..] {
+        return Some((name, length(x)?, length(y)?));
+    }
+    let [angle, radius] = split_top(place, ":", false)[..] else {
+        return None;
+    };
+    let (angle, radius) = (length(angle)?.to_radians(), length(radius)?);
+    // no more places than the drawing's own numbers have
+    let [x, y] = [radius * angle.cos(), radius * angle.sin()].map(|v| to_precision(v, 6));
+    Some((name, x, y))
 }
 
 /// Free points moved to where their `\coordinate` lines now say. Names are a panel's own, so the
