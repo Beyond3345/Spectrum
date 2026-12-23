@@ -105,5 +105,15 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::AlignVertically => "垂直對齊",
         Key::DistributeHorizontally => "水平均分",
         Key::DistributeVertically => "垂直均分",
+        Key::MermaidNoCli => {
+            "請安裝 Mermaid CLI（npm install -g @mermaid-js/mermaid-cli），並確認 mmdc 在 PATH 中，或將 SPECTRUM_MERMAID_CLI 設為它的完整路徑，然後重新啟動 Spectrum。"
+        }
+        Key::MermaidNotRun => "無法執行 Mermaid CLI：{why}",
+        Key::MermaidCliSaid => "Mermaid CLI 無法繪製這個圖表：{why}",
+        Key::MermaidTimedOut => "Mermaid CLI 在 {seconds} 秒後仍未畫好圖表，因此已停止。",
+        Key::MermaidBadSvg => "Mermaid 傳回的 SVG 無效。",
+        Key::MermaidTooLarge => "這個 Mermaid 圖表太大，無法以匯出的解析度繪製。",
+        Key::MermaidScale => "圖片的縮放比例必須大於零。",
+        Key::MermaidPngUnread => "無法讀取圖片：{why}",
     })
 }

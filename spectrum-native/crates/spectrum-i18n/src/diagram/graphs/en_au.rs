@@ -100,5 +100,17 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::AlignVertically => "Align vertically",
         Key::DistributeHorizontally => "Distribute horizontally",
         Key::DistributeVertically => "Distribute vertically",
+        Key::MermaidNoCli => {
+            "Install Mermaid CLI (npm install -g @mermaid-js/mermaid-cli), then restart Spectrum with mmdc on PATH or set SPECTRUM_MERMAID_CLI to its full path."
+        }
+        Key::MermaidNotRun => "Couldn’t run Mermaid CLI: {why}",
+        Key::MermaidCliSaid => "Mermaid CLI couldn’t render the diagram: {why}",
+        Key::MermaidTimedOut => {
+            "Mermaid CLI hadn’t drawn the diagram after {seconds} s, so it was stopped."
+        }
+        Key::MermaidBadSvg => "The Mermaid renderer returned an invalid SVG.",
+        Key::MermaidTooLarge => "The Mermaid diagram is too large to draw at export resolution.",
+        Key::MermaidScale => "The image scale must be positive.",
+        Key::MermaidPngUnread => "The image couldn’t be read: {why}",
     }
 }

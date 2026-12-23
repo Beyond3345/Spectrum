@@ -199,5 +199,21 @@ crate::area! {
         DistributeHorizontally,
         /// A command on the selection (an inspector button).
         DistributeVertically,
+        /// Why a Mermaid diagram couldn't be drawn: its CLI isn't installed.
+        MermaidNoCli,
+        /// Another reason.
+        MermaidNotRun,
+        /// Another; `why` is what the CLI said.
+        MermaidCliSaid,
+        /// Another.
+        MermaidTimedOut,
+        /// Another.
+        MermaidBadSvg,
+        /// Another.
+        MermaidTooLarge,
+        /// Another.
+        MermaidScale,
+        /// Another.
+        MermaidPngUnread,
     }
 }

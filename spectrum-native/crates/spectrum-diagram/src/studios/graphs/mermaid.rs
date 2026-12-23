@@ -15,6 +15,7 @@ use flate2::Compression;
 use flate2::write::ZlibEncoder;
 use image::{ImageDecoder as _, ImageFormat};
 use serde_json::{Map, Value, json};
+use spectrum_core::{notice_fill, notice_text};
 use spectrum_ui::i18n::diagram::graphs::Key as K;
 use std::io::Write as _;
 
@@ -395,9 +396,9 @@ pub fn image_svg(svg: &str) -> Option<String> {
 /// Why a Mermaid picture couldn't be made.
 #[derive(Debug, thiserror::Error)]
 pub enum ExportError {
-    #[error("The image scale must be positive.")]
+    #[error("{}", notice_text(K::MermaidScale))]
     Scale,
-    #[error("The image couldn’t be read: {0}")]
+    #[error("{}", notice_fill(K::MermaidPngUnread, &[("why", .0)]))]
     Png(String),
 }
 

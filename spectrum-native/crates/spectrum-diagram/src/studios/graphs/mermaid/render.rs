@@ -3,6 +3,8 @@
 use super::{ExportError, RASTER_SCALE, image_svg, png_size, png_to_pdf, svg_size};
 use gpui_kit::{DevicePixels, RenderImage, Size, SvgRenderer, SvgSize};
 use serde_json::Value;
+use spectrum_core::{notice_fill, notice_text};
+use spectrum_ui::i18n::diagram::graphs::Key as K;
 use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io;
@@ -25,21 +27,20 @@ pub(crate) struct Raster {
     pub height: f32,
 }
 
+/// Why a diagram couldn't be drawn, in the UI's language; what the CLI says stays as it said it.
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum RenderError {
-    #[error(
-        "Install Mermaid CLI (npm install -g @mermaid-js/mermaid-cli), then restart Spectrum with mmdc on PATH or set SPECTRUM_MERMAID_CLI to its full path."
-    )]
+    #[error("{}", notice_text(K::MermaidNoCli))]
     MissingCli,
-    #[error("Couldn’t run Mermaid CLI: {0}")]
+    #[error("{}", notice_fill(K::MermaidNotRun, &[("why", .0)]))]
     Io(#[from] io::Error),
-    #[error("Mermaid CLI couldn’t render the diagram: {0}")]
+    #[error("{}", notice_fill(K::MermaidCliSaid, &[("why", .0)]))]
     Cli(String),
-    #[error("Mermaid CLI hadn’t drawn the diagram after {0} s, so it was stopped.")]
+    #[error("{}", notice_fill(K::MermaidTimedOut, &[("seconds", .0)]))]
     TimedOut(u64),
-    #[error("The Mermaid renderer returned an invalid SVG.")]
+    #[error("{}", notice_text(K::MermaidBadSvg))]
     Svg,
-    #[error("The Mermaid diagram is too large to draw at export resolution.")]
+    #[error("{}", notice_text(K::MermaidTooLarge))]
     Size,
     #[error(transparent)]
     Export(#[from] ExportError),
