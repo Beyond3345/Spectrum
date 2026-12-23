@@ -393,6 +393,18 @@ pub trait Studio: Send + Sync {
         false
     }
 
+    /// For a studio whose raw blocks follow its own anchors: `after` and the lines kept beside it
+    /// put in order after a change (a name the lines already use, a line that names what has
+    /// gone). Returns the ids it had to change, the old and the new.
+    fn settle(
+        &self,
+        _before: &Drawing,
+        _after: &mut Drawing,
+        _raw: &mut Vec<RawBlock>,
+    ) -> Vec<(String, String)> {
+        Vec::new()
+    }
+
     /// Code back onto the canvas. `picture` is the standalone document's body for TikZ (between
     /// `\begin{document}` and `\end{document}`) and the whole text for Typst and Mermaid.
     /// `current`: the drawing shown now, for what code doesn't say (a text box's size).

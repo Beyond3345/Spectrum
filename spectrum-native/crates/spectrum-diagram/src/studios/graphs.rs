@@ -3,6 +3,7 @@
 mod canvas;
 pub mod fletcher;
 mod geometry;
+mod kept;
 mod layout;
 pub mod mermaid;
 mod model;
@@ -584,6 +585,15 @@ impl Studio for Graphs {
         };
         let list = if is_box { "boxes" } else { "links" };
         with_model(drawing, |m| model::set(m, list, id, field, set))
+    }
+
+    fn settle(
+        &self,
+        before: &Drawing,
+        after: &mut Drawing,
+        raw: &mut Vec<RawBlock>,
+    ) -> Vec<(String, String)> {
+        kept::settle(before, after, raw)
     }
 
     fn copy(&self, drawing: &Drawing, ids: &[String]) -> Option<Value> {

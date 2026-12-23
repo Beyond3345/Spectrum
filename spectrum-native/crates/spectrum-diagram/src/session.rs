@@ -336,6 +336,28 @@ impl Session {
         &mut self,
         change: impl FnOnce(&dyn Studio, &mut Drawing) -> Option<R>,
     ) -> Option<R> {
+        self.edit_and_settle(change).map(|(done, _)| done)
+    }
+
+    /// [`Session::edit`] for a change that says what to select next.
+    fn edit_ids(
+        &mut self,
+        change: impl FnOnce(&dyn Studio, &mut Drawing) -> Option<Vec<String>>,
+    ) -> Option<Vec<String>> {
+        let (mut ids, renamed) = self.edit_and_settle(change)?;
+        for id in &mut ids {
+            if let Some((_, new)) = renamed.iter().find(|(old, _)| old == id) {
+                id.clone_from(new);
+            }
+        }
+        Some(ids)
+    }
+
+    /// The change made, with the ids [`Studio::settle`] had to give new names.
+    fn edit_and_settle<R>(
+        &mut self,
+        change: impl FnOnce(&dyn Studio, &mut Drawing) -> Option<R>,
+    ) -> Option<(R, Vec<(String, String)>)> {
         if !self.can_draw() {
             return None;
         }
@@ -343,19 +365,25 @@ impl Session {
         let mut drawing = self.drawing.clone()?;
         let done = change(studio.as_ref(), &mut drawing)?;
         self.carry(studio.as_ref(), &drawing);
+        let renamed = match &self.drawing {
+            Some(before) if !self.raw.is_empty() => {
+                studio.settle(before, &mut drawing, &mut self.raw)
+            }
+            _ => Vec::new(),
+        };
         self.drawing = Some(drawing);
         self.rewrite();
-        Some(done)
+        Some((done, renamed))
     }
 
     /// A canvas gesture; the ids to select next.
     pub fn gesture(&mut self, gesture: &Gesture) -> Option<Vec<String>> {
-        self.edit(|studio, drawing| studio.gesture(drawing, gesture))
+        self.edit_ids(|studio, drawing| studio.gesture(drawing, gesture))
     }
 
     /// Runs one of the studio's commands on the selection (Turn, Flip): the ids to select next.
     pub fn run(&mut self, selection: &[String], command: &str) -> Option<Vec<String>> {
-        self.edit(|studio, drawing| studio.run(drawing, selection, command))
+        self.edit_ids(|studio, drawing| studio.run(drawing, selection, command))
     }
 
     /// An inspector field set. A typed value goes in as siunitx unless the drawing has it off.
@@ -389,8 +417,10 @@ impl Session {
 
     /// Copied items put back as new ones: their ids.
     pub fn paste(&mut self, clip: &Value) -> Vec<String> {
-        self.edit(|studio, drawing| Some(studio.paste(drawing, clip)).filter(|ids| !ids.is_empty()))
-            .unwrap_or_default()
+        self.edit_ids(|studio, drawing| {
+            Some(studio.paste(drawing, clip)).filter(|ids| !ids.is_empty())
+        })
+        .unwrap_or_default()
     }
 
     pub fn remove(&mut self, ids: &[String]) -> bool {
