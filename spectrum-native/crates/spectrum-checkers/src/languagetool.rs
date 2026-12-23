@@ -1,7 +1,7 @@
 //! A client for a configured LanguageTool server (`/v2/check`), ported from 2.8's
 //! `languageToolService.js` check path. No LaTeX source is ever sent: each paragraph goes as a data
-//! annotation, prose as text and markup as spaces read as what the masked prose has there. Starting
-//! and downloading a local server is not this crate's job.
+//! annotation, prose as text and markup as spaces read as what the masked prose has there. `server`
+//! starts and stops the server on this computer, and `install` downloads it.
 
 use spectrum_core::notices::checkers::Key as K;
 use spectrum_core::{notice_fill, notice_text};

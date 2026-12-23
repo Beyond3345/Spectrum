@@ -3,7 +3,9 @@
 //! Chinese gets its stray Simplified characters marked; paragraphs in no listed language are left alone.
 
 use super::Checkers;
-use spectrum_checkers::catalogue::{Catalogue, DictionaryState, dictionary_state, language_name};
+use spectrum_checkers::catalogue::{
+    Catalogue, DictionaryState, dictionary_state, downloads_dir, language_name,
+};
 use spectrum_checkers::detect::{
     LanguageRuns, VoteAnswer, script_of, stray_simplified, traditional_of,
 };
@@ -18,24 +20,36 @@ impl Checkers {
     pub(in crate::workspace) fn other(&self, tag: &str) -> Option<Arc<Mutex<DownloadedSpeller>>> {
         let data = self.data_dir.as_deref()?;
         let mut others = self.others.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(found) = others.get(tag).cloned().flatten() {
-            return Some(found);
+        // asked for every word, so a folder that had no good dictionary is read again only once a download has
+        // put another in its place
+        let changed = || {
+            std::fs::metadata(downloads_dir(data).join(tag))
+                .and_then(|folder| folder.modified())
+                .ok()
+        };
+        match others.get(tag) {
+            Some(Ok(found)) => return Some(found.clone()),
+            Some(Err(at)) if *at == changed() => return None,
+            _ => {}
         }
         let entry = Catalogue::bundled().entry(tag)?;
-        if dictionary_state(data, entry) != DictionaryState::Downloaded {
-            // nothing kept: it may download later in this run
-            return None;
-        }
-        let opened = spectrum_checkers::install::open_dictionary(
-            data,
-            tag,
-            super::dictionaries_dir().as_deref(),
-        )
-        .map_err(|err| tracing::warn!(%err, tag, "a downloaded dictionary didn't open"))
-        .ok()
-        .map(|c| Arc::new(Mutex::new(c)));
+        let at = changed();
+        let opened = if dictionary_state(data, entry) == DictionaryState::Downloaded {
+            spectrum_checkers::install::open_dictionary(
+                data,
+                tag,
+                super::dictionaries_dir().as_deref(),
+            )
+            .map(|c| Arc::new(Mutex::new(c)))
+            .map_err(|err| {
+                tracing::warn!(%err, tag, "a downloaded dictionary didn't open");
+                at
+            })
+        } else {
+            Err(at)
+        };
         others.insert(tag.to_owned(), opened.clone());
-        opened
+        opened.ok()
     }
 
     /// Whether a word passes in `tag`; None when no dictionary of it is here.

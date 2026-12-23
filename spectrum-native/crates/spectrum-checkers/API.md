@@ -9,7 +9,8 @@ the crate; the ledger links here.
 - `Lint { range, message, suggestions: Vec<Fix>, fixable, source: LintSource, rule }`; `range` is a byte
   range in the source. `Fix::{Replace, Remove, InsertAfter}`. `LintSource::{Grammar, Spelling}`.
 - `DocKind::{Latex, Typst, Markdown, Plain}` (`from_path`), `Dialect::{EnAu (default), EnUs, EnGb, EnCa, EnIn}`.
-- `mask(source, kind) -> String` (same byte length, newlines kept), `prose_words(masked) -> Vec<Range>`,
+- `mask(source, kind) -> String` (same byte length, newlines kept; of a LaTeX preamble only the title is prose),
+  `prose_words(masked) -> Vec<Range>` (none with a digit in it),
   `joined_words(masked, joiners)` (a dictionary's WORDCHARS join letters too). The checkers and `LanguageRuns.prose` read a
   LaTeX word with accent commands in it (`Schr\"odinger`) as one `x`, as they do a formula; `mask` keeps its pieces.
 - `SpellChecker::new(aff, dic)`: `check`, `suggest`, `add`, `add_dic`, `encoding`. Send, not Sync. The only
@@ -36,7 +37,7 @@ the crate; the ledger links here.
   OpenCC: `stray_simplified`, `traditional_of`, `chinese_forms`.
 - `install`: `install_dictionary(..).await` (SHA-256, encoding, self-test, atomic, cancellable), `open_dictionary(data_dir, tag,
   bundled_dir) -> DownloadedSpeller`, `prune_dictionaries(data_dir, keep)` (leaves this run's own installs under way alone); `LanguageToolPins::bundled()` (`assets/languagetool.json`: LanguageTool 6.8 + Temurin per
-  platform), `install_languagetool(..).await` with `Progress`, `remove_languagetool`, `installed_java`, `languagetool_folder`.
+  platform), `install_languagetool(..).await` (clears what stopped downloads left first) with `Progress`, `remove_languagetool`, `installed_java`, `languagetool_folder`.
 - `LocalServer::new()` (Arc): `ensure(java, folder).await -> url` (a free localhost port), `touch`, `stop`, `is_running`, `stopped`;
   stops itself after `IDLE` (10 min) unused; `end_for_quit()` ends it at once, without waiting, and starts no other. A crash or a
   forced quit of Spectrum ends it too (a shell in its process group; a job on Windows). The LanguageTool client never uses a proxy. `languagetool_on(data_dir)` /

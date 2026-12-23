@@ -2,6 +2,7 @@
 //! prose arguments (`\section{…}`, `\emph{…}`, `\caption{…}`) and inline maths as one `x` stay.
 
 use std::collections::{HashMap, HashSet};
+use std::ops::Range;
 use std::sync::LazyLock;
 
 use regex::bytes::Regex;
@@ -39,9 +40,9 @@ fn spec(s: &str) -> Spec {
 
 pub(super) static SPECS: LazyLock<HashMap<&'static str, Spec>> = LazyLock::new(|| {
     [
-        ("[p]{p}", "part chapter section subsection subsubsection paragraph subparagraph caption"),
+        ("[p]{p}", "title subtitle part chapter section subsection subsubsection paragraph subparagraph caption"),
         ("[k]{p}", "footnote footnotetext marginpar hyperref"),
-        ("{p}", "emph textbf textit textsl textsc textup textmd textrm textsf textnormal underline uline mbox text enquote intertext title subtitle thanks"),
+        ("{p}", "emph textbf textit textsl textsc textup textmd textrm textsf textnormal underline uline mbox text enquote intertext thanks"),
         ("{k}{p}", "href scalebox"),
         ("[k]{k}{p}", "textcolor colorbox"),
         ("[k]{k}[k]{k}{p}", "fcolorbox"),
@@ -58,7 +59,7 @@ pub(super) static SPECS: LazyLock<HashMap<&'static str, Spec>> = LazyLock::new(|
 });
 
 pub(super) static SKIP_ENVS: LazyLock<HashSet<String>> = LazyLock::new(|| {
-    "equation align alignat gather multline flalign eqnarray math displaymath verbatim Verbatim lstlisting minted comment tikzpicture filecontents algorithmic algorithmic* lstinline"
+    "equation align alignat gather multline flalign eqnarray math displaymath verbatim Verbatim lstlisting minted comment tikzpicture filecontents algorithmic algorithmic* alltt IEEEeqnarray dmath dgroup tikzcd"
         .split(' ')
         .flat_map(|env| [env.to_owned(), format!("{env}*")])
         .collect()
@@ -66,9 +67,9 @@ pub(super) static SKIP_ENVS: LazyLock<HashSet<String>> = LazyLock::new(|| {
 
 static ENV_SPECS: LazyLock<HashMap<&'static str, Spec>> = LazyLock::new(|| {
     [
-        ("tabular", "{k}"),
-        ("tabular*", "{k}{k}"),
-        ("tabularx", "{k}{k}"),
+        ("tabular", "[k]{k}"),
+        ("tabular*", "{k}[k]{k}"),
+        ("tabularx", "{k}[k]{k}"),
         ("longtable", "[k]{k}"),
         ("array", "[k]{k}"),
         ("minipage", "[k][k][k]{k}"),
@@ -94,6 +95,9 @@ fn prints(name: &[u8]) -> Option<&'static [u8]> {
 
 static BEGIN_DOCUMENT: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\\begin\s*\{document\}").unwrap_or_else(|_| never()));
+static TITLE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"\\(?:sub)?title\s*(?:\[[^\]]*\]\s*)?\{").unwrap_or_else(|_| never())
+});
 static END_DOCUMENT: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\\end\s*\{document\}").unwrap_or_else(|_| never()));
 
@@ -163,6 +167,12 @@ fn address_end(s: &[u8], i: usize) -> Option<usize> {
     if at(s, open) == b'[' {
         open = skip(group_end(s, open)?);
     }
+    braces_end(s, open)
+}
+
+/// Index just past the `{…}` opening at `open` whose text is as written, a bare `%` too; None when it has no end in
+/// its paragraph.
+fn braces_end(s: &[u8], open: usize) -> Option<usize> {
     if at(s, open) != b'{' {
         return None;
     }
@@ -423,15 +433,33 @@ impl Latex<'_> {
             }
             return j;
         }
-        if name == b"verb" {
-            let delim = at(s, j);
-            let stop = if delim.is_ascii() && delim != 0 {
-                find_byte(s, delim, j + 1).map_or(j, |e| e + 1)
+        if [&b"verb"[..], b"lstinline", b"mintinline"].contains(&name) {
+            let mut open = j;
+            if name != b"verb" && at(s, open) == b'[' {
+                open = group_end(s, open).unwrap_or(open);
+            }
+            if name == b"mintinline" {
+                open = braces_end(s, open).unwrap_or(open);
+            }
+            // the code: between two of any one character, or in braces, which \verb doesn't take
+            let delim = at(s, open);
+            let stop = if name != b"verb" && delim == b'{' {
+                braces_end(s, open)
+            } else if delim.is_ascii() && delim != 0 {
+                find_byte(s, delim, open + 1).map(|e| e + 1)
             } else {
-                j
-            };
+                None
+            }
+            .unwrap_or(open);
             self.out.blank(i, stop);
             return stop;
+        }
+        if name == b"ce"
+            && let Some(end) = braces_end(s, j)
+        {
+            // mhchem's formula is read as one in $…$ is
+            self.inline_math(i, end, j + 1 - i, 1);
+            return end;
         }
         let name = std::str::from_utf8(name).unwrap_or_default();
         if name == "begin" || name == "end" {
@@ -478,6 +506,89 @@ impl Latex<'_> {
             None => self.unknown_args(j),
         }
     }
+
+    /// Reads the prose of `i..last`, blanking the rest of it.
+    fn scan(&mut self, source: &str, mut i: usize, last: usize, accents: bool) {
+        let s = self.s;
+        while i < last {
+            // at the start of a word, once for each
+            if accents
+                && (s[i] >= 0x80 || matches!(s[i], b'\\' | b'{') || s[i].is_ascii_alphabetic())
+            {
+                let (end, marked) = word_end(source, i);
+                if marked {
+                    let capital = source[i..end]
+                        .chars()
+                        .find(|c| c.is_alphabetic())
+                        .is_some_and(char::is_uppercase);
+                    self.out.blank(i, end);
+                    self.out.0[i] = if capital { b'X' } else { b'x' };
+                    i = end;
+                    continue;
+                }
+                let letters = letters_end(source, i);
+                if letters > i {
+                    i = letters;
+                    continue;
+                }
+            }
+            match s[i] {
+                b'%' if !is_escaped(s, i) => {
+                    let stop = find_byte(s, b'\n', i).unwrap_or(s.len());
+                    self.out.blank(i, stop);
+                    i = stop;
+                }
+                b'\\' => i = self.command(i),
+                b'$' if !is_escaped(s, i) => {
+                    let delim: &[u8] = if at(s, i + 1) == b'$' { b"$$" } else { b"$" };
+                    let mut end = i + delim.len();
+                    while end < s.len() && (!s[end..].starts_with(delim) || is_escaped(s, end)) {
+                        end += 1;
+                    }
+                    end = s.len().min(end + delim.len());
+                    if delim.len() == 2 {
+                        self.out.blank(i, end);
+                    } else {
+                        self.inline_math(i, end, 1, 1);
+                    }
+                    i = end;
+                }
+                b'{' | b'}' | b'&' | b'~' => {
+                    self.out.blank(i, i + 1);
+                    i += 1;
+                }
+                b'`' if at(s, i + 1) == b'`' => {
+                    self.out.blank(i, i + 2);
+                    i += 2;
+                }
+                b'\'' if at(s, i + 1) == b'\'' => {
+                    self.out.blank(i, i + 2);
+                    i += 2;
+                }
+                _ => i += 1,
+            }
+        }
+    }
+}
+
+/// The `\\title` and `\\subtitle` before `end`, each to the end of its `{…}`, one in a comment left out.
+fn titles(s: &[u8], end: usize) -> Vec<Range<usize>> {
+    TITLE
+        .find_iter(&s[..end])
+        .filter(|m| {
+            let line = s[..m.start()]
+                .iter()
+                .rposition(|&b| b == b'\n')
+                .map_or(0, |n| n + 1);
+            !(line..m.start()).any(|k| s[k] == b'%' && !is_escaped(s, k))
+                && !is_escaped(s, m.start())
+        })
+        .filter_map(|m| {
+            group_end(s, m.end() - 1)
+                .filter(|&stop| stop <= end)
+                .map(|stop| m.start()..stop)
+        })
+        .collect()
 }
 
 /// `accents`: a word with an accent command in it becomes one `x` (`X` for a capital), as a formula does, for the
@@ -489,10 +600,19 @@ pub(super) fn mask(source: &str, accents: bool) -> String {
         out: Out::new(source),
     };
 
-    // the preamble and anything after \end{document} are settings, not prose
+    // the preamble and anything after \end{document} are settings, not prose, but for the title
     let mut i = 0;
     if let Some(begin) = BEGIN_DOCUMENT.find(s) {
-        m.out.blank(0, begin.end());
+        let mut from = 0;
+        for title in titles(s, begin.start()) {
+            // one inside another's braces is read with it
+            if title.start >= from {
+                m.out.blank(from, title.start);
+                m.scan(source, title.start, title.end, accents);
+                from = title.end;
+            }
+        }
+        m.out.blank(from, begin.end());
         i = begin.end();
     }
     let mut last = s.len();
@@ -503,67 +623,13 @@ pub(super) fn mask(source: &str, accents: bool) -> String {
         m.out.blank(finish.start(), s.len());
     }
 
-    while i < last {
-        // at the start of a word, once for each
-        if accents && (s[i] >= 0x80 || matches!(s[i], b'\\' | b'{') || s[i].is_ascii_alphabetic()) {
-            let (end, marked) = word_end(source, i);
-            if marked {
-                let capital = source[i..end]
-                    .chars()
-                    .find(|c| c.is_alphabetic())
-                    .is_some_and(char::is_uppercase);
-                m.out.blank(i, end);
-                m.out.0[i] = if capital { b'X' } else { b'x' };
-                i = end;
-                continue;
-            }
-            let letters = letters_end(source, i);
-            if letters > i {
-                i = letters;
-                continue;
-            }
-        }
-        match s[i] {
-            b'%' if !is_escaped(s, i) => {
-                let stop = find_byte(s, b'\n', i).unwrap_or(s.len());
-                m.out.blank(i, stop);
-                i = stop;
-            }
-            b'\\' => i = m.command(i),
-            b'$' if !is_escaped(s, i) => {
-                let delim: &[u8] = if at(s, i + 1) == b'$' { b"$$" } else { b"$" };
-                let mut end = i + delim.len();
-                while end < s.len() && (!s[end..].starts_with(delim) || is_escaped(s, end)) {
-                    end += 1;
-                }
-                end = s.len().min(end + delim.len());
-                if delim.len() == 2 {
-                    m.out.blank(i, end);
-                } else {
-                    m.inline_math(i, end, 1, 1);
-                }
-                i = end;
-            }
-            b'{' | b'}' | b'&' | b'~' => {
-                m.out.blank(i, i + 1);
-                i += 1;
-            }
-            b'`' if at(s, i + 1) == b'`' => {
-                m.out.blank(i, i + 2);
-                i += 2;
-            }
-            b'\'' if at(s, i + 1) == b'\'' => {
-                m.out.blank(i, i + 2);
-                i += 2;
-            }
-            _ => i += 1,
-        }
-    }
+    m.scan(source, i, last, accents);
 
     // A line that was all markup (\label{..}, a comment) would read as a paragraph break and split
-    // the sentence around it, so it joins the next line instead. Blank source lines still break.
-    let mut start = 0;
-    for k in 0..s.len() {
+    // the sentence around it, so it joins the next line instead. Blank source lines still break, and so
+    // does the preamble, between the title and the text.
+    let mut start = i;
+    for k in i..s.len() {
         if s[k] == b'\n' {
             let had_text = !source[start..k].trim().is_empty();
             if had_text && m.out.0[start..k].iter().all(u8::is_ascii_whitespace) {

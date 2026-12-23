@@ -14,8 +14,8 @@ use futures::{StreamExt as _, TryStreamExt as _};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use spectrum_compile::{
-    Asset, CancelToken, DownloadError, extract_archive, fetch_asset, find_file, remove_all,
-    rename_over,
+    Asset, CancelToken, DownloadError, clear_stopped, extract_archive, fetch_asset, find_file,
+    remove_all, rename_over,
 };
 
 use crate::catalogue::{LanguageEntry, aff_encoding, downloads_dir, source_json};
@@ -86,18 +86,26 @@ impl Drop for Part {
     }
 }
 
-/// Puts `part` at `target`, an older copy moving aside first (Windows can't rename a folder over another).
+/// Puts `part` at `target`, an older copy moving aside first (Windows can't rename a folder over another) and back
+/// when `part` can't take its place.
 async fn put_in_place(part: &Path, target: &Path) -> Result<(), InstallError> {
-    let old = target.with_extension(format!("old-{}", unique()));
+    // not with_extension, which takes the 8 off LanguageTool's 6.8
+    let mut old = target.as_os_str().to_owned();
+    old.push(format!(".old-{}", unique()));
+    let old = PathBuf::from(old);
     let had = target.exists();
     if had {
         rename_over(target, &old).await?;
     }
-    rename_over(part, target).await?;
+    let put = rename_over(part, target).await;
     if had {
-        let _ = remove_all(&old).await;
+        if put.is_ok() {
+            let _ = remove_all(&old).await;
+        } else if let Err(err) = rename_over(&old, target).await {
+            tracing::error!(%err, at = %old.display(), "the older copy couldn't be put back");
+        }
     }
-    Ok(())
+    put.map_err(Into::into)
 }
 
 /// Downloads `entry`'s dictionary, checks each file's SHA-256, its encoding and its self-test, and only then puts
@@ -198,6 +206,20 @@ pub fn prune_dictionaries(data_dir: &Path, keep: &[String]) -> Vec<String> {
 }
 
 // ─── LanguageTool ───
+
+/// Removes what stopped downloads left in `root`, up to 310 MB each: `6.8.part-…` and `6.8.old-…`, `6.old-…` too, as
+/// the older copy was once named.
+fn clear_leftovers(root: &Path) {
+    clear_stopped(root, |name| {
+        let (version, id) = [".part-", ".old-"]
+            .into_iter()
+            .find_map(|kind| name.split_once(kind))?;
+        let is_version = version
+            .split('.')
+            .all(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
+        is_version.then_some(id)
+    });
+}
 
 /// LanguageTool's pins, as 2.8's `engines.json` has them (`assets/languagetool.json`).
 #[derive(Debug, Clone, Deserialize)]
@@ -321,6 +343,7 @@ pub async fn install_languagetool(
     progress.total.store(pins.bytes(), Ordering::Relaxed);
     progress.done.store(0, Ordering::Relaxed);
     let root = languagetool_root(data_dir);
+    clear_leftovers(&root);
     let part = Part(root.join(format!("{}.part-{}", pins.version, unique())));
     let jars_dir = part.0.join("jars");
     std::fs::create_dir_all(&jars_dir).map_err(|e| io("Couldn’t create", &jars_dir, &e))?;

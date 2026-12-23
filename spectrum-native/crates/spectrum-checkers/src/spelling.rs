@@ -33,17 +33,20 @@ pub struct EnglishSpeller {
 }
 
 static ALL_CAPS: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^[\p{Lu}']+$").unwrap_or_else(|_| never()));
+    LazyLock::new(|| Regex::new(r"^(?:[\p{Lu}']+|\p{Lu}{2,}'?s)$").unwrap_or_else(|_| never()));
 static CAMEL: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\p{Ll}\p{Lu}").unwrap_or_else(|_| never()));
 
-/// Words the checker leaves alone: initials, acronyms, camelCase names, anything with a digit.
+/// Words the checker leaves alone: initials, acronyms (APIs too), camelCase names, anything with a digit.
 fn skip(word: &str) -> bool {
     word.chars().count() < 2
         || word.chars().any(|c| c.is_ascii_digit())
         || ALL_CAPS.is_match(word)
         || CAMEL.is_match(word)
 }
+
+/// Misspellings `AussieDic` takes for Australian words.
+const NOT_AUSTRALIAN: [&str; 3] = ["paragraf", "quantitive", "hight"];
 
 /// Whether the checkers leave `word` alone in every language, so no dictionary has a say about it.
 pub fn left_alone(word: &str) -> bool {
@@ -164,7 +167,10 @@ impl EnglishSpeller {
         match &self.chain {
             Chain::One(checker) => checker.check(word),
             Chain::Australian { au, aussie, us } => {
-                au.check(word) || (aussie.check(word) && !us.check(word))
+                au.check(word)
+                    || (aussie.check(word)
+                        && !us.check(word)
+                        && !NOT_AUSTRALIAN.contains(&word.to_lowercase().trim_end_matches('.')))
             }
         }
     }
@@ -435,5 +441,19 @@ mod tests {
                 .collect();
             assert_eq!(found, wrong, "{tex}");
         }
+    }
+
+    /// checkers-16, checkers-18
+    #[test]
+    fn plural_acronyms_and_names_with_digits_pass_and_aussiedics_mistakes_do_not() {
+        let au = EnglishSpeller::open(&dictionaries(), Dialect::EnAu).unwrap();
+        let text = "研究 APIs, GPUs, CNNs, API’s, utf8 and IPv6 😀 in one paragraf, a quantitive hight. Iss.";
+        let wrong: Vec<&str> = au
+            .check(text, DocKind::Plain)
+            .into_iter()
+            .map(|l| &text[l.range])
+            .collect();
+        assert_eq!(wrong, ["paragraf", "quantitive", "hight", "Iss"]);
+        assert!(!au.is_correct("Paragraf"));
     }
 }

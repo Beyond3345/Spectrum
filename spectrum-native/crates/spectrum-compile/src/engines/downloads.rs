@@ -4,7 +4,7 @@
 //!
 //! Each archive streams into `engines/tmp`, is checked against its SHA-256 before anything is unpacked, and only its
 //! one executable moves into place, by a rename within `engines`. A failed, stopped or tampered download leaves
-//! nothing behind.
+//! nothing behind, and what a crash left goes with the next download.
 
 use spectrum_core::notices::compile::Key as K;
 use spectrum_core::{notice_fill, notice_text};
@@ -332,6 +332,9 @@ impl Downloader {
         let name = engine.name();
         let tmp = self.engines.downloads.join("tmp");
         std::fs::create_dir_all(&tmp).map_err(|e| DownloadError::io("couldn't create", &tmp, e))?;
+        clear_stopped(&tmp, |name| {
+            Some(name.strip_suffix(".part").unwrap_or(name))
+        });
         let id = format!("{}-{}", std::process::id(), unique());
         let leftovers = Leftovers {
             part: tmp.join(format!("{id}.part")),
@@ -515,6 +518,40 @@ impl Drop for Leftovers {
         let _ = std::fs::remove_dir_all(&self.folder);
         // only when empty: another engine's download may be using it
         let _ = std::fs::remove_dir(&self.tmp);
+    }
+}
+
+/// Removes from `dir` what a download stopped by a crash or a quit left there. `id_in` gives the id in the name of a
+/// file or folder Spectrum makes, and only one that is an id of its own goes: `<process>-<number>` of another run, or
+/// 2.8's random one. What this run is downloading stays.
+pub fn clear_stopped(dir: &Path, id_in: impl Fn(&str) -> Option<&str>) {
+    let hex = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_hexdigit());
+    let ours = std::process::id().to_string();
+    let stopped = |id: &str| {
+        let parts: Vec<&str> = id.split('-').collect();
+        match parts.as_slice() {
+            [process, number] => {
+                process.bytes().all(|b| b.is_ascii_digit())
+                    && !process.is_empty()
+                    && *process != ours
+                    && hex(number)
+            }
+            [_, _, _, _, _] => {
+                parts.iter().map(|p| p.len()).eq([8, 4, 4, 4, 12]) && parts.iter().all(|p| hex(p))
+            }
+            _ => false,
+        }
+    };
+    for item in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let name = item.file_name();
+        if name.to_str().and_then(&id_in).is_some_and(stopped) {
+            // a link isn't followed
+            let _ = if item.file_type().is_ok_and(|kind| kind.is_dir()) {
+                std::fs::remove_dir_all(item.path())
+            } else {
+                std::fs::remove_file(item.path())
+            };
+        }
     }
 }
 
