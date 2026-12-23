@@ -22,6 +22,7 @@ the crate; the ledger links here.
   Settings docked at its foot, the version in the Settings row), the editor pane (toolbar, tabs, editor or preview), the PDF pane, the Tools panel under both.
   Session 10a: update pill before Compile in `title_bar`, update card in Home (`// session 10a` comments).
 - `file_ops::{create_file, create_folder, rename, move_to_bin, editable, unfit_name, BIN}` (blocking; background only).
+  `bin_into(folder)`: tests' stand-in for the user's Bin; without it a unit test's move to the Bin fails.
 - `theme_preview::ThemePreviewView` — reachable from the palette ("Show theme preview").
 - `first_run::FirstRunView` (Blueprint 11, no version in its title bar; `FirstRunEvent::{Leave, Templates, Opened(root)}`, `set_status(EngineStatus)`),
   `first_run::{EngineStatus, tex_name}`; `ShellView::show_first_run`, `first_run()`; action `ShowSetupPage`.
@@ -35,6 +36,7 @@ the crate; the ledger links here.
   `is_deleted(rel)`, `preview() -> Option<&Preview::{Image(path), Binary(bytes)}>`, `save_active`, `close_tab(rel)`,
   `outline() -> &[OutlineItem]`. A file saves atomically with its line endings 1.5 s after typing stops and before a
   compile; the watcher reloads a clean file, asks for a changed one, marks a deleted one. A `.pdf` opens in the PDF pane.
+  A text file that isn't UTF-8 is read and saved in its own encoding (`spectrum_compile::OldEncoding`).
 - Compile: `compile(auto, window, cx)` (saves, then `Runner` on Tokio; a new one stops the running one),
   `stop_compile`, `is_compiling`, `compile_target()` (main file, else the open document), `last_compile() ->
   Option<&LastCompile { status, engine, error }>`, `diagnostics()`, `compile_summary()`, `engine()` /
@@ -72,10 +74,10 @@ the crate; the ledger links here.
 - `compile_with(CompileAsk { doc, auto, fresh, whole, checked, then }, window, cx)`; `compile(auto)` wraps it. A
   non-automatic LaTeX compile with the syntax check on goes to TexLab's first error and asks "Compile anyway?".
   `LastCompile` adds `doc`, `biber_missing`, `only`, `linked`. Compile is Stop while it runs.
-- Menu: `toggle_compile_menu` (reads `MenuInfo { docs, trusted, recipe, typst, typst_built_in }` off the UI
+- Menu: `toggle_compile_menu` (reads `MenuInfo { trusted, recipe, typst, typst_built_in }` off the UI
   thread), `set_compile_option(key, Option<Value>)`, `use_for_all_projects(key)`, `set_app_compile_switch(key, on)`,
   `project_compile()`, `set_engine`, `toggle_trust`, `set_chapter_only` / `chapter_only`, `toggle_page_colour` /
-  `page_colour()` (the PDF pane stops tinting a coloured PDF), `recompile_all`, `export_typst(TypstExport)`,
+  `page_colour()` (the PDF pane stops tinting a coloured PDF), `documents()` (as of the last scan), `recompile_all`, `export_typst(TypstExport)`,
   `download_biber` / `is_downloading_biber`. Actions `CompileOpenDocument` (Mod-Shift-Enter), `RecompileFromScratch`,
   `RecompileAll` (also in the palette).
 - Logs: `LogFilter::{All, Errors, Warnings, Boxes}` (`log_filter`, `set_log_filter`), `shows_raw_log` /
