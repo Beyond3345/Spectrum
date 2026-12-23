@@ -740,8 +740,7 @@ fn render_block(
                             .bg(theme.bg_subtle)
                             .rounded_t(px(9.))
                     })
-                    .border_b_1()
-                    .border_color(theme.border)
+                    .when(!header, |d| d.border_t_1().border_color(theme.border))
                     .children(cells.iter().enumerate().map(|(c, cell)| {
                         div()
                             .flex_1()
