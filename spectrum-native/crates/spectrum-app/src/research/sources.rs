@@ -223,15 +223,17 @@ impl ResearchPanel {
         let link = |label: &'static str, key: &'static str| {
             div()
                 .id((key, ix))
+                .flex_none()
+                .whitespace_nowrap()
                 .text_size(px(11.))
                 .text_color(theme.text_tertiary)
                 .cursor_pointer()
                 .hover(|s| s.text_color(theme.text))
                 .child(label)
         };
+        // on one line in the narrowest panel too: the source's name gives way, not its links
         div()
             .flex()
-            .flex_wrap()
             .items_center()
             .gap(px(6.))
             .child(
@@ -245,6 +247,9 @@ impl ResearchPanel {
                     },
                     theme,
                 )
+                .flex_shrink(1.)
+                .min_w_0()
+                .truncate()
                 .when(!on, |d| d.line_through().text_color(theme.text_tertiary))
                 .on_click(cx.listener(move |this, _, window, cx| {
                     if this.keyed.contains(id) || !source(id).is_some_and(Source::needs_key) {
