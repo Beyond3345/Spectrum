@@ -3,17 +3,11 @@ name: literature-review
 description: Conducts systematic, scoping, and narrative literature reviews using PubMed, arXiv, bioRxiv, Semantic Scholar, and other appropriate sources. Use for research synthesis, reproducible literature searches, screening, citation checking, or preparing Markdown and PDF reviews. Tracks search coverage, records versus studies, and evidence limitations; supports meta-analysis planning but does not supply a meta-analysis engine.
 allowed-tools: Read Write Edit Bash
 license: MIT license
-compatibility: Python 3.10+ with requests; network for DOI checks and searches. Optional parallel-cli requires Parallel authentication. PDF export needs Pandoc and XeLaTeX; AI schematics need OPENROUTER_API_KEY.
+compatibility: Python 3.10+ with requests; network for DOI checks and searches. Optional parallel-cli requires Parallel authentication. PDF export needs Pandoc and XeLaTeX.
 metadata:
   version: "1.11"
   last-reviewed: "2026-09-30"
   skill-author: K-Dense Inc.
-  openclaw:
-    primaryEnv: OPENROUTER_API_KEY
-    envVars:
-    - name: OPENROUTER_API_KEY
-      required: false
-      description: OpenRouter API key for the skill's LLM-powered steps.
 ---
 
 # Literature Review
@@ -22,7 +16,7 @@ metadata:
 
 Conduct systematic, comprehensive literature reviews following rigorous academic methodology. Search multiple literature databases, synthesize findings thematically, verify all citations for accuracy, and generate professional output documents in markdown and PDF formats.
 
-Use discipline-appropriate bibliographic databases for the reproducible search, with **parallel-web** (`parallel-cli search`) for scoping and supplementary discovery. Ranked web results and extracted excerpts cannot establish exhaustive coverage or substitute for full-text assessment. Bundled scripts process normalized records, check DOI registration, and render documents; they do not run a complete systematic review automatically.
+Use discipline-appropriate bibliographic databases for the reproducible search, with web search (`parallel-cli search`, if it is installed) for scoping and supplementary discovery. Ranked web results and extracted excerpts cannot establish exhaustive coverage or substitute for full-text assessment. Bundled scripts process normalized records, check DOI registration, and render documents; they do not run a complete systematic review automatically.
 
 ## When to Use This Skill
 
@@ -39,21 +33,9 @@ Use this skill when:
 
 For systematic reviews, use the appropriate [PRISMA 2020 flow template](https://www.prisma-statement.org/prisma-2020-flow-diagram) and reconciled screening counts. Distinguish records, reports, and studies, including reports not retrieved and reasons for full-text exclusions. Use tables or deterministic plotting for exact numbers, effect estimates, and risk-of-bias results.
 
-Conceptual schematics are optional. The bundled generator needs `OPENROUTER_API_KEY` and creates a PNG draft with up to two generation/review iterations:
-
-```bash
-python scripts/generate_schematic.py "Conceptual evidence map; labels from the reviewed extraction table" \
-  -o figures/evidence_map.png --doc-type journal --iterations 2
-```
-
-Generation uses OpenRouter's `POST /api/v1/images` with
-`google/gemini-3.1-flash-image`; review uses `POST /api/v1/chat/completions` with
-`google/gemini-3.7-flash`. The output path must end in `.png`. Inspect labels,
-counts, arrows, and accessibility yourself: `success` means an image was saved,
-whereas `quality_met`, `final_reviewed`, and `termination_reason` in the review
-log describe the automated review. Neither proves scientific accuracy. A failed
-refinement preserves the previous draft. Check current model availability before
-running paid generation; do not fabricate study counts in an image prompt.
+Conceptual diagrams are optional. Draw a diagram as source that stays editable: a standalone TikZ `.tex` or a `.typ` file in the project's
+`diagrams/` folder, or Mermaid text for a Markdown document. In Spectrum, `preview_figure` compiles a `.tex` or `.typ`
+figure and shows it, and the user can draw one by hand in the diagram composer. Do not invent study counts for one.
 
 ## Core Workflow
 
@@ -130,9 +112,9 @@ review is in [references/example_workflow.md](references/example_workflow.md).
 
 ## Integration with Other Skills
 
-- **parallel-web**: Supplementary discovery, citation chaining, and URL extraction.
+- **Web search** (`parallel-cli`, if it is installed): Supplementary discovery, citation chaining, and URL extraction.
 - **citation-management**: Metadata normalization, BibTeX/CSL export, and citation formatting.
-- **pubmed-database / paper-lookup**: Domain-specific retrieval and lawful full-text discovery.
+- **paper-lookup**: Domain-specific retrieval and lawful full-text discovery.
 - **matplotlib / seaborn**: Reproducible evidence plots and quantitative figures.
 - **venue-templates**: Target-journal structure, reference style, and submission requirements.
 

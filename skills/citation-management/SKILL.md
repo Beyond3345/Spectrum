@@ -46,9 +46,6 @@ Use this skill when:
 - Checking for duplicate citations
 - Ensuring consistent citation formatting
 
-If a document built from these citations needs a diagram, use the
-**scientific-schematics** skill.
-
 ---
 
 ## Core Workflow

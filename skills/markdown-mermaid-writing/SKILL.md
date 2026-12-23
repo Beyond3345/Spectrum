@@ -254,17 +254,6 @@ radar-beta
 
 ## 🔗 Integration with other skills
 
-### With `scientific-schematics`
-
-`scientific-schematics` generates AI-powered publication-quality images (PNG). Use the Mermaid diagram as the **brief** for the schematic:
-
-```
-Workflow:
-1. Create the concept as Mermaid in .md (this skill — Phase 1)
-2. Describe the same concept to scientific-schematics for a polished PNG (Phase 3)
-3. Commit both — the .md as source, the PNG as a supplementary figure
-```
-
 ### With `scientific-writing`
 
 For a manuscript that uses Mermaid structural figures, this skill handles diagram syntax.

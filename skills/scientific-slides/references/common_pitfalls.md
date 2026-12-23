@@ -10,7 +10,7 @@ Content, design, and timing mistakes, with the corrections for each.
 - Problem: Text-heavy slides with no visual interest, missing research context
 - Signs: All bullet points, no images, default templates, no citations
 - Solution: 
-  - Use research-lookup to find 8-15 papers for credible context
+  - Use paper-lookup to find 8-15 papers for credible context
   - Add high-quality visuals to EVERY slide (figures, photos, diagrams, icons)
   - Choose modern color palette reflecting your topic
   - Vary slide layouts (not all bullet lists)
@@ -26,7 +26,7 @@ Content, design, and timing mistakes, with the corrections for each.
 
 **Missing Research Context**:
 - Problem: No citations, claims without support, unclear positioning
-- Solution: Use research-lookup to find papers, cite 3-5 in intro, 3-5 in discussion
+- Solution: Use paper-lookup to find papers, cite 3-5 in intro, 3-5 in discussion
 
 **Poor Narrative**:
 - Problem: Jumping between topics, no clear story, no flow

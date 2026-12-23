@@ -19,9 +19,9 @@ Q&A. The [timing guide](../assets/timing_guidelines.md) gives checked 5-, 15-, a
 4. What's the venue? (Room size, A/V setup, virtual/in-person)
 5. What happens after? (Q&A, discussion, networking)
 
-**Research and Literature Review** (Use research-lookup skill):
+**Research and Literature Review** (Use the paper-lookup skill):
 1. **Search for background literature**: Find 5-10 key papers establishing context
-2. **Identify knowledge gaps**: Use research-lookup to find what's unknown
+2. **Identify knowledge gaps**: Use paper-lookup to find what's unknown
 3. **Locate comparison studies**: Find papers with similar methods or results
 4. **Gather supporting citations**: Collect papers supporting your interpretations
 5. **Build reference list**: Create .bib file or citation list for slides
@@ -37,7 +37,7 @@ Q&A. The [timing guide](../assets/timing_guidelines.md) gives checked 5-, 15-, a
 **Example Outline for 15-Minute Talk**:
 ```
 1. Title (30 sec)
-2. Hook: Compelling problem (60 sec) [Cite 1-2 papers via research-lookup]
+2. Hook: Compelling problem (60 sec) [Cite 1-2 papers via paper-lookup]
 3. Background (90 sec) [Cite 3-4 key papers establishing context]
 4. Research question (45 sec) [Cite papers showing gap]
 5. Methods overview (2 min)
@@ -48,7 +48,7 @@ Q&A. The [timing guide](../assets/timing_guidelines.md) gives checked 5-, 15-, a
 15. Conclusions (45 sec)
 16. Acknowledgments (15 sec)
 
-NOTE: Use research-lookup to find papers for background (slides 2-4) 
+NOTE: Use paper-lookup to find papers for background (slides 2-4) 
 and discussion (slides 13-14) BEFORE creating slides.
 ```
 
@@ -85,7 +85,7 @@ and discussion (slides 13-14) BEFORE creating slides.
 
 **Populate Slides** (Visual-First Strategy):
 1. **Start with visuals**: Plan which figures, images, diagrams for each key point
-2. **Use research-lookup extensively**: Find 8-15 papers for proper citations
+2. **Use paper-lookup extensively**: Find 8-15 papers for proper citations
 3. **Create visual backbone first**: Add all figures, charts, images, diagrams
 4. **Add minimal text as support**: Bullet points complement visuals, don't replace them
 5. **Design section dividers**: Visual breaks with images or graphics (not just text)
@@ -103,7 +103,7 @@ and discussion (slides 13-14) BEFORE creating slides.
 - Target: MINIMUM 1-2 strong visual elements per slide
 
 **Scientific Content** (Research-Backed):
-- **Citations**: Use research-lookup EXTENSIVELY to find relevant papers
+- **Citations**: Use paper-lookup EXTENSIVELY to find relevant papers
   - Introduction: Cite 3-5 papers establishing context and gap
   - Background: Show key prior work visually (not just cite)
   - Discussion: Cite 3-5 papers for comparison with your results

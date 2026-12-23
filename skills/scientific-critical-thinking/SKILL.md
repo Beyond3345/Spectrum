@@ -3,7 +3,7 @@ name: scientific-critical-thinking
 description: Evaluates scientific claims and evidence quality. Applies to experimental design validity, biases and confounders, statistical interpretation, evidence grading frameworks (GRADE, Cochrane Risk of Bias), and teaching critical analysis. Supports evidence appraisal and identifying flaws; formal peer review writing belongs to peer-review.
 allowed-tools: Read Write Edit
 license: MIT license
-compatibility: Analytical guidance needs no network. Optional figures via the scientific-schematics skill require OPENROUTER_API_KEY and outbound API access to OpenRouter.
+compatibility: Analytical guidance needs no network.
 metadata:
   version: "1.5"
   last-reviewed: "2026-10-01"
@@ -62,20 +62,9 @@ Only add figures when the **user explicitly requests** a diagram (for example, a
 - Evidence quality assessment flowcharts
 - GRADE or risk-of-bias evaluation frameworks
 
-**How to create figures:**
-- **Preferred:** Use the **scientific-schematics** skill for AI-generated diagrams from a natural-language description
-- **Alternative:** Build figures in your usual tools (draw.io, PowerPoint, matplotlib, etc.)
-
-Run from the repository root, with `OPENROUTER_API_KEY` set:
-
-```bash
-python skills/scientific-schematics/scripts/generate_schematic.py "Illustrative GRADE appraisal: define outcome and comparison, assess certainty domains with reasons; keep recommendation decisions separate" -o figures/grade_flowchart.png --doc-type report
-```
-
-This optional command's CLI was checked with `--help`; paid generation was not exercised
-for this example. Follow that skill's current dependencies and review every generated label.
-
-**Disclosure:** AI schematic generation sends your prompt to [OpenRouter](https://openrouter.ai/) (a third-party API). Do not include unpublished sensitive details unless that transmission is appropriate for your project.
+**How to create figures:** Draw a diagram as source that stays editable: a standalone TikZ `.tex` or a `.typ` file in the project's
+`diagrams/` folder, or Mermaid text for a Markdown document. In Spectrum, `preview_figure` compiles a `.tex` or `.typ`
+figure and shows it, and the user can draw one by hand in the diagram composer.
 
 ---
 

@@ -6,7 +6,7 @@ This guide provides comprehensive instructions for creating professional scienti
 
 **CRITICAL**: Avoid dry, text-heavy presentations. Scientific slides should be:
 - **Visually engaging**: High-quality images, figures, diagrams on EVERY slide
-- **Research-backed**: Citations from research-lookup for credibility (8-15 papers minimum)
+- **Research-backed**: Citations from paper-lookup for credibility (8-15 papers minimum)
 - **Modern design**: Contemporary color palettes, not default themes
 - **Minimal text**: 3-4 bullets with 4-6 words each, visuals do the talking
 - **Professional polish**: Consistent but varied layouts, generous white space
@@ -17,7 +17,7 @@ The examples target [PptxGenJS 4.0.1](https://gitbrent.github.io/PptxGenJS/docs/
 (reviewed 2026-09-30). Use Node.js with `pptxgenjs` installed in a task-local project.
 Code fragments assume supplied images and verified research claims; example numbers
 and citations are placeholders. Native slide composition preserves quantitative
-figures; generative image attachments do not guarantee unchanged data.
+figures.
 
 ## Building the Deck
 
@@ -494,7 +494,7 @@ with the bundled script (run from the repository root):
 
 ```bash
 soffice --headless --convert-to pdf --outdir review presentation.pptx
-python skills/scientific-slides/scripts/pdf_to_images.py review/presentation.pdf review/slide --dpi 100
+python scripts/pdf_to_images.py review/presentation.pdf review/slide --dpi 100
 ```
 
 LibreOffice substitutes fonts that are not installed, so line breaks can differ from
@@ -541,7 +541,7 @@ markitdown template.pptx > inventory.md
 2. **Render the template** to see its layouts:
 ```bash
 soffice --headless --convert-to pdf --outdir template_review template.pptx
-python skills/scientific-slides/scripts/pdf_to_images.py template_review/template.pdf template_review/slide
+python scripts/pdf_to_images.py template_review/template.pdf template_review/slide
 ```
 
 3. **Analyze layouts** and document which slides to use
@@ -551,14 +551,14 @@ python skills/scientific-slides/scripts/pdf_to_images.py template_review/templat
 
 5. **Replace content** in the placeholders, save, and check the result:
 ```bash
-python skills/scientific-slides/scripts/validate_presentation.py output.pptx --duration 15
+python scripts/validate_presentation.py output.pptx --duration 15
 ```
 
 ## Best Practices Summary
 
 ### Do's (Make Presentations Engaging)
 
-- ✅ Use research-lookup to find 8-15 papers for citations
+- ✅ Use paper-lookup to find 8-15 papers for citations
 - ✅ Add HIGH-QUALITY visuals to EVERY slide (figures, images, diagrams, icons)
 - ✅ Choose MODERN color palette reflecting your topic (not defaults)
 - ✅ Keep text MINIMAL (3-4 bullets, 4-6 words each)
@@ -575,7 +575,7 @@ python skills/scientific-slides/scripts/validate_presentation.py output.pptx --d
 - ❌ Don't create text-only slides (add visuals to EVERY slide)
 - ❌ Don't use default themes unchanged (customize for your topic)
 - ❌ Don't have all bullet-point slides (vary layouts)
-- ❌ Don't skip research-lookup (presentations need citations too)
+- ❌ Don't skip paper-lookup (presentations need citations too)
 - ❌ Don't cram too much text on one slide
 - ❌ Don't use tiny fonts (<24pt for body)
 - ❌ Don't rely solely on color
@@ -616,7 +616,7 @@ python skills/scientific-slides/scripts/validate_presentation.py output.pptx --d
 - Use progressive disclosure
 - Emphasize key results
 
-**With Research Lookup**:
+**With paper-lookup**:
 - Find relevant papers
 - Extract key citations
 - Build background context
