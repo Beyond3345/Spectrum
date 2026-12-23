@@ -55,6 +55,47 @@ pub(crate) enum Block {
     Rule,
 }
 
+/// One line of [`dollar_maths`]: a backslash takes the character after it with it (`\\[6pt]` ends a matrix's
+/// row), and what is between backticks is code.
+fn dollar_line(line: &str, out: &mut String) {
+    let mut rest = line;
+    while let Some(at) = rest.find(['\\', '`']) {
+        out.push_str(&rest[..at]);
+        rest = &rest[at..];
+        let mut take = 1;
+        if rest.starts_with('`') {
+            let ticks = rest.len() - rest.trim_start_matches('`').len();
+            // to the next run of as many backticks; without one they are only characters
+            take = ticks;
+            let mut from = ticks;
+            while let Some(next) = rest[from..].find('`') {
+                let start = from + next;
+                let run = rest.len() - start - rest[start..].trim_start_matches('`').len();
+                from = start + run;
+                if run == ticks {
+                    take = from;
+                    break;
+                }
+            }
+        } else if let Some(next) = rest[1..].chars().next() {
+            take += next.len_utf8();
+            let dollars = match next {
+                '[' | ']' => "$$",
+                '(' | ')' => "$",
+                _ => "",
+            };
+            if !dollars.is_empty() {
+                out.push_str(dollars);
+                rest = &rest[take..];
+                continue;
+            }
+        }
+        out.push_str(&rest[..take]);
+        rest = &rest[take..];
+    }
+    out.push_str(rest);
+}
+
 /// `\[…\]` and `\(…\)` as the dollar signs pulldown-cmark knows, outside code.
 fn dollar_maths(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
@@ -66,13 +107,7 @@ fn dollar_maths(text: &str) -> String {
         if fenced {
             out.push_str(line);
         } else {
-            out.push_str(
-                &line
-                    .replace("\\[", "$$")
-                    .replace("\\]", "$$")
-                    .replace("\\(", "$")
-                    .replace("\\)", "$"),
-            );
+            dollar_line(line, &mut out);
         }
     }
     out
@@ -743,6 +778,25 @@ mod tests {
             matches!(&blocks[5], Block::Table { head, rows } if head.len() == 2 && rows[0][1].text == "2")
         );
         assert_eq!(display_maths(&blocks), vec!["\\frac{a}{b}".to_owned()]);
+    }
+
+    /// panels-23
+    #[test]
+    fn a_rows_spacing_and_inline_code_are_no_maths_delimiters() {
+        let blocks = parse("\\[ \\begin{matrix} a \\\\[6pt] b \\end{matrix} \\]\n");
+        assert_eq!(
+            blocks,
+            [Block::Maths(
+                "\\begin{matrix} a \\\\[6pt] b \\end{matrix}".into()
+            )]
+        );
+        let blocks = parse("Write `\\(x\\)` or ``a ` \\[``, not \\(x\\) 中\\文 or \\` \\(y\\).\n");
+        let Block::Paragraph(p) = &blocks[0] else {
+            panic!("{blocks:?}")
+        };
+        assert_eq!(p.text, "Write \\(x\\) or a ` \\[, not x 中\\文 or ` y.");
+        let maths = |(_, look): &&(Range<usize>, Look)| *look == Look::Maths;
+        assert_eq!(p.looks.iter().filter(maths).count(), 2);
     }
 
     /// panels-19
