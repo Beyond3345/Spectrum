@@ -304,11 +304,9 @@ impl FloatsPanel {
         }
         let mut request = generated.request;
         request.text = self.source_text(cx);
+        // the workspace drops this panel once the text is in; until then (a picture that can't be saved)
+        // the captions and choices stay
         cx.emit(FloatsEvent::Insert(request));
-        match self.tab {
-            FloatsTab::Figure => self.figure.clear(window, cx),
-            FloatsTab::Table => {}
-        }
         cx.notify();
     }
 

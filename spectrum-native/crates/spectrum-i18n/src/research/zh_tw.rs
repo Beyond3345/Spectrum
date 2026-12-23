@@ -134,10 +134,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::ResearchAddedTodo => "已加入待辦事項",
         Key::SourceApiKey => "{source} API 金鑰",
         Key::SourceKeyFailed => "無法保存金鑰",
-        Key::SourceMore => "+ 來源 {arrow}",
-        Key::SourcePresets => "預設組合：",
-        Key::SourceZeroKeyCount => "+{count} 免金鑰：",
-        Key::SourceOptionalKeyCount => "+{count} 選用金鑰（鑰匙圈／DPAPI）：",
+        Key::SourceMore => "來源：{count} {arrow}",
         Key::SourceKeySet => "金鑰 ✓",
         Key::SourceAddKey => "加入金鑰⋯",
         Key::SourceUnpin => "取消釘選",
@@ -147,7 +144,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::SourceCancel => "取消",
         Key::SourcePresetsHeading => "預設組合",
         Key::SourceZeroKeyHeading => "免金鑰來源",
-        Key::SourceOptionalKeyHeading => "選用金鑰（鑰匙圈／DPAPI）",
+        Key::SourceOptionalKeyHeading => "需要金鑰",
         Key::SourcePinHelp => {
             "釘選的來源會留在上方的按鈕列；排列順序請到「設定 › 搜尋與網路」調整。"
         }

@@ -9,7 +9,7 @@ use crate::runtime::spawn_tokio;
 use crate::shell::Paths;
 use futures::FutureExt as _;
 use futures::future::Shared;
-use gpui_kit::{App, Context, Global, Task, Window};
+use gpui_kit::{App, AppContext as _, AsyncApp, Context, Global, Task, WeakEntity, Window};
 use spectrum_compile::{
     BibTool, CompileEvent, CompileOutcome, CompileRequest, CompileStatus, Diagnostic,
     EngineManifest, Engines, LatexEngine, MarkdownEngine, Runner, Severity, Toolchain, Trust,
@@ -51,26 +51,32 @@ pub(crate) fn close_all(cx: &mut App) -> Vec<Arc<Runner>> {
 /// Lines of live output kept for the PDF's place.
 const LIVE_LINES: usize = 400;
 
+/// Files' texts, read once (`None`: couldn't be).
+type Sources = std::collections::HashMap<PathBuf, Option<String>>;
+
+fn source_text<'a>(rel: &Path, cache: &'a mut Sources, root: &Path) -> Option<&'a str> {
+    cache
+        .entry(rel.to_path_buf())
+        .or_insert_with(|| std::fs::read_to_string(root.join(rel)).ok())
+        .as_deref()
+}
+
 fn scan_missing_char(
     files: &[PathBuf],
     ch: char,
-    cache: &mut std::collections::HashMap<PathBuf, Option<String>>,
+    cache: &mut Sources,
     root: &Path,
 ) -> Vec<(PathBuf, u32, u32, String)> {
     let mut found = Vec::new();
     for rel in files {
-        let Some(text) = cache
-            .entry(rel.clone())
-            .or_insert_with(|| std::fs::read_to_string(root.join(rel)).ok())
-            .clone()
-        else {
+        let Some(text) = source_text(rel, cache, root) else {
             continue;
         };
         let lines: Vec<&str> = text
             .split('\n')
             .map(|l| l.strip_suffix('\r').unwrap_or(l))
             .collect();
-        for (line_num, col_num, byte_range) in spectrum_compile::find_char_occurrences(&text, ch) {
+        for (line_num, col_num, byte_range) in spectrum_compile::find_char_occurrences(text, ch) {
             let line_text = lines
                 .get((line_num as usize).saturating_sub(1))
                 .copied()
@@ -80,6 +86,90 @@ fn scan_missing_char(
         }
     }
     found
+}
+
+/// Fills in exact file, line, column, and readable context snippets for diagnostics when TeX
+/// omitted them (especially `Missing character:` warnings) or only reported the line number.
+fn locate(
+    mut diagnostics: Vec<Diagnostic>,
+    mut cache: Sources,
+    scan_files: &[PathBuf],
+    root: &Path,
+) -> Vec<Diagnostic> {
+    use std::collections::HashMap;
+
+    // Pass 1: locate `Missing character:` warnings that have no file or line.
+    let mut project_hits: HashMap<char, Vec<(PathBuf, u32, u32, String)>> = HashMap::new();
+    let mut char_cursor: HashMap<char, usize> = HashMap::new();
+    // Pass 2 counter for multiple missing chars on the same (path, line).
+    let mut line_char_cursor: HashMap<(PathBuf, u32, char), usize> = HashMap::new();
+
+    for d in &mut diagnostics {
+        if let Some(ch) = d.missing_char() {
+            if d.path.is_none() || d.line.is_none() {
+                let hits = project_hits
+                    .entry(ch)
+                    .or_insert_with(|| scan_missing_char(scan_files, ch, &mut cache, root));
+                if !hits.is_empty() {
+                    let idx = char_cursor.entry(ch).or_insert(0);
+                    let pick = (*idx).min(hits.len() - 1);
+                    *idx += 1;
+                    let (rel, line_num, col_num, snippet) = &hits[pick];
+                    d.path = Some(rel.clone());
+                    d.line = Some(*line_num);
+                    d.column = Some(*col_num);
+                    if d.context.is_none() && !snippet.is_empty() {
+                        d.context = Some(snippet.clone());
+                    }
+                }
+                continue;
+            }
+
+            // Already has path + line: pinpoint exact column & snippet on that line.
+            if let (Some(rel), Some(line_num)) = (d.path.clone(), d.line)
+                && let Some(text) = source_text(&rel, &mut cache, root)
+                && let Some(line_text) = text
+                    .split('\n')
+                    .nth((line_num as usize).saturating_sub(1))
+                    .map(|l| l.strip_suffix('\r').unwrap_or(l))
+            {
+                let occs = spectrum_compile::find_char_occurrences(line_text, ch);
+                if !occs.is_empty() {
+                    let idx = line_char_cursor.entry((rel, line_num, ch)).or_insert(0);
+                    let pick = (*idx).min(occs.len() - 1);
+                    *idx += 1;
+                    let (_, col_num, ref byte_range) = occs[pick];
+                    d.column = Some(col_num);
+                    if d.context.is_none() {
+                        let snippet = spectrum_compile::format_char_context(
+                            line_text,
+                            byte_range.clone(),
+                            ch,
+                        );
+                        if !snippet.is_empty() {
+                            d.context = Some(snippet);
+                        }
+                    }
+                }
+            }
+            continue;
+        }
+
+        // General LaTeX diagnostic with path + line but no column: pinpoint token column.
+        if d.column.is_none()
+            && let (Some(rel), Some(line_num)) = (d.path.as_deref(), d.line)
+            && let Some(text) = source_text(rel, &mut cache, root)
+            && let Some(line_text) = text
+                .split('\n')
+                .nth((line_num as usize).saturating_sub(1))
+                .map(|l| l.strip_suffix('\r').unwrap_or(l))
+            && let Some(byte_range) = d.pinpoint_in_line(line_text)
+            && let Ok(col) = u32::try_from(line_text[..byte_range.start].chars().count())
+        {
+            d.column = Some(col);
+        }
+    }
+    diagnostics
 }
 
 pub(crate) type SharedToolchain = Shared<Task<Option<Arc<Toolchain>>>>;
@@ -501,6 +591,8 @@ impl WorkspaceView {
         let saved = self.save_all(window, cx);
         let toolchain = toolchain(cx);
         let runner = self.runner.clone();
+        // from here on Stop finds it, while its files are saved and the engines looked for as well
+        let begun = runner.begin();
         let store = self.synctex.clone();
         let tex_folder = self.settings.tex_folder.clone();
         let paths = cx.try_global::<Paths>().map(|p| p.0.clone());
@@ -514,34 +606,25 @@ impl WorkspaceView {
             // a project from before 2.1: its diagrams and images go to the new folders first (CE52)
             let moved = cx.background_executor().spawn(layout).await;
             let _ = this.update_in(cx, |this, window, cx| this.layout_moved(moved, window, cx));
-            let Some(toolchain) = toolchain.await else {
+            let ready = tokio::select! {
+                found = toolchain => Some(found),
+                () = begun.cancelled() => None,
+            };
+            let Some(toolchain) = ready else {
+                let stopped = CompileOutcome::stopped(plain.engine.name(), String::new());
                 let _ = this.update_in(cx, |this, window, cx| {
-                    this.compiling = false;
-                    let notice = UserNotice::new(
-                        tr(cx, K::CmCouldntCompile),
-                        tr(cx, spectrum_i18n::settings::Key::EnginesUnreadable),
-                    );
-                    show_notice(window, cx, &notice, Tone::Error);
-                    cx.notify();
+                    this.compiled(id, &job_main, stopped, auto, window, cx);
                 });
                 return;
             };
-            let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<CompileEvent>();
-            let pump_to = this.clone();
-            let pump = cx.spawn(async move |cx| {
-                // a chatty engine prints thousands of lines: one redraw for each batch
-                while let Some(first) = rx.recv().await {
-                    let mut batch = vec![first];
-                    while batch.len() < 256
-                        && let Ok(next) = rx.try_recv()
-                    {
-                        batch.push(next);
-                    }
-                    let sent = pump_to.update(cx, |this, cx| this.compile_events(id, batch, cx));
-                    if sent.is_err() {
-                        break;
-                    }
-                }
+            let Some(toolchain) = toolchain else {
+                let _ = this.update_in(cx, Self::engines_unreadable);
+                return;
+            };
+            let (tx, rx) = tokio::sync::mpsc::unbounded_channel::<CompileEvent>();
+            let pump = cx.spawn({
+                let this = this.clone();
+                async move |cx| Self::pump_events(this, id, rx, cx).await
             });
             let outcome = spawn_tokio(async move {
                 let mut request = plain;
@@ -565,8 +648,13 @@ impl WorkspaceView {
                         return CompileOutcome::refused(request.engine.name(), error);
                     }
                 };
-                let mermaid = draw_markdown_mermaid(&request).await;
-                let mut outcome = runner.compile(&tools, &request, Some(tx)).await;
+                let mermaid = tokio::select! {
+                    drawn = draw_markdown_mermaid(&request) => drawn,
+                    () = begun.cancelled() => Vec::new(),
+                };
+                let mut outcome = runner
+                    .compile_begun(begun, &tools, &request, Some(tx))
+                    .await;
                 outcome.diagnostics.extend(mermaid);
                 // SyncTeX's file is kept before any jump can ask for it
                 if let (Some(store), Some(built)) = (&store, &outcome.synctex) {
@@ -598,6 +686,38 @@ impl WorkspaceView {
         self.recompile_queue.clear();
         self.runner.cancel();
         cx.notify();
+    }
+
+    fn engines_unreadable(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.compiling = false;
+        let notice = UserNotice::new(
+            tr(cx, K::CmCouldntCompile),
+            tr(cx, spectrum_i18n::settings::Key::EnginesUnreadable),
+        );
+        show_notice(window, cx, &notice, Tone::Error);
+        cx.notify();
+    }
+
+    /// Hands a compile's events to the workspace as they come.
+    async fn pump_events(
+        this: WeakEntity<Self>,
+        id: u64,
+        mut rx: tokio::sync::mpsc::UnboundedReceiver<CompileEvent>,
+        cx: &mut AsyncApp,
+    ) {
+        // a chatty engine prints thousands of lines: one redraw for each batch
+        while let Some(first) = rx.recv().await {
+            let mut batch = vec![first];
+            while batch.len() < 256
+                && let Ok(next) = rx.try_recv()
+            {
+                batch.push(next);
+            }
+            let sent = this.update(cx, |this, cx| this.compile_events(id, batch, cx));
+            if sent.is_err() {
+                break;
+            }
+        }
     }
 
     fn compile_events(&mut self, id: u64, events: Vec<CompileEvent>, cx: &mut Context<Self>) {
@@ -653,7 +773,7 @@ impl WorkspaceView {
             "compiled {}",
             main.display()
         );
-        self.diagnostics = outcome.diagnostics;
+        self.set_diagnostics(outcome.diagnostics);
         self.locate_diagnostics(main, cx);
         for ix in 0..self.docs.len() {
             self.mark_compile(ix, cx);
@@ -693,7 +813,7 @@ impl WorkspaceView {
             linked: outcome.linked,
             pdf: outcome.pdf.clone(),
         });
-        self.log = outcome.log;
+        self.set_log(outcome.log);
         self.refresh_insights(cx);
         if outcome.status == CompileStatus::Succeeded {
             // a compile while typing says nothing: it would tick every few seconds
@@ -745,11 +865,8 @@ impl WorkspaceView {
         self.show_marks(ix, cx);
     }
 
-    /// Fills in exact file, line, column, and readable context snippets for diagnostics when TeX
-    /// omitted them (especially `Missing character:` warnings) or only reported the line number.
-    fn locate_diagnostics(&mut self, main: &Path, cx: &Context<Self>) {
-        use std::collections::HashMap;
-
+    /// [`locate`], off the UI thread; the marks and Logs follow when it is done.
+    fn locate_diagnostics(&mut self, main: &Path, cx: &mut Context<Self>) {
         let needs_work = self.diagnostics.iter().any(|d| {
             d.missing_char().is_some()
                 || (d.path.is_some() && d.line.is_some() && d.column.is_none())
@@ -757,21 +874,15 @@ impl WorkspaceView {
         if !needs_work {
             return;
         }
-
-        // Cache of project source files (open buffers win over disk).
-        let mut cache: HashMap<PathBuf, Option<String>> = HashMap::new();
-        for doc in &self.docs {
-            cache.insert(doc.rel.clone(), Some(doc.document.read(cx).buffer().text()));
-        }
-        let root = &self.root;
-        let read_file =
-            |rel: &Path, cache: &mut HashMap<PathBuf, Option<String>>| -> Option<String> {
-                cache
-                    .entry(rel.to_path_buf())
-                    .or_insert_with(|| std::fs::read_to_string(root.join(rel)).ok())
-                    .clone()
-            };
-
+        // open buffers win over disk
+        let open: Vec<_> = self
+            .docs
+            .iter()
+            .map(|d| {
+                let rope = d.document.read(cx).buffer().rope().clone();
+                (d.rel.clone(), rope)
+            })
+            .collect();
         // Ordered list of TeX-like project files for scanning unlocated `Missing character:` warnings.
         let mut scan_files: Vec<PathBuf> = self
             .items
@@ -791,78 +902,28 @@ impl WorkspaceView {
             .map(|i| i.rel.clone())
             .collect();
         scan_files.sort_by(|a, b| (a != main, a).cmp(&(b != main, b)));
-
-        // Pass 1: locate `Missing character:` warnings that have no file or line.
-        let mut project_hits: HashMap<char, Vec<(PathBuf, u32, u32, String)>> = HashMap::new();
-        let mut char_cursor: HashMap<char, usize> = HashMap::new();
-        // Pass 2 counter for multiple missing chars on the same (path, line).
-        let mut line_char_cursor: HashMap<(PathBuf, u32, char), usize> = HashMap::new();
-
-        for d in &mut self.diagnostics {
-            if let Some(ch) = d.missing_char() {
-                if d.path.is_none() || d.line.is_none() {
-                    let hits = project_hits
-                        .entry(ch)
-                        .or_insert_with(|| scan_missing_char(&scan_files, ch, &mut cache, root));
-                    if !hits.is_empty() {
-                        let idx = char_cursor.entry(ch).or_insert(0);
-                        let pick = (*idx).min(hits.len() - 1);
-                        *idx += 1;
-                        let (rel, line_num, col_num, snippet) = &hits[pick];
-                        d.path = Some(rel.clone());
-                        d.line = Some(*line_num);
-                        d.column = Some(*col_num);
-                        if d.context.is_none() && !snippet.is_empty() {
-                            d.context = Some(snippet.clone());
-                        }
-                    }
-                    continue;
+        let (id, root) = (self.compile_id, self.root.clone());
+        let diagnostics = self.diagnostics.clone();
+        let located = cx.background_spawn(async move {
+            let sources = open
+                .into_iter()
+                .map(|(rel, rope)| (rel, Some(rope.to_string())))
+                .collect();
+            locate(diagnostics, sources, &scan_files, &root)
+        });
+        self.locate_task = cx.spawn(async move |this, cx| {
+            let located = located.await;
+            let _ = this.update(cx, |this, cx| {
+                if this.compile_id != id {
+                    return;
                 }
-
-                // Already has path + line: pinpoint exact column & snippet on that line.
-                if let (Some(rel), Some(line_num)) = (d.path.clone(), d.line)
-                    && let Some(text) = read_file(&rel, &mut cache)
-                    && let Some(line_text) = text
-                        .split('\n')
-                        .nth((line_num as usize).saturating_sub(1))
-                        .map(|l| l.strip_suffix('\r').unwrap_or(l))
-                {
-                    let occs = spectrum_compile::find_char_occurrences(line_text, ch);
-                    if !occs.is_empty() {
-                        let idx = line_char_cursor.entry((rel, line_num, ch)).or_insert(0);
-                        let pick = (*idx).min(occs.len() - 1);
-                        *idx += 1;
-                        let (_, col_num, ref byte_range) = occs[pick];
-                        d.column = Some(col_num);
-                        if d.context.is_none() {
-                            let snippet = spectrum_compile::format_char_context(
-                                line_text,
-                                byte_range.clone(),
-                                ch,
-                            );
-                            if !snippet.is_empty() {
-                                d.context = Some(snippet);
-                            }
-                        }
-                    }
+                this.set_diagnostics(located);
+                for ix in 0..this.docs.len() {
+                    this.mark_compile(ix, cx);
                 }
-                continue;
-            }
-
-            // General LaTeX diagnostic with path + line but no column: pinpoint token column.
-            if d.column.is_none()
-                && let (Some(rel), Some(line_num)) = (d.path.as_deref(), d.line)
-                && let Some(text) = read_file(rel, &mut cache)
-                && let Some(line_text) = text
-                    .split('\n')
-                    .nth((line_num as usize).saturating_sub(1))
-                    .map(|l| l.strip_suffix('\r').unwrap_or(l))
-                && let Some(byte_range) = d.pinpoint_in_line(line_text)
-                && let Ok(col) = u32::try_from(line_text[..byte_range.start].chars().count())
-            {
-                d.column = Some(col);
-            }
-        }
+                cx.notify();
+            });
+        });
     }
 
     /// Everything underlined in an open file: the compile's, the language server's and the checks'.

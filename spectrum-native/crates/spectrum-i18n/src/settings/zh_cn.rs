@@ -815,7 +815,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::CopiedLogin => "已复制 1 个登录文件。请按“测试”。",
         Key::CopiedLogins => "已复制 {count} 个登录文件。请按“测试”。",
         Key::SandboxWindows => {
-            "智能体在 Windows 隔离环境（AppContainer 或低完整性令牌）中运行，各自拥有自己的主文件夹。{limits}"
+            "智能体在 Windows 隔离环境（AppContainer 或低完整性令牌）中运行，各自拥有自己的主文件夹。基于 Node 的智能体例外：它们以你平常的访问权限运行，卡片上会注明。{limits}"
         }
         Key::SandboxMac => "智能体在 macOS 隔离环境（Seatbelt）中运行，各自拥有自己的主文件夹",
         Key::Sandbox => "沙箱",

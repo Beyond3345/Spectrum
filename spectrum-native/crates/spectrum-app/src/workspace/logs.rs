@@ -5,13 +5,14 @@
 
 use super::{Jump, WorkspaceView};
 use gpui_kit::{
-    AnyElement, Context, FontWeight, IntoElement, ParentElement, Styled, div, prelude::*, px,
-    uniform_list,
+    AnyElement, Context, FontWeight, IntoElement, ListAlignment, ListState, ParentElement,
+    SharedString, Styled, div, list, prelude::*, px, uniform_list,
 };
 use spectrum_compile::{Diagnostic, DiagnosticKind, Severity, compile_status};
 use spectrum_i18n::research::Key;
 use spectrum_theme::SpectrumTheme;
 use spectrum_ui::{SpectrumIcon, icon, tr, tr_fill};
+use std::rc::Rc;
 
 /// Which of the last compile's findings the Logs tab lists.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -126,13 +127,121 @@ pub(super) fn counts(diagnostics: &[Diagnostic]) -> [usize; 3] {
     n
 }
 
+/// A line of the Logs list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LogLine {
+    /// Why the last compile failed.
+    Failure,
+    /// A group's name and how many it has.
+    Heading(Group, usize),
+    /// A diagnostic, by its place in the list.
+    Finding(usize),
+}
+
+/// What Logs shows, made when the log, the findings or the filter change and not at each redraw: a thesis
+/// has thousands of box warnings, and the panel is drawn again with every key typed.
+pub(super) struct LogLines {
+    lines: Vec<LogLine>,
+    list: ListState,
+    raw: Rc<[SharedString]>,
+}
+
+impl Default for LogLines {
+    fn default() -> Self {
+        Self {
+            lines: Vec::new(),
+            list: ListState::new(0, ListAlignment::Top, px(200.)),
+            raw: Rc::from([]),
+        }
+    }
+}
+
 impl WorkspaceView {
+    pub(super) fn set_diagnostics(&mut self, diagnostics: Vec<Diagnostic>) {
+        self.diagnostics = diagnostics;
+        self.list_logs();
+    }
+
+    pub(super) fn set_log(&mut self, log: String) {
+        self.log_lines.raw = log
+            .lines()
+            .map(|l| SharedString::from(l.to_owned()))
+            .collect();
+        self.log = log;
+    }
+
+    /// The findings the filter lets through, group by group. Each may be another height than the one it
+    /// takes the place of, so the list measures them again.
+    pub(super) fn list_logs(&mut self) {
+        let mut lines = vec![LogLine::Failure];
+        for group in [Group::Error, Group::Warning, Group::BadBox] {
+            if !group.shown_by(self.log_filter) {
+                continue;
+            }
+            let found = self.diagnostics.iter().enumerate();
+            let found: Vec<_> = found
+                .filter(|(_, d)| group_of(d) == group)
+                .map(|(ix, _)| LogLine::Finding(ix))
+                .collect();
+            if !found.is_empty() {
+                lines.push(LogLine::Heading(group, found.len()));
+                lines.extend(found);
+            }
+        }
+        self.log_lines.list.reset(lines.len());
+        self.log_lines.lines = lines;
+    }
+
+    fn log_line(&self, ix: usize, cx: &mut Context<Self>) -> AnyElement {
+        let theme = cx.global::<SpectrumTheme>().clone();
+        let row = div().px(px(8.)).pb(px(5.));
+        match self.log_lines.lines.get(ix) {
+            Some(LogLine::Failure) => row
+                .pb_0()
+                .children(self.log_failure(&theme))
+                .into_any_element(),
+            Some(&LogLine::Heading(group, found)) => row
+                .child(
+                    div()
+                        .px(px(8.))
+                        .pt(px(6.))
+                        .pb(px(2.))
+                        .text_size(px(11.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(theme.text_tertiary)
+                        .child(format!("{} · {found}", tr(cx, group.heading()))),
+                )
+                .into_any_element(),
+            Some(&LogLine::Finding(at)) => match self.diagnostics.get(at) {
+                Some(d) => row
+                    .child(Self::log_row(at, d, self.log_interpreted, &theme, cx))
+                    .into_any_element(),
+                None => row.into_any_element(),
+            },
+            None => row.into_any_element(),
+        }
+    }
+
+    /// Why the last compile failed, until another starts.
+    fn log_failure(&self, theme: &SpectrumTheme) -> Option<gpui_kit::Div> {
+        let last = self.last_compile.as_ref().filter(|_| !self.compiling);
+        last.and_then(|l| l.error.clone()).map(|error| {
+            div()
+                .px(px(8.))
+                .py(px(4.))
+                .text_size(px(12.))
+                .text_color(theme.text_secondary)
+                .child(error)
+        })
+    }
+
     pub fn log_filter(&self) -> LogFilter {
         self.log_filter
     }
 
     pub fn set_log_filter(&mut self, filter: LogFilter, cx: &mut Context<Self>) {
         self.log_filter = filter;
+        self.list_logs();
         cx.notify();
     }
 
@@ -198,6 +307,7 @@ impl WorkspaceView {
         // Blueprint 7's rows: the subtle surface, 8 px corners
         div()
             .id(("log", ix))
+            .debug_selector(|| format!("log-row-{ix}"))
             .min_h(px(28.))
             .px(px(9.))
             .py(px(6.))
@@ -399,6 +509,7 @@ impl WorkspaceView {
                     )
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.log_interpreted = !this.log_interpreted;
+                        this.list_logs();
                         cx.notify();
                     })),
                 )
@@ -429,19 +540,10 @@ impl WorkspaceView {
                 .child(icon(SpectrumIcon::Spinner, 12., theme.text_tertiary))
                 .child(line)
         });
-        let last = self.last_compile.as_ref().filter(|_| !self.compiling);
-        let failure = last.and_then(|l| l.error.clone()).map(|error| {
-            div()
-                .px(px(8.))
-                .py(px(4.))
-                .text_size(px(12.))
-                .text_color(theme.text_secondary)
-                .child(error)
-        });
         let biber = self.biber_card("download-biber", theme, cx);
 
         let body: AnyElement = if self.raw_log {
-            let lines: Vec<String> = self.log.lines().map(str::to_owned).collect();
+            let lines = self.log_lines.raw.clone();
             if lines.is_empty() {
                 Self::empty_line(tr(cx, Key::LogsRawEmpty), theme).into_any_element()
             } else {
@@ -455,7 +557,7 @@ impl WorkspaceView {
                                 .whitespace_nowrap()
                                 .text_color(colour)
                                 .child(if lines[ix].is_empty() {
-                                    " ".to_owned()
+                                    " ".into()
                                 } else {
                                     lines[ix].clone()
                                 })
@@ -468,37 +570,10 @@ impl WorkspaceView {
                 .into_any_element()
             }
         } else {
-            let mut rows: Vec<AnyElement> = Vec::new();
-            for group in [Group::Error, Group::Warning, Group::BadBox] {
-                if !group.shown_by(self.log_filter) {
-                    continue;
-                }
-                let found: Vec<_> = self
-                    .diagnostics
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, d)| group_of(d) == group)
-                    .collect();
-                if found.is_empty() {
-                    continue;
-                }
-                rows.push(
-                    div()
-                        .px(px(8.))
-                        .pt(px(6.))
-                        .pb(px(2.))
-                        .text_size(px(11.))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(theme.text_tertiary)
-                        .child(format!("{} · {}", tr(cx, group.heading()), found.len()))
-                        .into_any_element(),
-                );
-                let interpreted = self.log_interpreted;
-                rows.extend(found.into_iter().map(|(ix, d)| {
-                    Self::log_row(ix, d, interpreted, theme, cx).into_any_element()
-                }));
-            }
-            if rows.is_empty() {
+            // the failure's line is always there
+            let nothing = self.log_lines.lines.len() <= 1;
+            let body = div().id("tools-logs").flex_1().min_h_0().flex().flex_col();
+            if nothing {
                 let line = if self.compiling {
                     Key::LogsEmptyCompiling
                 } else if self.last_compile.is_none() {
@@ -508,21 +583,18 @@ impl WorkspaceView {
                 } else {
                     Key::LogsEmptyFiltered
                 };
-                rows.push(Self::empty_line(tr(cx, line), theme).into_any_element());
+                body.overflow_y_scroll()
+                    .px(px(8.))
+                    .pb(px(8.))
+                    .gap(px(5.))
+                    .children(self.log_failure(theme))
+                    .child(Self::empty_line(tr(cx, line), theme))
+                    .into_any_element()
+            } else {
+                let rows = cx.processor(|this, ix: usize, _, cx| this.log_line(ix, cx));
+                body.child(list(self.log_lines.list.clone(), rows).flex_1().min_h_0())
+                    .into_any_element()
             }
-            div()
-                .id("tools-logs")
-                .flex_1()
-                .min_h_0()
-                .overflow_y_scroll()
-                .px(px(8.))
-                .pb(px(8.))
-                .flex()
-                .flex_col()
-                .gap(px(5.))
-                .children(failure)
-                .children(rows)
-                .into_any_element()
         };
         div()
             .flex_1()

@@ -207,6 +207,26 @@ impl<S: SecretStore> KeyStore<S> {
         Ok(ids.into_iter().map(|id| format!("{PREFIX}{id}")).collect())
     }
 
+    /// Forget and Disconnect: drops the keys `refs` name now, whatever their age, unless `keep` (the
+    /// references settings still hold) names them too. Without this a forgotten key stays in the keychain
+    /// until some other key is saved, which may be never.
+    pub fn forget(&self, refs: &[String], keep: &[String]) -> Result<(), CoreError> {
+        let kept: HashSet<&str> = keep.iter().filter_map(|r| ref_id(r)).collect();
+        let mut cache = self.cache.lock();
+        let _one = CHANGING.lock();
+        let current = self.reload(&mut cache)?.clone();
+        let mut next = current.clone();
+        for id in refs.iter().filter_map(|r| ref_id(r)) {
+            if !kept.contains(id) {
+                next.keys.remove(id);
+            }
+        }
+        if next != current {
+            self.save(&mut cache, next)?;
+        }
+        Ok(())
+    }
+
     /// `value` with every reference in it (at any depth) swapped for its key. A reference to no key is an error.
     pub fn with_keys(&self, value: Value) -> Result<Value, CoreError> {
         fn any_ref(v: &Value) -> bool {
@@ -340,6 +360,21 @@ mod tests {
             ref_id("spectrum-key:9F9A41A78484CB92DC48D11E93233E7D"),
             None
         );
+    }
+
+    /// settings-16
+    #[test]
+    fn a_forgotten_key_leaves_the_store_at_once_unless_still_named() {
+        let store = KeyStore::new(FakeStore::default());
+        let refs = store
+            .store_keys(&["sk-one".into(), "sk-two".into()], &[], 5)
+            .unwrap();
+        // the second is still named by a setting (the same key under another provider)
+        store.forget(&refs, &refs[1..]).unwrap();
+        assert!(store.with_keys(json!(refs[0])).is_err(), "still stored");
+        assert_eq!(store.with_keys(json!(refs[1])).unwrap(), json!("sk-two"));
+        store.forget(&["not a reference".into()], &[]).unwrap();
+        assert_eq!(store.with_keys(json!(refs[1])).unwrap(), json!("sk-two"));
     }
 
     #[test]

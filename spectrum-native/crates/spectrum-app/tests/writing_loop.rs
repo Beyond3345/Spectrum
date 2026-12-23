@@ -474,7 +474,7 @@ fn compile_extras_chapters_scratch_and_previews(cx: &mut TestAppContext) {
         assert_eq!(last.status, CompileStatus::Succeeded);
     });
     t.update(|w, _, cx| w.toggle_compile_menu(cx));
-    t.wait("the menu's documents", |w, _| w.menu_info().docs.len() == 2);
+    t.wait("the menu's documents", |w, _| w.documents().len() == 2);
     t.update(|w, _, cx| w.toggle_compile_menu(cx));
 
     t.update(|w, _, cx| w.set_log_filter(LogFilter::Errors, cx));

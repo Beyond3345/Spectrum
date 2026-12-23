@@ -2,9 +2,10 @@
 //! Assistant mark, quick-action pills, the thread (the user's messages in tinted bubbles, answers as
 //! Markdown) and the message box with the selection chip and Send/Stop.
 
+use gpui_kit::base::ElementExt as _;
 use gpui_kit::{
     AnyElement, ClickEvent, Context, FontWeight, HighlightStyle, IntoElement, ParentElement,
-    Render, SharedString, Styled, StyledText, Window, div, prelude::*, px,
+    Pixels, Render, SharedString, Styled, StyledText, Window, div, prelude::*, px,
 };
 use spectrum_ai::assistant::{Ask, LANGUAGES, QuickAction};
 use spectrum_ai::{Effort, EffortLevel};
@@ -46,6 +47,10 @@ fn pill(
         .child(icon(glyph, 13., calm.fg))
         .child(label)
 }
+
+/// Under this height the panel is short: the header, the actions, the review bar and the message box alone
+/// take about 400.
+const SHORT: Pixels = px(480.);
 
 impl AssistantPanel {
     /// Blueprint 5's `.mk-toolbar`: the panel's tabs as `.tag` pills on the subtle bar, the effort and
@@ -96,56 +101,63 @@ impl AssistantPanel {
             .px(px(8.))
             .py(px(5.))
             .flex()
+            .flex_wrap()
             .items_center()
             .gap(px(4.))
             .bg(theme.bg_subtle)
             .border_b_1()
             .border_color(theme.border)
             .child(
-                // the tabs give way in a narrow panel, so History, New chat and close stay in view
+                // in a narrow panel the effort, History, New chat and close go under the tabs, as the agent's do
                 tag("assistant-tab", "", Look::Tint(lavender), theme)
-                    .flex_shrink(1.)
-                    .min_w(px(30.))
                     .child(icon(SpectrumIcon::Assistant, 11., lavender.text))
-                    .child(div().min_w_0().truncate().child(tr(cx, T::Assistant))),
+                    .child(
+                        div()
+                            .debug_selector(|| "assistant-tab-label".into())
+                            .child(tr(cx, T::Assistant)),
+                    ),
             )
             .child(
                 tag("references-tab", "", Look::Plain, theme)
-                    .flex_shrink(1.)
-                    .min_w(px(30.))
                     .cursor_pointer()
                     .child(icon(SpectrumIcon::Cite, 11., theme.text_secondary))
                     .child(
                         div()
-                            .min_w_0()
-                            .truncate()
+                            .debug_selector(|| "references-tab-label".into())
                             .child(tr(cx, T::ReferencesHelper)),
                     )
                     .on_click(cx.listener(|_, _, _, cx| cx.emit(AssistantEvent::ShowReferences))),
             )
-            .child(div().flex_1().min_w(px(4.)))
-            .children(status)
-            .child(self.history_menu(theme, cx))
-            .child(
-                IconButton::plain("assistant-new", IconName::SquarePen, theme)
-                    .tooltip(tr(cx, T::NewChat))
-                    .on_click(cx.listener(|this, _, _, cx| this.new_chat(cx))),
-            )
             .child(
                 div()
-                    .id("assistant-close")
-                    .size(px(22.))
+                    .ml_auto()
+                    .min_w_0()
                     .flex()
                     .items_center()
-                    .justify_center()
-                    .rounded_full()
-                    .text_size(px(15.))
-                    .text_color(theme.text_tertiary)
-                    .hover(move |s| s.bg(hover))
-                    .cursor_pointer()
-                    .child("×")
-                    .icon_label(tr(cx, T::Close))
-                    .on_click(cx.listener(|_, _, _, cx| cx.emit(AssistantEvent::Close))),
+                    .gap(px(4.))
+                    .children(status)
+                    .child(self.history_menu(theme, cx))
+                    .child(
+                        IconButton::plain("assistant-new", IconName::SquarePen, theme)
+                            .tooltip(tr(cx, T::NewChat))
+                            .on_click(cx.listener(|this, _, _, cx| this.new_chat(cx))),
+                    )
+                    .child(
+                        div()
+                            .id("assistant-close")
+                            .size(px(22.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .rounded_full()
+                            .text_size(px(15.))
+                            .text_color(theme.text_tertiary)
+                            .hover(move |s| s.bg(hover))
+                            .cursor_pointer()
+                            .child("×")
+                            .icon_label(tr(cx, T::Close))
+                            .on_click(cx.listener(|_, _, _, cx| cx.emit(AssistantEvent::Close))),
+                    ),
             )
     }
 
@@ -367,7 +379,12 @@ impl AssistantPanel {
             )
     }
 
-    fn composer(&self, theme: &SpectrumTheme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn composer(
+        &self,
+        short: bool,
+        theme: &SpectrumTheme,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
         let running = self.running.is_some();
         let selection = (self.selection)(cx);
         let calm = theme.toolbar(ToolbarSlot::Assistant);
@@ -395,7 +412,7 @@ impl AssistantPanel {
             .flex_col()
             .gap(px(6.))
             .children(self.slash_menu(theme, cx))
-            .child(self.told_chips(theme, cx))
+            .when(!short, |d| d.child(self.told_chips(theme, cx)))
             .when_some(selection, |d, label| {
                 d.child(
                     div()
@@ -437,7 +454,11 @@ impl AssistantPanel {
                     .items_end()
                     .gap(px(6.))
                     .child(div().flex_1().min_w_0().child(Textarea::new(&self.input)))
-                    .child(send),
+                    .child(
+                        div()
+                            .debug_selector(|| "assistant-send-button".into())
+                            .child(send),
+                    ),
             )
             .child(div().flex().child(self.model_menu(theme, cx)))
     }
@@ -483,19 +504,36 @@ impl Render for AssistantPanel {
                     .into_any_element()
             })
             .collect();
+        // a short panel (a small window, or Tools open under it) scrolls the actions and the persona, AGENTS.md
+        // and Memory chips with the thread, so the message box and Send stay in view
+        let short = self.short;
+        let this = cx.entity().downgrade();
         panel(&theme)
             .id("assistant")
+            .debug_selector(|| "assistant-panel".into())
             .track_focus(&self.focus_handle)
             .key_context("Assistant")
             .size_full()
             .flex()
             .flex_col()
             .overflow_hidden()
+            .on_prepaint(move |bounds, window, cx| {
+                let now = bounds.size.height < SHORT;
+                if now != short {
+                    window.defer(cx, move |_, cx| {
+                        let _ = this.update(cx, |p, cx| {
+                            p.short = now;
+                            cx.notify();
+                        });
+                    });
+                }
+            })
             .child(self.header(&theme, cx))
-            .child(Self::actions(&theme, cx))
+            .when(!short, |d| d.child(Self::actions(&theme, cx)))
             .child(
                 div()
                     .id("assistant-thread")
+                    .debug_selector(|| "assistant-thread".into())
                     .flex_1()
                     .min_h_0()
                     .overflow_y_scroll()
@@ -505,12 +543,14 @@ impl Render for AssistantPanel {
                     .flex()
                     .flex_col()
                     .gap(px(12.))
+                    .when(short, |d| d.child(Self::actions(&theme, cx)))
                     .children(empty)
                     .children(entries)
                     .children(self.continue_card(&theme, cx))
-                    .when(self.fix_offer, |d| d.child(Self::fix_card(&theme, cx))),
+                    .when(self.fix_offer, |d| d.child(Self::fix_card(&theme, cx)))
+                    .when(short, |d| d.child(self.told_chips(&theme, cx))),
             )
             .children(self.review_bar(&theme, window, cx))
-            .child(self.composer(&theme, cx))
+            .child(self.composer(short, &theme, cx))
     }
 }

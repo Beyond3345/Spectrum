@@ -94,9 +94,20 @@ struct Setup<'a> {
     _dir: tempfile::TempDir,
 }
 
+/// Where these tests' deletions go: never the Bin of whoever runs them.
+fn test_bin() -> &'static std::path::Path {
+    static BIN: std::sync::LazyLock<PathBuf> = std::sync::LazyLock::new(|| {
+        let bin = tempfile::tempdir().unwrap().keep();
+        spectrum_app::file_ops::bin_into(bin.clone());
+        bin
+    });
+    &BIN
+}
+
 fn open(cx: &mut TestAppContext, replies: Vec<Reply>) -> Setup<'_> {
     cx.executor().allow_parking();
     let _ = spectrum_app::runtime::init();
+    test_bin();
     let dir = tempfile::tempdir().unwrap();
     let base = std::fs::canonicalize(dir.path()).unwrap();
     let root = base.join("project");
@@ -272,22 +283,14 @@ fn keep_mine_keeps_the_users_overlapping_edit_and_a_deletion_goes_to_the_bin(
         read(&s.root, "notes.txt"),
         "First line.\nMy own words.\nLast line.\n"
     );
-    // the Bin may be out of reach (a test runner Finder won't answer): then nothing is lost
-    let probe = s.root.join("probe.txt");
-    std::fs::write(&probe, "x").unwrap();
-    let bin = trash::delete(&probe).is_ok() && !probe.exists();
     s.cx.update(|_, cx| panel.update(cx, |p, cx| p.settle_all(true, cx)));
-    if bin {
-        s.wait("the deletion", |p, root| {
-            p.tray().is_empty() && !root.join("old.txt").exists()
-        });
-    } else {
-        s.wait("the apply to fail", |p, _| p.tray().len() == 1);
-        assert!(
-            s.root.join("old.txt").exists(),
-            "kept when the Bin can't take it"
-        );
-    }
+    s.wait("the deletion", |p, root| {
+        p.tray().is_empty() && !root.join("old.txt").exists()
+    });
+    let binned = std::fs::read_dir(test_bin())
+        .unwrap()
+        .any(|place| place.unwrap().path().join("old.txt").exists());
+    assert!(binned, "the deleted file is in the Bin");
     assert_eq!(s.checkpoints(), 1);
 }
 
@@ -310,6 +313,48 @@ fn reject_all_leaves_the_files_alone(cx: &mut TestAppContext) {
     s.wait("the tray to empty", |p, _| p.tray().is_empty());
     assert_eq!(read(&s.root, "notes.txt"), NOTES);
     assert_eq!(s.checkpoints(), 0);
+}
+
+/// panels-22: Reject all pressed while the save that ended the turn is still being written.
+#[gpui_kit::test]
+fn a_change_settled_during_a_save_stays_settled(cx: &mut TestAppContext) {
+    let mut s = open(
+        cx,
+        vec![
+            Reply::Call(
+                "edit_file",
+                json!({ "path": "notes.txt", "old": "Last line.", "new": "The end." }),
+            ),
+            Reply::Text("Changed the last line."),
+        ],
+    );
+    let panel = s.panel.clone();
+    s.cx.update(|_, cx| panel.update(cx, |p, cx| p.send_message("Change the ending", cx)));
+    // on, one step at a time, until the turn has ended: its save has yet to be written
+    let ended = |s: &mut Setup| {
+        s.cx.read(|cx| !panel.read(cx).is_running() && panel.read(cx).tray().len() == 1)
+    };
+    for _ in 0..100_000 {
+        if ended(&mut s) {
+            break;
+        }
+        if !s.cx.executor().tick() {
+            s.cx.executor().advance_clock(Duration::from_millis(20));
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    }
+    assert!(ended(&mut s), "the turn ended with its change in the tray");
+    s.cx.update(|_, cx| panel.update(cx, |p, cx| p.settle_all(false, cx)));
+    s.wait("the tray to empty", |p, _| p.tray().is_empty());
+    s.cx.run_until_parked();
+    let id = s.cx.read(|cx| panel.read(cx).thread().id.clone());
+    let saved =
+        spectrum_app::agent::thread::load(&s.root, &id, spectrum_i18n::Locale::EnAu).unwrap();
+    let open = spectrum_app::agent::thread::open_changes(&saved.messages);
+    assert!(
+        open.is_empty(),
+        "the rejected change is open again: {open:?}"
+    );
 }
 
 /// AX3: the review from the keyboard. E opens the edit, Escape puts it away with the review's keys

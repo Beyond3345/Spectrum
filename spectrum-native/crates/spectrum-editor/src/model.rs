@@ -63,15 +63,21 @@ impl SharedDocument {
             _parse: Task::ready(()),
             _folds: Task::ready(()),
         };
-        if this.document.buffer().len() < BACKGROUND_PARSE_BYTES {
-            if let Some(syntax) = &mut this.syntax {
-                syntax.parse(this.document.buffer());
-            }
-            this.refresh_folds(cx);
-        } else {
-            this.parse_in_background(cx);
-        }
+        this.parse_first(cx);
         this
+    }
+
+    fn parse_first(&mut self, cx: &mut Context<Self>) {
+        self.parsing = false;
+        self._parse = Task::ready(());
+        if self.document.buffer().len() < BACKGROUND_PARSE_BYTES {
+            if let Some(syntax) = &mut self.syntax {
+                syntax.parse(self.document.buffer());
+            }
+            self.refresh_folds(cx);
+        } else {
+            self.parse_in_background(cx);
+        }
     }
 
     fn parse_in_background(&mut self, cx: &mut Context<Self>) {
@@ -111,6 +117,23 @@ impl SharedDocument {
 
     pub fn language(&self) -> Option<Language> {
         self.syntax.as_ref().map(Syntax::language)
+    }
+
+    /// The file is of another type now (it was renamed): the text is parsed and coloured again.
+    pub fn set_language(&mut self, language: Option<Language>, cx: &mut Context<Self>) {
+        if self.language() == language {
+            return;
+        }
+        self.syntax = language.map(|l| Syntax::new(l, self.document.buffer()));
+        self.scopes = language.map(|l| ScopeMap::new(l, self.document.buffer()));
+        if self.syntax.is_none() && !self.folds.is_empty() {
+            self.folds = Rc::from([]);
+            cx.emit(DocumentEvent::FoldsChanged);
+        }
+        self.parse_first(cx);
+        self.syntax_epoch += 1;
+        cx.emit(DocumentEvent::Parsed);
+        cx.notify();
     }
 
     pub fn syntax(&self) -> Option<&Syntax> {

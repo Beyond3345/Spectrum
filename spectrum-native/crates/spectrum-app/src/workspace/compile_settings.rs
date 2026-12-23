@@ -21,8 +21,6 @@ use std::path::{Path, PathBuf};
 /// What the compile menu reads from disk when it opens.
 #[derive(Debug, Clone, Default)]
 pub struct MenuInfo {
-    /// The project's documents (a `.tex` with a `\documentclass`, a `.typ`, a `.md`).
-    pub docs: Vec<PathBuf>,
     /// Trust this project (`None` until read, or where there's no app folder).
     pub trusted: Option<bool>,
     /// The compile target's `% !TEX recipe`.
@@ -75,6 +73,11 @@ impl WorkspaceView {
         &self.project_compile
     }
 
+    /// The project's documents (a `.tex` with a `\documentclass`, a `.typ`, a `.md`), as of the last scan.
+    pub fn documents(&self) -> &[PathBuf] {
+        &self.extras.docs
+    }
+
     /// What the compile menu read when it last opened.
     pub fn menu_info(&self) -> &MenuInfo {
         &self.menu_info
@@ -92,12 +95,6 @@ impl WorkspaceView {
             return;
         }
         let root = self.root.clone();
-        let files: Vec<PathBuf> = self
-            .items
-            .iter()
-            .filter(|i| !i.is_dir())
-            .map(|i| i.rel.clone())
-            .collect();
         let target = self.compile_target();
         let paths = cx.try_global::<Paths>().map(|p| p.0.clone());
         let id = self.project_id.clone();
@@ -110,7 +107,6 @@ impl WorkspaceView {
                         .and_then(|t| std::fs::read_to_string(root.join(t)).ok())
                         .and_then(|text| recipe_of(&text));
                     MenuInfo {
-                        docs: documents(&root, &files),
                         trusted: paths.map(|p| spectrum_compile::is_trusted(&p, &id, &root)),
                         recipe,
                         ..MenuInfo::default()
@@ -304,10 +300,12 @@ impl WorkspaceView {
         cx.notify();
     }
 
-    /// Recompile all: every document in the project, one after another, each in full.
+    /// Recompile all: every document in the project, one after another, each in full. Before the documents
+    /// are known, the compile target alone.
     pub fn recompile_all(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let mut docs = self.menu_info.docs.clone();
+        let mut docs = self.documents().to_vec();
         if docs.is_empty() {
+            self.compile(false, window, cx);
             return;
         }
         // compiled in order: the list is popped from its end
@@ -387,12 +385,13 @@ impl WorkspaceView {
                     let notice = UserNotice::new(tr(cx, K::CmCouldntExport), detail);
                     show_notice(window, cx, &notice, Tone::Error);
                     if !outcome.diagnostics.is_empty() {
-                        this.diagnostics = outcome.diagnostics;
-                        this.log = format!(
+                        this.locate_task = gpui_kit::Task::ready(());
+                        this.set_diagnostics(outcome.diagnostics);
+                        this.set_log(format!(
                             "Export: {label}\nDocument: {}\n\n{}",
                             main.display(),
                             outcome.log
-                        );
+                        ));
                         for ix in 0..this.docs.len() {
                             this.mark_compile(ix, cx);
                         }

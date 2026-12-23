@@ -133,10 +133,7 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::ResearchAddedTodo => "Added a to-do",
         Key::SourceApiKey => "{source} API key",
         Key::SourceKeyFailed => "Couldn’t keep the key",
-        Key::SourceMore => "+ Sources {arrow}",
-        Key::SourcePresets => "Presets:",
-        Key::SourceZeroKeyCount => "+{count} Zero-Key:",
-        Key::SourceOptionalKeyCount => "+{count} Optional Key (Keychain/DPAPI):",
+        Key::SourceMore => "Sources: {count} {arrow}",
         Key::SourceKeySet => "Key ✓",
         Key::SourceAddKey => "Add key…",
         Key::SourceUnpin => "Unpin",
@@ -147,8 +144,8 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::SourceSaveKey => "Save key",
         Key::SourceCancel => "Cancel",
         Key::SourcePresetsHeading => "PRESETS",
-        Key::SourceZeroKeyHeading => "ZERO-KEY SOURCES",
-        Key::SourceOptionalKeyHeading => "OPTIONAL KEY (KEYCHAIN / DPAPI)",
+        Key::SourceZeroKeyHeading => "NO KEY NEEDED",
+        Key::SourceOptionalKeyHeading => "NEEDS A KEY",
         Key::SourcePinHelp => {
             "Pin keeps a source among the pills; Settings › Search & Web orders them."
         }

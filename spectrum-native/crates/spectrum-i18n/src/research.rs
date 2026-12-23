@@ -249,14 +249,8 @@ crate::area! {
         SourceApiKey,
         /// Research › a source's key couldn't be kept.
         SourceKeyFailed,
-        /// Research › the + Sources switch.
+        /// Research › how many sources are searched; opens the list of them.
         SourceMore,
-        /// Research › the presets line.
-        SourcePresets,
-        /// Research › the zero-key sources line.
-        SourceZeroKeyCount,
-        /// Research › the key sources line.
-        SourceOptionalKeyCount,
         /// Research › a key source with its key set.
         SourceKeySet,
         /// Research › add a source's key.

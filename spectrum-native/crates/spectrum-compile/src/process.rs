@@ -55,7 +55,8 @@ impl CancelToken {
         std::sync::Arc::ptr_eq(&self.sender, &other.sender)
     }
 
-    pub(crate) async fn cancelled(&self) {
+    /// Returns once it is cancelled.
+    pub async fn cancelled(&self) {
         let mut receiver = self.sender.subscribe();
         // the sender lives as long as self, so this only returns once cancelled
         let _ = receiver.wait_for(|stopped| *stopped).await;

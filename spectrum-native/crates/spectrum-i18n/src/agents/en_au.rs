@@ -429,6 +429,7 @@ pub(super) fn text(key: Key) -> &'static str {
             "{name} started and opened a session, but Spectrum has no key or login for it, so a task may ask for a sign-in. Add your {key}."
         }
         Key::StepPressTest => "Press Test to check that {name} starts in isolation.",
+        Key::StepPressTestStarts => "Press Test to check that {name} starts.",
         Key::StepTimeout => {
             "{name} did not answer within 30 seconds. Check that it starts in {terminal}, then press Test again."
         }

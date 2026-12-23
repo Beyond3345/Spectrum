@@ -204,6 +204,9 @@ impl WorkspaceView {
         cx: &mut Context<Self>,
     ) {
         let saved = self.save_all(window, cx);
+        if from != to {
+            self.held.push((from.clone(), Some(to.clone())));
+        }
         let root = self.root.clone();
         let task = cx.spawn_in(window, async move |this, cx| {
             saved.await;
@@ -221,27 +224,40 @@ impl WorkspaceView {
                     Ok(file_order::record_move(&root, &job_from, &job_to, placed))
                 })
                 .await;
-            let _ = this.update_in(cx, |this, window, cx| match done {
-                Ok(order) => {
-                    if from != to {
-                        this.followed_move(&from, &to, cx);
+            let _ = this.update_in(cx, |this, window, cx| {
+                match done {
+                    Ok(order) => {
+                        if from != to {
+                            this.followed_move(&from, &to, window, cx);
+                        }
+                        if let Err(notice) = order {
+                            show_notice(window, cx, &notice, Tone::Error);
+                        }
+                        this.reveal(&to, cx);
+                        this.selected = Some(to);
+                        this.refresh(window, cx);
                     }
-                    if let Err(notice) = order {
-                        show_notice(window, cx, &notice, Tone::Error);
-                    }
-                    this.reveal(&to, cx);
-                    this.selected = Some(to);
-                    this.refresh(window, cx);
+                    Err(notice) => show_notice(window, cx, &notice, Tone::Error),
                 }
-                Err(notice) => show_notice(window, cx, &notice, Tone::Error),
+                // what was typed meanwhile is saved, under the name the file has now
+                if let Some(at) = this.held.iter().position(|(held, _)| *held == from) {
+                    this.held.remove(at);
+                }
+                this.save_all(window, cx).detach();
             });
         });
         task.detach();
     }
 
     /// Open tabs, to-dos, the file showing, the main file and the PDF's document follow a rename or move.
-    fn followed_move(&mut self, from: &Path, to: &Path, cx: &mut Context<Self>) {
-        self.doc_renamed(from, to);
+    fn followed_move(
+        &mut self,
+        from: &Path,
+        to: &Path,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.doc_renamed(from, to, window, cx);
         self.todos_follow_rename(from, to, cx);
         for file in [&mut self.open_file, &mut self.pdf_doc] {
             if let Some(now) = file.as_ref().and_then(|f| after_move(f, from, to)) {

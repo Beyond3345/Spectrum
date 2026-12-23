@@ -211,6 +211,11 @@ pub struct WorkspaceView {
     compile_menu: bool,
     /// What the compile menu read from disk when it opened.
     menu_info: compile_settings::MenuInfo,
+    /// How often the folder was scanned, for tests.
+    #[cfg(test)]
+    scans: usize,
+    /// The folder is being scanned, and whether it must be again (`true`): it changed meanwhile.
+    scanning: Option<bool>,
     menu_task: Task<()>,
     /// The project's own compile choices, as kept in its settings file.
     project_compile: serde_json::Map<String, serde_json::Value>,
@@ -227,6 +232,9 @@ pub struct WorkspaceView {
     raw_log: bool,
     /// Whether the Logs list shows interpreted error messages (true) or original TeX messages.
     log_interpreted: bool,
+    log_lines: logs::LogLines,
+    /// Finds the last compile's diagnostics' exact places.
+    locate_task: Task<()>,
     /// The maths and figure previews.
     previews: preview::Previews,
     pdf: Entity<PdfPanel>,
@@ -273,6 +281,8 @@ pub struct WorkspaceView {
     save_template: Option<(Entity<crate::save_template::SaveTemplateView>, Subscription)>,
     /// Insert figure / Insert table, while open, and its subscription (session 2f).
     floats: Option<(Entity<crate::insert::FloatsPanel>, Subscription)>,
+    /// Insert is showing. Closed, the panel is kept with what was typed into it until something is inserted.
+    floats_open: bool,
     /// The Diagram Composer's windows, and the files Edit diagram is offered for.
     composers: composer::Composers,
     /// Packages being added after an insert.
@@ -305,6 +315,9 @@ pub struct WorkspaceView {
     /// The project was just imported: offer to tidy it with the agent (IM11).
     import_offer: bool,
     jyutping: jyutping::Open,
+    /// Files and folders being renamed, moved (with where to) or put in the Bin: until the tabs have
+    /// followed, a save of one would bring the old file back, so it waits (`release`).
+    held: Vec<(PathBuf, Option<PathBuf>)>,
     /// An open file changed on disk while it had unsaved changes here: which to keep.
     /// Files that changed on disk with unsaved text here, each asked about; the sheet shows the first.
     disk_ask: Vec<disk_change::DiskAsk>,
@@ -513,6 +526,9 @@ impl WorkspaceView {
             review: review::Review::default(),
             compile_menu: false,
             menu_info: compile_settings::MenuInfo::default(),
+            #[cfg(test)]
+            scans: 0,
+            scanning: None,
             menu_task: Task::ready(()),
             project_compile: serde_json::Map::new(),
             chapter_only: false,
@@ -522,6 +538,8 @@ impl WorkspaceView {
             log_filter: logs::LogFilter::All,
             raw_log: false,
             log_interpreted: true,
+            log_lines: logs::LogLines::default(),
+            locate_task: Task::ready(()),
             previews: preview::Previews::default(),
             pdf,
             pdf_doc: None,
@@ -576,6 +594,7 @@ impl WorkspaceView {
             template_draft: None,
             save_template: None,
             floats: None,
+            floats_open: false,
             composers: composer::Composers::default(),
             package_task: Task::ready(()),
             assistant: None,
@@ -592,6 +611,7 @@ impl WorkspaceView {
             convert: None,
             import_offer: false,
             jyutping: None,
+            held: Vec::new(),
             disk_ask: Vec::new(),
             grammar: None,
             project_languages: None,
@@ -658,6 +678,7 @@ impl WorkspaceView {
         let recheck = checks(&self.settings) != checks(&settings);
         if self.settings.interpret_log_errors != settings.interpret_log_errors {
             self.log_interpreted = settings.interpret_log_errors;
+            self.list_logs();
         }
         self.settings = settings;
         self.composers_use_settings(cx);
@@ -921,8 +942,19 @@ impl WorkspaceView {
     }
 
     /// Rescans the folder off the UI thread (and reads the to-dos again: a pull may have brought others).
+    /// One scan at a time: what is asked during one is answered by a single scan after it, so a pull of a
+    /// thousand files takes a few and an older tree never replaces a newer one.
     pub fn refresh(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(again) = &mut self.scanning {
+            *again = true;
+            return;
+        }
+        self.scanning = Some(false);
         self.todos.store.update(cx, crate::todos::TodoStore::load);
+        #[cfg(test)]
+        {
+            self.scans += 1;
+        }
         let root = self.root.clone();
         let task = cx.spawn_in(window, async move |this, cx| {
             let tree = cx
@@ -932,7 +964,13 @@ impl WorkspaceView {
                     Ok((tree, file_order::read(&root)))
                 })
                 .await;
-            let _ = this.update_in(cx, |this, window, cx| this.set_tree(tree, window, cx));
+            let _ = this.update_in(cx, |this, window, cx| {
+                let again = this.scanning.take() == Some(true);
+                this.set_tree(tree, window, cx);
+                if again {
+                    this.refresh(window, cx);
+                }
+            });
         });
         task.detach();
     }
@@ -1321,7 +1359,11 @@ impl WorkspaceView {
 
     fn bin(&mut self, rel: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         let root = self.root.clone();
+        // what goes to the Bin, and what Undo brings back, has the last typing
+        let saved = self.save_all(window, cx);
+        self.held.push((rel.clone(), None));
         let task = cx.spawn_in(window, async move |this, cx| {
+            saved.await;
             let job = rel.clone();
             let done = cx
                 .background_executor()
@@ -1332,6 +1374,11 @@ impl WorkspaceView {
                     .file_name()
                     .map(|n| n.to_string_lossy().into_owned())
                     .unwrap_or_default();
+                this.held.retain(|(held, _)| *held != rel);
+                if done.is_err() {
+                    // still here: what was typed meanwhile is saved
+                    this.save_all(window, cx).detach();
+                }
                 match done {
                     Ok(binned) => {
                         // its tab (and those of files inside a folder) goes with it

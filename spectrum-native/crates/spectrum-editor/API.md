@@ -38,7 +38,7 @@ the crate; the ledger links here.
 - View (2c): `init(cx)` (default keys under `KEY_CONTEXT` "Editor"; the first `EditorView` warms the highlight queries). `SharedDocument::new(text,
   Option<Language>, cx)` is one open file shared by its views: `document()`, `buffer()`, `syntax()`, `scopes()`, `folds()`,
   `apply(tx, &selections, origin, cx)`, `undo`, `redo`, `break_undo_group`, `begin_undo_group` / `end_undo_group`,
-  `mark_saved`, `all_own()` (every change since the last save is the person's own: typed, pasted or picked in an
+  `set_language(Option<Language>, cx)` (after a rename), `mark_saved`, `all_own()` (every change since the last save is the person's own: typed, pasted or picked in an
   editor; false after `apply`, `EditorView::edit`, `apply_hunk` or taken ghost text, so after any AI change); emits `DocumentEvent::{Edited { changes, origin }, Parsed, FoldsChanged}`.
 - `EditorView::new(Entity<SharedDocument>, window, cx)` (Focusable; emits `EditorEvent::{Edited, SelectionsChanged}`):
   `document()`, `selections()`, `set_selections`, `go_to_line(line)`, `caret_bounds(offset)` (window rectangle, for

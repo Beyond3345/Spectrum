@@ -1049,6 +1049,14 @@ crate::area! {
         ChangedOnDisk,
         /// Notice.
         CouldntOpenFile,
+        /// Notice: an opened file isn't UTF-8.
+        OldEncoding,
+        /// Notice: which encoding it is read and saved in.
+        OldEncodingDetail,
+        /// Notice: a save made a file in an old encoding UTF-8.
+        NowUtf8,
+        /// Notice: why, and what to change.
+        NowUtf8Detail,
         /// Dialog: saving a file deleted outside Spectrum.
         DeletedOutside,
         /// Dialog detail.

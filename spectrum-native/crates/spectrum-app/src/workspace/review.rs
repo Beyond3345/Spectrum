@@ -253,7 +253,7 @@ impl WorkspaceView {
         }
     }
 
-    fn on_review_event(
+    pub(super) fn on_review_event(
         &mut self,
         panel: &Entity<ReviewPanel>,
         event: &ReviewEvent,
@@ -309,7 +309,7 @@ impl WorkspaceView {
                 let open = this
                     .update(cx, |this, _| {
                         file.as_deref()
-                            .is_none_or(|f| this.open_file.as_deref() == Some(Path::new(f)))
+                            .is_none_or(|f| this.active().is_some_and(|d| d.rel == Path::new(f)))
                     })
                     .unwrap_or(true);
                 if open {

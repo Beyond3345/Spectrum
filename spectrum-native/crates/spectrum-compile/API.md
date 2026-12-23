@@ -27,7 +27,9 @@ the crate; the ledger links here.
   `trust: Trust {Normal, Trusted, Untrusted}`, `halt_on_error`, `draft`, `typst_version`, `typst_inputs`).
   `Runner::compile(&toolchain, &request, Some(tx)).await -> CompileOutcome` cancels the running one (kills
   its process group) first; `Runner::cancel()`; `Runner::close()` (project closed, app quitting: cancels, and none starts after;
-  `idle().await` waits for it); or `compile(.., &CancelToken)`. Events: `CompileEvent::Engine`,
+  `idle().await` waits for it); or `compile(.., &CancelToken)`.
+  `Runner::begin() -> CancelToken` then `compile_begun(token, ..)`: the same in two steps, so `cancel()` also ends what the
+  caller prepares in between (`token.cancelled().await`, `CompileOutcome::stopped(engine, log)`). Events: `CompileEvent::Engine`,
   `Output(line)`. Outcome: `status` (Succeeded/Failed/Stopped/TimedOut), `engine`, `diagnostics` (project
   paths), `pdf` (build folder), `pdf_copy` (beside the source), `synctex` (hand to `SynctexStore::keep`),
   `log` (200 kB), `error`, `biber_missing`. `out_dir` is emptied per compile; `<out_dir>-tmp`, `<out_dir>-md`.
@@ -77,4 +79,6 @@ the crate; the ledger links here.
 - `SynctexStore::new(root, <cache>/synctex, ansi_code_page)`: `.keep(doc, built, cwd, copy)`,
   `.edit(doc, page, x, y) -> EditHit { file, line, column }`, `.view(doc, file, line) -> Vec<SyncBox>`;
   errors `SynctexError` (NotCompiled, NoSource, NotInPdf, OutsideProject, Io, Meta), Display is user copy.
+- `OldEncoding::read(bytes, known) -> Option<(text, Option<OldEncoding>)>` (UTF-8, else the encoding named or likeliest that
+  gives the same bytes back), `OldEncoding::write(encoding, text) -> (bytes, now_utf_8)`, `.name()`.
 - `decode_synctex(bytes, label)`, `windows_code_page_label(code_page)`.

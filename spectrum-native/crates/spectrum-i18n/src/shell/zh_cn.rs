@@ -542,6 +542,12 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::KeepMine => "保留我的",
         Key::ChangedOnDisk => "“{name}”已在磁盘上变更",
         Key::CouldntOpenFile => "无法打开 {name}",
+        Key::OldEncoding => "“{name}”不是 UTF-8 编码",
+        Key::OldEncodingDetail => "已用 {encoding} 读取，也会以这个编码保存。",
+        Key::NowUtf8 => "“{name}”已改用 UTF-8 编码",
+        Key::NowUtf8Detail => {
+            "{encoding} 不包含文件中的所有字符。如果导言区指定了编码（inputenc），请改为 utf8。"
+        }
         Key::DeletedOutside => "“{name}”已在 Spectrum 以外被删除",
         Key::DeletedOutsideDetail => "保存会以编辑器中的内容将它放回。",
         Key::SaveAnyway => "仍要保存",

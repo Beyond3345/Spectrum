@@ -1,6 +1,7 @@
 //! Engine discovery, compile runner and sandbox, log parser and SyncTeX.
 
 mod blocked;
+mod encoding;
 mod engines;
 mod error;
 mod log_parser;
@@ -18,6 +19,7 @@ mod trust;
 mod warm_up;
 
 pub use blocked::blocked_notes;
+pub use encoding::OldEncoding;
 pub use engines::{
     Asset, DownloadError, DownloadEvent, Downloader, EngineDownload, EngineList, EngineManifest,
     Engines, OnDemand, PandocFound, PandocList, PandocMinimum, PandocRelease, Release, TARGET,

@@ -108,6 +108,17 @@ fn list_row(theme: &SpectrumTheme) -> gpui_kit::Div {
         .text_size(px(12.))
 }
 
+/// Reset to defaults: the starter snippets back as they were, first, then the user's own, as the personas'
+/// button does. (It replaced the whole list, so one click deleted every snippet the user had made.)
+fn reset_snippets(now: Vec<spectrum_editor::UserSnippet>) -> Vec<spectrum_editor::UserSnippet> {
+    let starters = default_snippets();
+    let own: Vec<_> = now
+        .into_iter()
+        .filter(|s| !starters.iter().any(|d| d.id == s.id))
+        .collect();
+    starters.into_iter().chain(own).collect()
+}
+
 impl SettingsView {
     pub(super) fn colours_section(
         &mut self,
@@ -407,7 +418,7 @@ impl SettingsView {
                 .child(
                     PillButton::secondary("snippets-reset", tr(cx, S::ResetToDefaults)).on_click(
                         cx.listener(|this, _, _, cx| {
-                            this.save_snippets(&default_snippets(), cx);
+                            this.save_snippets(&reset_snippets(this.snippets()), cx);
                             this.state.snippet = None;
                         }),
                     ),
@@ -887,5 +898,34 @@ impl SettingsView {
             .child(setting_row(theme, field.label, field.help, found, div()))
             .child(chips)
             .into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod reset_tests {
+    use super::*;
+
+    /// settings-15
+    #[test]
+    fn reset_to_defaults_keeps_the_users_own_snippets() {
+        let mut list = default_snippets();
+        let starters = list.len();
+        list[0].body = "changed".to_owned();
+        list.remove(1);
+        let mine = spectrum_editor::UserSnippet {
+            id: "snippet-mine".to_owned(),
+            name: "Mine".to_owned(),
+            trigger: "mine".to_owned(),
+            kinds: vec![Language::Latex],
+            body: "my own".to_owned(),
+        };
+        list.insert(0, mine.clone());
+        let reset = reset_snippets(list);
+        assert_eq!(
+            reset[..starters],
+            default_snippets()[..],
+            "the starters, as shipped"
+        );
+        assert_eq!(reset[starters..], [mine], "the user's own snippet is gone");
     }
 }

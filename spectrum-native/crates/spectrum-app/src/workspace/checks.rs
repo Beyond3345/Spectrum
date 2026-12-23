@@ -151,7 +151,7 @@ pub(super) fn suggestions(
     })
 }
 
-/// The spelling and grammar checkers, loaded once per run.
+/// The spelling and grammar checkers, loaded once per run and again for another English.
 pub(super) struct Checkers {
     /// `None` when the dictionaries aren't found.
     speller: Option<Mutex<EnglishSpeller>>,
@@ -165,7 +165,8 @@ pub(super) struct Checkers {
 
 type SharedCheckers = Shared<Task<Arc<Checkers>>>;
 
-struct CheckersGlobal(SharedCheckers);
+/// With the English they were loaded for.
+struct CheckersGlobal(Dialect, SharedCheckers);
 
 impl Global for CheckersGlobal {}
 
@@ -196,8 +197,11 @@ pub(super) fn dialect(settings: &AppSettings) -> Dialect {
 }
 
 pub(super) fn checkers(dialect: Dialect, cx: &mut App) -> SharedCheckers {
-    if let Some(found) = cx.try_global::<CheckersGlobal>() {
-        return found.0.clone();
+    if let Some(CheckersGlobal(_, found)) = cx
+        .try_global::<CheckersGlobal>()
+        .filter(|found| found.0 == dialect)
+    {
+        return found.clone();
     }
     let data_dir = cx
         .try_global::<crate::shell::Paths>()
@@ -225,7 +229,7 @@ pub(super) fn checkers(dialect: Dialect, cx: &mut App) -> SharedCheckers {
             })
         })
         .shared();
-    cx.set_global(CheckersGlobal(task.clone()));
+    cx.set_global(CheckersGlobal(dialect, task.clone()));
     task
 }
 
@@ -320,7 +324,7 @@ impl WorkspaceView {
         .detach();
     }
 
-    fn server_started(
+    pub(super) fn server_started(
         &mut self,
         kind: ServerKind,
         server: LanguageServer,
@@ -452,6 +456,34 @@ impl WorkspaceView {
         if let Some((server, uri, _)) = self.doc_server(ix) {
             server.did_close(&uri);
         }
+    }
+
+    /// An open file has another name: its server closes the old one and opens the new (another server's or
+    /// none, by its type), and it is coloured and checked as what it is now.
+    pub(super) fn doc_moved(
+        &mut self,
+        ix: usize,
+        to: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.doc_closed(ix);
+        let doc = &mut self.docs[ix];
+        doc.rel = to;
+        doc.lsp_version = 0;
+        doc.marks.lsp.clear();
+        doc.marks.spelling.clear();
+        doc.marks.grammar.clear();
+        let language = spectrum_editor::Language::from_path(&doc.rel);
+        doc.document
+            .clone()
+            .update(cx, |d, cx| d.set_language(language, cx));
+        self.lsp_open(ix, cx);
+        self.give_words(ix, cx);
+        self.mark_compile(ix, cx);
+        self.schedule_check(ix, Duration::ZERO, window, cx);
+        // a project's first file of its type may need its server now
+        self.start_servers(window, cx);
     }
 
     /// Checks a file's spelling and grammar once typing has paused for `pause`.

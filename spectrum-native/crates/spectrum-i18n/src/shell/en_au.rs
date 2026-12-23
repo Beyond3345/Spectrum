@@ -570,6 +570,12 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::KeepMine => "Keep mine",
         Key::ChangedOnDisk => "“{name}” changed on disk",
         Key::CouldntOpenFile => "Couldn’t open {name}",
+        Key::OldEncoding => "“{name}” isn’t in UTF-8",
+        Key::OldEncodingDetail => "It was read as {encoding} and is saved in it.",
+        Key::NowUtf8 => "“{name}” is in UTF-8 now",
+        Key::NowUtf8Detail => {
+            "{encoding} doesn’t have every character in it. If its preamble names an encoding (inputenc), change that to utf8."
+        }
         Key::DeletedOutside => "“{name}” was deleted outside Spectrum",
         Key::DeletedOutsideDetail => "Saving puts it back with the text in the editor.",
         Key::SaveAnyway => "Save anyway",

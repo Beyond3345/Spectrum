@@ -149,8 +149,12 @@ impl ResearchPanel {
             .flex()
             .flex_col()
             .gap(px(8.))
-            .child(self.sources_row(theme, cx))
-            .child(field(&self.question, theme))
+            .child(field(&self.question, theme).debug_selector(|| "research-question".into()))
+            .child(
+                div()
+                    .debug_selector(|| "research-sources".into())
+                    .child(self.sources_row(theme, cx)),
+            )
             .child(
                 div()
                     .flex()

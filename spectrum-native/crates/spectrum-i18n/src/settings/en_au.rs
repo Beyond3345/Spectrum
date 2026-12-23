@@ -876,7 +876,7 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::CopiedLogin => "Copied 1 login file. Press Test.",
         Key::CopiedLogins => "Copied {count} login files. Press Test.",
         Key::SandboxWindows => {
-            "Agents run in Windows isolation (AppContainer or a low-integrity token), each in a home of its own. {limits}"
+            "Agents run in Windows isolation (AppContainer or a low-integrity token), each in a home of its own. Node-based agents are the exception: they run with your normal access, and their cards say so. {limits}"
         }
         Key::SandboxMac => "Agents run in macOS isolation (Seatbelt), each in a home of its own",
         Key::Sandbox => "Sandbox",

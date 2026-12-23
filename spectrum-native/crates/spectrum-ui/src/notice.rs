@@ -25,8 +25,14 @@ pub fn notice_message(notice: &UserNotice) -> String {
     }
 }
 
+/// The notice shown last: a toast can't be read back, so tests of what the app says read this.
+pub struct LastNotice(pub UserNotice, pub Tone);
+
+impl gpui_kit::Global for LastNotice {}
+
 /// Shows `notice` as a toast in `window`.
 pub fn show_notice(window: &mut Window, cx: &mut App, notice: &UserNotice, tone: Tone) {
+    cx.set_global(LastNotice(notice.clone(), tone));
     let kind = match tone {
         Tone::Info => NotificationType::Info,
         Tone::Success => NotificationType::Success,

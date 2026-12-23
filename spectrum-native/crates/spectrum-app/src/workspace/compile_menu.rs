@@ -156,14 +156,14 @@ impl WorkspaceView {
         let target = self.compile_target();
         let kind = target_kind(target.as_deref());
         let running = self.compiling;
-        let info = &self.menu_info;
+        let (info, docs) = (&self.menu_info, self.documents());
         // with other documents, they come first: picking one compiles it once (CE2)
-        if info.docs.len() > 1 {
+        if docs.len() > 1 {
             lines.push(Line::Heading(tr(cx, K::CmCompile)));
             let open = self.open_file.clone();
             let compile_keys = shortcut_label(&CompileProject, &["Spectrum Workspace"], window);
             let open_keys = shortcut_label(&CompileOpenDocument, &["Spectrum Workspace"], window);
-            for doc in &info.docs {
+            for doc in docs {
                 let keys = if Some(doc) == target.as_ref() {
                     compile_keys.clone()
                 } else if Some(doc) == open.as_ref() {
@@ -341,7 +341,7 @@ impl WorkspaceView {
             }),
             running,
         ));
-        if info.docs.len() > 1 {
+        if docs.len() > 1 {
             lines.push(disabled(
                 item(tr(cx, K::CmRecompileAll), false, |this, window, cx| {
                     this.show_pdf_pane(cx);

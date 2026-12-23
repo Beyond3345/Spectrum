@@ -355,6 +355,40 @@ fn an_older_adapter_says_update_needed_with_both_versions_and_the_pinned_one_is_
     assert!(found.args[0].ends_with(p.adapter.unwrap().bin));
 }
 
+/// visual-16: a Node-based agent on Windows isn't isolated, and its card's next step mustn't say it is.
+#[test]
+fn an_agent_with_normal_access_is_not_said_to_start_in_isolation() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut places = mac(dir.path());
+    let node = file(&dir.path().join("node/bin/node"), "#!/bin/sh\n");
+    places
+        .vars
+        .insert("SPECTRUM_NODE".into(), node.to_string_lossy().into_owned());
+    let agents = dir.path().join("agents");
+    let p = profile("codex").unwrap();
+    install_fake(&agents, "codex", p.adapter.unwrap().version);
+    let mut e = entry(&places, &agents, p, &Saved::default(), false, true);
+    e.state = State::Untested;
+    for locale in [
+        spectrum_i18n::Locale::EnAu,
+        spectrum_i18n::Locale::ZhTw,
+        spectrum_i18n::Locale::ZhHk,
+        spectrum_i18n::Locale::ZhCn,
+    ] {
+        e.unconfined = false;
+        let isolated = words::next_step(&e, locale).unwrap().text;
+        e.unconfined = true;
+        let normal = words::next_step(&e, locale).unwrap().text;
+        assert_ne!(isolated, normal, "{locale:?}");
+        assert!(
+            !["isolation", "隔離", "隔离"]
+                .iter()
+                .any(|w| normal.contains(w)),
+            "{normal}"
+        );
+    }
+}
+
 #[test]
 fn an_install_is_kept_only_when_every_package_matches_the_lock() {
     let a = profile("claude").unwrap().adapter.unwrap();

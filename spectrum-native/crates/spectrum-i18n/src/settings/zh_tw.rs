@@ -819,7 +819,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::CopiedLogin => "已複製 1 個登入檔案。請按「測試」。",
         Key::CopiedLogins => "已複製 {count} 個登入檔案。請按「測試」。",
         Key::SandboxWindows => {
-            "代理程式在 Windows 隔離環境（AppContainer 或低完整性權杖）中執行，各自擁有自己的主資料夾。{limits}"
+            "代理程式在 Windows 隔離環境（AppContainer 或低完整性權杖）中執行，各自擁有自己的主資料夾。以 Node 執行的代理程式例外：它們以你平常的存取權限執行，卡片上會註明。{limits}"
         }
         Key::SandboxMac => "代理程式在 macOS 隔離環境（Seatbelt）中執行，各自擁有自己的主資料夾",
         Key::Sandbox => "沙箱",
