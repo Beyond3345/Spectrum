@@ -790,6 +790,10 @@ crate::area! {
         CouldntReachGithub,
         /// A button.
         TryAgain,
+        /// A language server stopped for good; `{language}` is LaTeX or Typst.
+        CheckingStopped,
+        /// Its button.
+        StartAgain,
         /// The GitHub view while it loads.
         AskingGithub,
         /// The GitHub view with no repositories.

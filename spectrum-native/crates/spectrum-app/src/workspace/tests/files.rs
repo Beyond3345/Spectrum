@@ -150,6 +150,33 @@ fn the_language_server_follows_a_rename(cx: &mut TestAppContext) {
     });
 }
 
+/// compile-16: what a server said goes with it, and it can be started again.
+#[cfg(unix)]
+#[gpui_kit::test]
+fn a_language_server_that_stops_for_good_takes_its_marks_along(cx: &mut TestAppContext) {
+    let mut t = open(&[("main.tex", "Some text.\n")], cx);
+    let script = t.base.join("server.py");
+    std::fs::write(&script, format!("#!/usr/bin/env python3{SERVER}")).unwrap();
+    let mode = std::os::unix::fs::PermissionsExt::from_mode(0o755);
+    std::fs::set_permissions(&script, mode).unwrap();
+    let config = ServerConfig::texlab(script, t.root.clone());
+    let started = crate::runtime::spawn_tokio(LanguageServer::start(config));
+    let Ok(Ok((server, mut said))) = futures::executor::block_on(started) else {
+        eprintln!("skipped: no python3 on this computer");
+        return;
+    };
+    let (send, events) = tokio::sync::mpsc::unbounded_channel();
+    t.update(|w, window, cx| w.server_started(ServerKind::TexLab, server, events, window, cx));
+    let opened = futures::executor::block_on(said.recv()).unwrap();
+    send.send(opened).unwrap();
+    t.wait("the server's marks", |w, _| server_said(w, "didOpen"));
+    send.send(spectrum_lsp::LspEvent::Failed {
+        message: "it stopped 3 times in a row".into(),
+    })
+    .unwrap();
+    t.wait("the marks to go", |w, _| w.docs[0].marks.lsp.is_empty());
+}
+
 /// workspace-25
 #[gpui_kit::test]
 fn fix_with_ai_opens_a_closed_file_first(cx: &mut TestAppContext) {

@@ -20,11 +20,13 @@ mod languages;
 pub(super) use languages::language_runs;
 use spectrum_core::settings::{self, AppSettings, EnglishGrammar};
 use spectrum_editor::{Buffer, Change, PointUtf16, Squiggle, SquiggleKind};
+use spectrum_i18n::shell::Key;
 use spectrum_lsp::lsp_types::{
     self, DiagnosticSeverity, Position, PublishDiagnosticsParams, TextDocumentContentChangeEvent,
     Uri,
 };
 use spectrum_lsp::{LanguageServer, LspEvent, ServerConfig, ServerKind, file_uri};
+use spectrum_ui::{show_action, tr, tr_fill};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -336,10 +338,11 @@ impl WorkspaceView {
         let server = Arc::new(server);
         let pump = cx.spawn_in(window, async move |this, cx| {
             while let Some(event) = events.recv().await {
-                let sent = this.update(cx, |this, cx| match event {
+                let sent = this.update_in(cx, |this, window, cx| match event {
                     LspEvent::Diagnostics(params) => this.lsp_diagnostics(&params, cx),
                     LspEvent::Failed { message } => {
                         tracing::warn!(?kind, message, "the language server stopped for good");
+                        this.server_failed(kind, window, cx);
                     }
                     LspEvent::TypstWords {
                         path,
@@ -375,6 +378,31 @@ impl WorkspaceView {
                 })
                 .detach();
         }
+    }
+
+    /// The server gave up: what it said about the files goes, and the user can start it again.
+    fn server_failed(&mut self, kind: ServerKind, window: &mut Window, cx: &mut Context<Self>) {
+        let its = |rel: &Path| language_of(rel).is_some_and(|(k, _)| k == kind);
+        self.forget_texlab(|rel| its(Path::new(rel)));
+        for ix in 0..self.docs.len() {
+            if its(&self.docs[ix].rel) {
+                self.docs[ix].marks.lsp.clear();
+                self.show_marks(ix, cx);
+            }
+        }
+        let language = match kind {
+            ServerKind::TexLab => "LaTeX",
+            ServerKind::Tinymist => "Typst",
+        };
+        let message = tr_fill(cx, Key::CheckingStopped, &[("language", &language)]);
+        let label = tr(cx, Key::StartAgain);
+        let this = cx.entity().downgrade();
+        show_action(window, cx, message, label, move |window, cx| {
+            let _ = this.update(cx, |this, cx| {
+                this.take_server(kind);
+                this.start_servers(window, cx);
+            });
+        });
     }
 
     fn lsp_open(&mut self, ix: usize, cx: &mut Context<Self>) {

@@ -471,12 +471,24 @@ impl Inner {
     }
 }
 
-/// Waits for the server to stop; one that stops unasked is started again, with a doubling delay.
+/// Waits for the server to stop; one that stops unasked, or hangs, is started again, with a doubling delay.
 async fn supervise(inner: Arc<Inner>, mut child: Child, mut stop: oneshot::Receiver<()>) {
     let mut started = Instant::now();
     let mut attempts = 0;
     loop {
+        let connection = inner.connection();
+        let hung = async {
+            match &connection {
+                Some(connection) => connection.hung().await,
+                None => std::future::pending().await,
+            }
+        };
         tokio::select! {
+            () = hung => {
+                tracing::warn!(kind = ?inner.config.kind, "language server answers nothing: stopping it");
+                *inner.connection.lock() = None;
+                let _ = child.kill().await;
+            }
             status = child.wait() => {
                 *inner.connection.lock() = None;
                 if inner.stopping.load(Ordering::SeqCst) {

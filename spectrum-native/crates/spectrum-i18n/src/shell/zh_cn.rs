@@ -398,6 +398,8 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::SettingsGithub => "设置 › GitHub…",
         Key::CouldntReachGithub => "无法连接到 GitHub",
         Key::TryAgain => "再试一次",
+        Key::CheckingStopped => "{language} 的检查与自动完成已停止工作。",
+        Key::StartAgain => "重新启动",
         Key::AskingGithub => "正在询问 GitHub…",
         Key::NoGithubProjects => "GitHub 上还没有项目",
         Key::NoGithubProjectsDetail => {
