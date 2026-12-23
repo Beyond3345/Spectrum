@@ -204,7 +204,7 @@ async fn compile_pictures(
 }
 
 fn json(text: &str) -> Result<Value, ConvertError> {
-    serde_json::from_str(text).map_err(|e| super::compile::pandoc_failed(&e.to_string()))
+    serde_json::from_str(text).map_err(|e| super::compile::pandoc_failed(&e.to_string(), None))
 }
 
 /// Each file read by pandoc and written as Typst, the held constructs still tokens.
@@ -223,6 +223,7 @@ async fn pandoc_files(
             &file.input,
             &["--from=latex-auto_identifiers+raw_tex", "--to=json"],
             work,
+            &file.src,
         )
         .await?;
         let detected = unknown_commands(&json(&raw)?);
@@ -232,6 +233,7 @@ async fn pandoc_files(
             &input,
             &["--from=latex-auto_identifiers", "--to=json"],
             work,
+            &file.src,
         )
         .await?;
         let ast = ast_to_typst(&json(&read)?, &file.state, ctx);
@@ -241,6 +243,7 @@ async fn pandoc_files(
                 &ast.to_string(),
                 &["--from=json", "--to=typst", "--wrap=preserve", "--eol=lf"],
                 work,
+                &file.src,
             )
             .await?,
         );

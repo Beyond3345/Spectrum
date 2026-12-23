@@ -3,8 +3,10 @@
 //! a document holds (`typst eval`).
 
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 use std::time::Duration;
 
+use regex::Regex;
 use serde::Deserialize;
 use spectrum_compile::{
     CancelToken, CompileRequest, CompileStatus, LatexEngine, Severity, Toolchain,
@@ -14,6 +16,7 @@ use spectrum_core::notices::convert::Key as K;
 use spectrum_core::{notice_fill, notice_text};
 
 use crate::ConvertError;
+use crate::js::regex;
 
 /// What a conversion compiles with.
 #[derive(Debug, Clone)]
@@ -170,15 +173,39 @@ pub(crate) fn no_window(command: &mut tokio::process::Command) {
     let _ = command;
 }
 
+/// Why there is no PDF, as a message of the checks.
+pub(crate) fn no_pdf(compiled: &Compiled) -> super::CheckMessage {
+    super::CheckMessage {
+        severity: "error".to_owned(),
+        message: compiled
+            .error
+            .clone()
+            .unwrap_or_else(|| "No PDF was produced.".to_owned()),
+        file: None,
+        line: None,
+    }
+}
+
 // ─── pandoc ───
 
-/// pandoc gave up, with the first line of what it said.
-pub(crate) fn pandoc_failed(log: &str) -> ConvertError {
-    let first = log.trim().lines().next().unwrap_or("");
-    ConvertError::Tool(if first.is_empty() {
-        notice_text(K::PandocCouldntRead).to_owned()
-    } else {
-        notice_fill(K::PandocCouldntReadWhy, &[("why", &first)])
+/// pandoc gave up on a file of the document, with what it said of it. Where it says it is goes:
+/// that is a place in the text Spectrum made for it, not in the file.
+pub(crate) fn pandoc_failed(log: &str, file: Option<&str>) -> ConvertError {
+    static PLACE: LazyLock<Regex> = LazyLock::new(|| regex(r"^.*\(line \d+, column \d+\):$|^\^$"));
+    let lines: Vec<&str> = log
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !PLACE.is_match(line) && !line.contains("SPX"))
+        .take(4)
+        .collect();
+    let why = match lines.join(", ") {
+        said if said.is_empty() => log.trim().lines().next().unwrap_or("").to_owned(),
+        said => said,
+    };
+    ConvertError::Tool(match file {
+        _ if why.is_empty() => notice_text(K::PandocCouldntRead).to_owned(),
+        Some(file) => notice_fill(K::PandocCouldntReadFile, &[("file", &file), ("why", &why)]),
+        None => notice_fill(K::PandocCouldntReadWhy, &[("why", &why)]),
     })
 }
 
@@ -205,13 +232,16 @@ pub(crate) async fn pandoc_for(options: &ConvertOptions) -> Result<PathBuf, Conv
     Ok(executable)
 }
 
-/// Run Pandoc in its sandbox with piped input and output, keeping diagnostics separate.
+/// Run Pandoc in its sandbox with piped input and output, keeping diagnostics separate. file: the
+/// document's file the input was made from.
 pub(crate) async fn pandoc(
     executable: &Path,
     input: &str,
     args: &[&str],
     work: &Path,
+    file: &str,
 ) -> Result<String, ConvertError> {
+    let pandoc_failed = |log: &str| pandoc_failed(log, Some(file));
     use tokio::io::AsyncWriteExt;
     let mut command = tokio::process::Command::new(executable);
     command
@@ -266,9 +296,42 @@ mod tests {
         std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o700)).unwrap();
         let input = "écriture\n".repeat(16_384);
         assert_eq!(
-            pandoc(&executable, &input, &[], temp.path()).await.unwrap(),
+            pandoc(&executable, &input, &[], temp.path(), "main.tex")
+                .await
+                .unwrap(),
             input
         );
         assert_eq!(std::fs::read_dir(temp.path()).unwrap().count(), 1);
+    }
+
+    // B-177: only "Error at (line 4, column 1):" was kept, a line of the text made for pandoc
+    #[test]
+    fn a_pandoc_failure_names_the_file_and_the_reason() {
+        let said = |log: &str, file| pandoc_failed(log, file).to_string();
+        assert_eq!(
+            said(
+                "Error at (line 3, column 2):\nunexpected end of input\nexpecting \\end{tabular}\n\n ^\n",
+                Some("parts/one.tex")
+            ),
+            "pandoc couldn’t read “parts/one.tex”: unexpected end of input, expecting \\end{tabular}"
+        );
+        assert_eq!(
+            said("No such file\n", None),
+            "pandoc couldn’t read the document: No such file"
+        );
+        assert_eq!(
+            said("\n", Some("a.tex")),
+            "pandoc couldn’t read the document."
+        );
+    }
+
+    #[test]
+    fn a_compile_that_stops_without_a_message_says_why() {
+        let compiled = Compiled {
+            error: Some("Typst stopped after 60 s.".to_owned()),
+            ..Compiled::default()
+        };
+        assert_eq!(no_pdf(&compiled).message, "Typst stopped after 60 s.");
+        assert_eq!(no_pdf(&compiled).severity, "error");
     }
 }

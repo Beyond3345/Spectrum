@@ -15,7 +15,7 @@ use crate::service::checks::{
     coverage, last_pass, latex_floats, latex_prose, lost_words, mask_typst, numbered_equations,
     use_check, words_of,
 };
-use crate::service::compile::{Compiled, ConvertOptions, compile_scratch, typst_query};
+use crate::service::compile::{Compiled, ConvertOptions, compile_scratch, no_pdf, typst_query};
 use crate::to_latex::{re, typst_algorithms, typst_prose};
 use crate::typst_read::Uses;
 
@@ -65,15 +65,7 @@ fn compile_messages(compiled: &Compiled, log: &str) -> Vec<CheckMessage> {
         })
         .collect();
     if !compiled.ok {
-        out.push(CheckMessage {
-            severity: "error".to_owned(),
-            message: compiled
-                .error
-                .clone()
-                .unwrap_or_else(|| "No PDF was produced.".to_owned()),
-            file: None,
-            line: None,
-        });
+        out.push(no_pdf(compiled));
     }
     out.extend(
         WARNING

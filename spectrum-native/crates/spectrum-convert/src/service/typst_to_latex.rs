@@ -463,7 +463,7 @@ pub async fn typst_to_latex(
         let input = mark_typst_input(&file.input, &mut file.state, &mut project.ctx);
         let args = ["--from=typst", "--to=latex", "--wrap=preserve"];
         // pandoc ends its lines as the system does; the rules read them as \n
-        file.latex = pandoc(&executable, &input, &args, work.path())
+        file.latex = pandoc(&executable, &input, &args, work.path(), &file.src)
             .await?
             .replace("\r\n", "\n");
     }
