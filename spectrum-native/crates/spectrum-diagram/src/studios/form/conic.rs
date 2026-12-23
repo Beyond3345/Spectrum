@@ -208,8 +208,15 @@ pub(crate) fn conic(input: &ConicInput) -> Conic {
         family,
         kind,
     };
-    let on =
-        |p: P, q: P, by_p: f64, by_q: f64| P::new(by_p * p.x + by_q * q.x, by_p * p.y + by_q * q.y);
+    // a coordinate that is only the rounding of the other, far from the origin, is 0
+    let clean = |v: f64, by: f64| if v.abs() < 1e-10 * by.abs() { 0. } else { v };
+    let on = |p: P, q: P, by_p: f64, by_q: f64| {
+        let by = by_p.hypot(by_q);
+        P::new(
+            clean(by_p * p.x + by_q * q.x, by),
+            clean(by_p * p.y + by_q * q.y, by),
+        )
+    };
     if no_squares {
         let n = d.hypot(e);
         return with(if n == 0. || n.is_nan() {

@@ -803,3 +803,41 @@ fn version_5_only_with_what_is_new() {
     let nothing = VectorModel::read(&json!({ "nothing": true })).unwrap();
     assert_eq!(nothing.points.len(), 0);
 }
+
+#[test]
+fn ticks_run_the_whole_axis_and_a_stray_line_can_be_picked() {
+    use crate::studio::Studio as _;
+    use crate::studios::maths::{Maths, code::tick_values};
+    use crate::{DiagramLanguage, Drawing};
+    assert_eq!(tick_values(-2., 2., 1.), [-1., 1.]);
+    let ticks = tick_values(-2., 6., 0.05);
+    assert!(
+        ticks.len() <= 60 && ticks.last().is_some_and(|t| *t > 5.7),
+        "{ticks:?}"
+    );
+    // sixty is still every one of them
+    assert_eq!(tick_values(0., 6.05, 0.1).len(), 60);
+
+    let line = json!({ "id": "l1", "kind": "eqline", "panel": "g1", "a": 1, "b": 1, "c": 100 });
+    let angle = json!({ "id": "a1", "kind": "angle", "at": "O", "from": "A", "to": "B" });
+    let model = drawing(
+        vec![point("O", 0., 0.), point("A", 2., 0.), point("B", 0., 2.)],
+        vec![line, angle],
+    );
+    let arc = |scale: f64| {
+        let style = json!({ "scale": scale });
+        let drawing = Drawing::new(
+            DiagramLanguage::Tikz,
+            Some("vectors"),
+            style.as_object().unwrap().clone(),
+            model.clone(),
+            &[],
+        );
+        let scene = Maths.scene(&drawing);
+        assert!(scene.item("l1").is_some(), "the line off the drawing");
+        // a centimetre on paper is the same grid length at any scale
+        let grid = Maths.grid(&drawing);
+        scene.item("a1").unwrap().bounds.w * grid.unit
+    };
+    assert!((arc(1.) - arc(2.)).abs() < 1., "{} {}", arc(1.), arc(2.));
+}

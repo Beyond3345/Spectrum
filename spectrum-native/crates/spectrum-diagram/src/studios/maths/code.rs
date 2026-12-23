@@ -433,11 +433,26 @@ impl Writer<'_> {
     }
 }
 
-/// The numbers an axis is ticked at: each step but 0, sixty at most.
+/// The numbers an axis is ticked at: each step but 0, or where that is over sixty, every 2nd, 5th,
+/// 10th… along the whole axis.
 pub(crate) fn tick_values(from: f64, to: f64, step: f64) -> Vec<f64> {
+    let (from, to) = (from.min(to), from.max(to));
+    let steps = (to - from) / step;
+    if !steps.is_finite() || steps <= 0. {
+        return Vec::new();
+    }
+    let mut every = 1.;
+    for i in 0i32.. {
+        every = [1., 2., 5.][i.rem_euclid(3) as usize] * 10f64.powi(i / 3);
+        // 0 isn't ticked, so 61 steps can be 60 ticks
+        if steps / every <= 61. {
+            break;
+        }
+    }
+    let step = step * every;
     let mut out = Vec::new();
-    let mut k = (from.min(to) / step).floor() + 1.;
-    while k * step < from.max(to) && out.len() < 60 {
+    let mut k = (from / step).floor() + 1.;
+    while k * step < to {
         if k != 0. {
             out.push(k * step);
         }

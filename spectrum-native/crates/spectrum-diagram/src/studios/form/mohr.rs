@@ -214,6 +214,8 @@ pub(crate) fn mohr_drawing(values: &Values, style: &Map<String, Value>) -> Drawn
     };
     let m = mohr(stress, theta, three_d.then_some(sz));
     let fmt = |v: f64| format_value(v, 3);
+    // a stress typed in is written as typed, one worked out to three figures
+    let typed = |v: f64| format_value(v, 12);
     let si = Si::new(style);
     let with_unit = |v: f64| {
         if unit_tex.is_empty() {
@@ -325,9 +327,9 @@ pub(crate) fn mohr_drawing(values: &Values, style: &Map<String, Value>) -> Drawn
     };
     lines.push(text(format!(
         "% Mohr's circle: sigma x = {}, sigma y = {}, tau xy = {}{unit_plain} ({})",
-        fmt(sx),
-        fmt(sy),
-        fmt(txy),
+        typed(sx),
+        typed(sy),
+        typed(txy),
         shear_axis(convention)
     )));
     lines.push(text(
@@ -380,11 +382,11 @@ pub(crate) fn mohr_drawing(values: &Values, style: &Map<String, Value>) -> Drawn
         name_of(values, "cName"),
     );
     if !x_name.is_empty() {
-        let tex = format!("${x_name}({}, {})$", fmt(sx), fmt(txy));
+        let tex = format!("${x_name}({}, {})$", typed(sx), typed(txy));
         lines.push(node(&mut labels, x, tex, away(x)));
     }
     if !y_name.is_empty() {
-        let tex = format!("${y_name}({}, {})$", fmt(sy), fmt(-txy));
+        let tex = format!("${y_name}({}, {})$", typed(sy), typed(-txy));
         lines.push(node(&mut labels, y, tex, away(y)));
     }
 

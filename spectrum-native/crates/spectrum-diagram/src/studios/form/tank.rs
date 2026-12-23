@@ -318,12 +318,13 @@ pub(crate) fn tank_drawing(values: &Values, style: &Map<String, Value>) -> Drawn
                     "rear {} deep, front {}{}",
                     metres(r.rear),
                     metres(r.front),
-                    if r.spills {
-                        "; it spills over the rear wall"
-                    } else if r.front <= 0. {
-                        "; the front of the floor is dry"
-                    } else {
-                        ""
+                    // the liquid piles up at the wall the tank pulls away from
+                    match (r.spills, r.t < 0.) {
+                        (true, false) => "; it spills over the rear wall",
+                        (true, true) => "; it spills over the front wall",
+                        _ if r.front <= 0. => "; the front of the floor is dry",
+                        _ if r.rear <= 0. => "; the rear of the floor is dry",
+                        _ => "",
                     }
                 ),
             ];

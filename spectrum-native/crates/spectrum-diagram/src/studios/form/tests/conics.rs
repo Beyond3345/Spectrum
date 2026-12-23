@@ -586,3 +586,23 @@ fn from_a_conics_own_numbers() {
         "ones and zeros left out"
     );
 }
+
+#[test]
+fn a_centre_far_from_the_origin_has_no_rounding_noise() {
+    // (x - 5000)²/9 + y²/4 = 1, turned 30° about its centre
+    let own = StandardConic {
+        kind: "ellipse".into(),
+        h: 5000.,
+        k: 0.,
+        a: 3.,
+        b: 2.,
+        axis: "x".into(),
+        opens: "right".into(),
+        turn: 30.,
+    };
+    let q = conic(&standard_conic(&own));
+    assert_eq!(
+        crate::studios::form::conic::point(q.centre().unwrap()),
+        "(5000, 0)"
+    );
+}

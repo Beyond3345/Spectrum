@@ -340,7 +340,16 @@ fn plain_characters_in_a_label_print_in_every_studio() {
     let cells = square.drawing().unwrap().model()["cells"].to_string();
     assert!(cells.contains("\"B & 5% }\""), "{cells}");
 
-    for session in [circuit, beam, vectors, plot, flowchart, square] {
+    let mut manometer = starter("manometer");
+    manometer.set_style("endName", &FieldValue::Text("A & B".into()));
+    let mut mohr = starter("mohr");
+    mohr.set_style("unit", &FieldValue::Text("N/mm^2".into()));
+    assert!(manometer.code().contains("A \\& B"), "{}", manometer.code());
+    assert!(mohr.code().contains("N/mm^2"), "{}", mohr.code());
+
+    for session in [
+        circuit, beam, vectors, plot, flowchart, square, manometer, mohr,
+    ] {
         assert!(session.can_draw(), "{}", session.code());
         if page(session.code()).is_none() {
             eprintln!("skipped: needs pdfLaTeX");

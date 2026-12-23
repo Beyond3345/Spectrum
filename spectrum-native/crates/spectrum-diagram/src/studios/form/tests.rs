@@ -100,6 +100,9 @@ fn the_starters_are_written_as_2_8_wrote_them() {
     }
 }
 
+/// But for thirteen cases of diagram-b-21 and diagram-b-22 (a typed stress's figures, the wall it spills
+/// over, both ends open, a body as dense as the liquid),
+/// which hold what 3.1 writes instead.
 #[test]
 fn every_case_2_8_wrote_is_written_the_same() {
     let cases: Vec<Value> =
