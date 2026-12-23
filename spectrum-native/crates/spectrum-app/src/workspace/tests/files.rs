@@ -182,3 +182,49 @@ fn fix_with_ai_opens_a_closed_file_first(cx: &mut TestAppContext) {
     assert_eq!(asked.len(), 1, "the question was sent");
     assert!(asked[0].contains("chapter text"), "{}", asked[0]);
 }
+
+/// workspace-31
+#[gpui_kit::test]
+fn an_old_file_that_isnt_utf_8_is_edited_in_its_encoding(cx: &mut TestAppContext) {
+    let mut t = open(&[("main.tex", "x\n")], cx);
+    // Latin-1 with its inputenc, and Big5
+    let latin = b"\\usepackage[latin1]{inputenc}\nCaf\xe9 na\xefve\n";
+    let big5 = b"\xa4\xa4\xa4\xe5\xa4\xe5\xa5\xf3\n";
+    std::fs::write(t.root.join("latin.tex"), latin).unwrap();
+    std::fs::write(t.root.join("big5.tex"), big5).unwrap();
+    t.update(WorkspaceView::refresh);
+    t.open_file("latin.tex");
+    assert!(t.text("latin.tex").contains("Café naïve"));
+    t.type_in("latin.tex", "é ");
+    t.pause();
+    assert_eq!(
+        std::fs::read(t.root.join("latin.tex")).unwrap(),
+        [b"\xe9 ", &latin[..]].concat()
+    );
+
+    t.open_file("big5.tex");
+    assert_eq!(t.text("big5.tex"), "中文文件\n");
+    t.type_in("big5.tex", "中");
+    t.pause();
+    assert_eq!(
+        std::fs::read(t.root.join("big5.tex")).unwrap(),
+        [b"\xa4\xa4", &big5[..]].concat()
+    );
+
+    // a character Latin-1 hasn't: nothing is lost, the file is UTF-8 from here on
+    t.type_in("latin.tex", "中");
+    t.pause();
+    let now = std::fs::read(t.root.join("latin.tex")).unwrap();
+    let now = String::from_utf8(now).expect("UTF-8");
+    assert!(
+        now.starts_with("中é ") && now.contains("Café naïve"),
+        "{now}"
+    );
+    t.type_in("latin.tex", "文");
+    t.pause();
+    assert!(t.disk("latin.tex").starts_with("文中é "));
+    assert!(
+        t.update(|w, _, _| w.disk_ask.is_empty()),
+        "nothing is asked"
+    );
+}

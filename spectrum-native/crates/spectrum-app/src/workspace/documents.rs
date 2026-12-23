@@ -9,6 +9,7 @@ use super::{ViewMode, WorkspaceView};
 use gpui_kit::{
     AppContext, Context, Entity, Focusable, ImgResourceLoader, Resource, Subscription, Task, Window,
 };
+use spectrum_compile::OldEncoding;
 use spectrum_core::UserNotice;
 use spectrum_core::watcher::FsEvent;
 use spectrum_editor::{
@@ -31,6 +32,8 @@ pub(super) struct OpenDoc {
     pub editor: Entity<EditorView>,
     /// The file's text as last read or written, hashed: tells our own saves from outside changes.
     pub disk: u64,
+    /// The file's encoding when it isn't UTF-8: saves keep it.
+    pub encoding: Option<OldEncoding>,
     /// The newest text written, and the turn its writes take: see `write_in_turn`.
     pub written: Arc<Mutex<Written>>,
     /// The file was removed outside the app: marked in its tab, and not put back by a save
@@ -75,11 +78,11 @@ fn extension(rel: &Path) -> String {
 /// names, so a `.bib` shared between projects gets it. With anything else in it (an AI change, a rename) a
 /// link is replaced by the file, as every write the app makes itself does: a cloned project can link to
 /// any file.
-fn write_saved(abs: &Path, text: &str, own: bool) -> Result<(), spectrum_core::CoreError> {
+fn write_saved(abs: &Path, bytes: &[u8], own: bool) -> Result<(), spectrum_core::CoreError> {
     if own {
-        spectrum_core::write_atomic_linked(abs, text.as_bytes())
+        spectrum_core::write_atomic_linked(abs, bytes)
     } else {
-        spectrum_core::write_atomic(abs, text.as_bytes())
+        spectrum_core::write_atomic(abs, bytes)
     }
 }
 
@@ -92,19 +95,28 @@ pub(super) struct Written {
 
 /// What became of a save.
 enum Wrote {
-    Yes,
+    /// `utf_8`: the text has a character the file's old encoding hasn't, so the file is UTF-8 now.
+    Yes { utf_8: bool },
     /// Not made: a newer text is written already.
     Newer,
     /// Not made: the file has this text, which nobody here read or wrote.
-    Changed(String),
+    Changed(DiskText),
 }
+
+/// A file's text and its encoding ([`OldEncoding::read`]).
+type DiskText = (String, Option<OldEncoding>);
 
 /// The text at `abs` when it is neither `text` nor one read or written here last (`known`, hashed). The
 /// watcher tells of most changes, but not of another computer's on a network drive, nor when it couldn't start.
-fn changed_outside(abs: &Path, text: &str, known: [Option<u64>; 2]) -> Option<String> {
-    let theirs = String::from_utf8(std::fs::read(abs).ok()?).ok()?;
-    let hash = Some(text_hash(&theirs));
-    (theirs != text && !known.contains(&hash)).then_some(theirs)
+fn changed_outside(
+    abs: &Path,
+    text: &str,
+    known: [Option<u64>; 2],
+    encoding: Option<OldEncoding>,
+) -> Option<DiskText> {
+    let theirs = OldEncoding::read(std::fs::read(abs).ok()?, encoding)?;
+    let hash = Some(text_hash(&theirs.0));
+    (theirs.0 != text && !known.contains(&hash)).then_some(theirs)
 }
 
 /// One write of an open file at a time, and never an older text after a newer one: a save still
@@ -117,21 +129,22 @@ fn write_in_turn(
     text: &str,
     own: bool,
     version: u64,
-    disk: u64,
+    (disk, encoding): (u64, Option<OldEncoding>),
 ) -> Result<Wrote, spectrum_core::CoreError> {
     let mut last = turn.lock().unwrap_or_else(PoisonError::into_inner);
     if last.version > version {
         return Ok(Wrote::Newer);
     }
-    if let Some(theirs) = changed_outside(abs, text, [Some(disk), last.hash]) {
+    if let Some(theirs) = changed_outside(abs, text, [Some(disk), last.hash], encoding) {
         return Ok(Wrote::Changed(theirs));
     }
-    write_saved(abs, text, own)?;
+    let (bytes, utf_8) = OldEncoding::write(encoding, text);
+    write_saved(abs, &bytes, own)?;
     *last = Written {
         version,
         hash: Some(text_hash(text)),
     };
-    Ok(Wrote::Yes)
+    Ok(Wrote::Yes { utf_8 })
 }
 
 /// The hash of the newest text written, for `OpenDoc::disk`: `ours` unless a newer write is done.
@@ -172,6 +185,25 @@ pub(super) fn replace_text(document: &Entity<SharedDocument>, new: &str, cx: &mu
         );
         d.mark_saved(cx);
     });
+}
+
+/// Whether a file is text by its name.
+fn is_text_file(rel: &Path) -> bool {
+    matches!(
+        extension(rel).as_str(),
+        "tex"
+            | "ltx"
+            | "sty"
+            | "cls"
+            | "bib"
+            | "bst"
+            | "def"
+            | "typ"
+            | "md"
+            | "markdown"
+            | "txt"
+            | "csv"
+    )
 }
 
 /// Whether GPUI can draw a picture with this extension.
@@ -300,14 +332,31 @@ impl WorkspaceView {
             }
         };
         let size = bytes.len() as u64;
-        match String::from_utf8(bytes) {
-            Ok(text) if !text.contains('\0') => self.add_doc(rel, &text, window, cx),
-            _ => self.preview = Some(Preview::Binary(size)),
+        // only what is text by its name is read in an old encoding: any bytes are text in some
+        let old = is_text_file(&rel);
+        match OldEncoding::read(bytes, None).filter(|(_, encoding)| old || encoding.is_none()) {
+            Some((text, encoding)) => {
+                if let Some(encoding) = encoding {
+                    let notice = UserNotice::new(
+                        tr_fill(cx, K::OldEncoding, &[("name", &name_of(&rel))]),
+                        tr_fill(cx, K::OldEncodingDetail, &[("encoding", &encoding.name())]),
+                    );
+                    show_notice(window, cx, &notice, Tone::Info);
+                }
+                self.add_doc(rel, (&text, encoding), window, cx);
+            }
+            None => self.preview = Some(Preview::Binary(size)),
         }
         self.active_changed(window, cx);
     }
 
-    fn add_doc(&mut self, rel: PathBuf, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+    fn add_doc(
+        &mut self,
+        rel: PathBuf,
+        (text, encoding): (&str, Option<OldEncoding>),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let document = cx.new(|cx| SharedDocument::new(text, Language::from_path(&rel), cx));
         let editor = cx.new(|cx| EditorView::new(document.clone(), window, cx));
         let subscriptions = vec![
@@ -330,6 +379,7 @@ impl WorkspaceView {
             document,
             editor,
             disk,
+            encoding,
             written: Arc::default(),
             deleted: false,
             marks: Marks::default(),
@@ -413,7 +463,7 @@ impl WorkspaceView {
             .filter(|_| own)
             .map(|_| (super::compile::slashed(&doc.rel), text.clone()));
         let document = doc.document.downgrade();
-        let (turn, disk) = (doc.written.clone(), doc.disk);
+        let (turn, disk) = (doc.written.clone(), (doc.disk, doc.encoding));
         cx.spawn_in(window, async move |this, cx| {
             let written = cx
                 .background_executor()
@@ -432,11 +482,14 @@ impl WorkspaceView {
                     // asked about, as when the watcher tells of it
                     (Ok(Wrote::Changed(theirs)), Some(ix)) => {
                         let rel = this.docs[ix].rel.clone();
-                        this.disk_changed(&rel, Ok(theirs.into_bytes()), window, cx);
+                        this.disk_text(&rel, theirs, cx);
                         false
                     }
                     (Ok(Wrote::Changed(_)), None) => false,
-                    (Ok(Wrote::Yes), Some(ix)) => {
+                    (Ok(Wrote::Yes { utf_8 }), Some(ix)) => {
+                        if utf_8 {
+                            this.now_utf_8(ix, window, cx);
+                        }
                         let doc = &mut this.docs[ix];
                         doc.disk = newest(&doc.written, hash);
                         doc.deleted = false;
@@ -460,6 +513,19 @@ impl WorkspaceView {
             })
             .unwrap_or(false)
         })
+    }
+
+    /// A save had to leave the file's old encoding: said, since a preamble may name it.
+    fn now_utf_8(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let doc = &mut self.docs[ix];
+        let Some(old) = doc.encoding.take() else {
+            return;
+        };
+        let notice = UserNotice::new(
+            tr_fill(cx, K::NowUtf8, &[("name", &name_of(&doc.rel))]),
+            tr_fill(cx, K::NowUtf8Detail, &[("encoding", &old.name())]),
+        );
+        show_notice(window, cx, &notice, Tone::Info);
     }
 
     /// Cmd/Ctrl+S: saves the open file. One deleted outside the app is put back only on a yes.
@@ -526,11 +592,12 @@ impl WorkspaceView {
             }
             let (abs, text) = (self.root.join(&doc.rel), state.buffer().file_text());
             let last = doc.written.lock().unwrap_or_else(PoisonError::into_inner);
-            let theirs = changed_outside(&abs, &text, [Some(doc.disk), last.hash]);
+            let theirs = changed_outside(&abs, &text, [Some(doc.disk), last.hash], doc.encoding);
             drop(last);
-            if let Some(theirs) = theirs {
+            if let Some((theirs, encoding)) = theirs {
                 let rel = doc.rel.clone();
                 self.docs[ix].disk = text_hash(&theirs);
+                self.docs[ix].encoding = encoding;
                 self.ask_disk_change(rel, theirs, cx);
             }
         }
@@ -568,14 +635,17 @@ impl WorkspaceView {
                 &text,
                 state.all_own(),
                 version,
-                doc.disk,
+                (doc.disk, doc.encoding),
             ) {
                 // it changed again this instant: not written over
                 Ok(Wrote::Changed(_)) => {
                     let why = tr_fill(cx, K::ChangedOnDisk, &[("name", &name_of(&doc.rel))]);
                     failed.push((doc.rel.clone(), why));
                 }
-                Ok(_) => {
+                Ok(wrote) => {
+                    if matches!(wrote, Wrote::Yes { utf_8: true }) {
+                        doc.encoding = None;
+                    }
                     doc.disk = text_hash(&text);
                     doc.document.update(cx, SharedDocument::mark_saved);
                 }
@@ -592,13 +662,15 @@ impl WorkspaceView {
         for doc in self.docs.iter().filter(|d| !d.deleted) {
             let state = doc.document.read(cx);
             // also a save that landed in the old folder after its file was copied
-            let copied =
-                std::fs::read_to_string(root.join(&doc.rel)).map(|there| text_hash(&there));
-            if !state.document().is_dirty() && copied.is_ok_and(|there| there == doc.disk) {
+            let copied = std::fs::read(root.join(&doc.rel)).ok();
+            let copied = copied.and_then(|bytes| OldEncoding::read(bytes, doc.encoding));
+            let same = copied.is_some_and(|(there, _)| text_hash(&there) == doc.disk);
+            if !state.document().is_dirty() && same {
                 continue;
             }
             let text = state.buffer().file_text();
-            if let Err(err) = spectrum_core::write_atomic(&root.join(&doc.rel), text.as_bytes()) {
+            let (bytes, _) = OldEncoding::write(doc.encoding, &text);
+            if let Err(err) = spectrum_core::write_atomic(&root.join(&doc.rel), &bytes) {
                 show_notice(window, cx, &err.notice(), Tone::Error);
             }
         }
@@ -695,17 +767,12 @@ impl WorkspaceView {
 
     /// A change the watcher saw. An open file that changed is read again; one that went, alone or
     /// with its folder, is marked in its tab.
-    pub(super) fn on_fs_event(
-        &mut self,
-        event: &FsEvent,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    pub(super) fn on_fs_event(&mut self, event: &FsEvent, _: &mut Window, cx: &mut Context<Self>) {
         let (FsEvent::Changed(abs) | FsEvent::Removed(abs)) = event else {
             // changes were missed: any open file or picture may be stale
             self.forget_pictures(Path::new(""), cx);
             for rel in self.docs.iter().map(|d| d.rel.clone()).collect::<Vec<_>>() {
-                self.reread(rel, window, cx);
+                self.reread(rel, cx);
             }
             return;
         };
@@ -725,7 +792,7 @@ impl WorkspaceView {
         // a folder renamed or deleted is reported alone, without the files in it
         let inside = self.docs.iter().filter(|d| d.rel.starts_with(&rel));
         for rel in inside.map(|d| d.rel.clone()).collect::<Vec<_>>() {
-            self.reread(rel, window, cx);
+            self.reread(rel, cx);
         }
     }
 
@@ -748,44 +815,46 @@ impl WorkspaceView {
     }
 
     /// Reads an open file again and takes what changed.
-    fn reread(&self, rel: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+    fn reread(&self, rel: PathBuf, cx: &mut Context<Self>) {
         let abs = self.root.join(&rel);
-        cx.spawn_in(window, async move |this, cx| {
+        cx.spawn(async move |this, cx| {
             // read whatever the event said: a save through a rename reports the file gone, then back
             let read = cx
                 .background_executor()
                 .spawn(async move { std::fs::read(&abs) })
                 .await;
-            let _ = this.update_in(cx, |this, window, cx| {
-                this.disk_changed(&rel, read, window, cx);
-            });
+            let _ = this.update(cx, |this, cx| this.disk_changed(&rel, read, cx));
         })
         .detach();
     }
 
-    fn disk_changed(
-        &mut self,
-        rel: &Path,
-        read: std::io::Result<Vec<u8>>,
-        _: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    fn disk_changed(&mut self, rel: &Path, read: std::io::Result<Vec<u8>>, cx: &mut Context<Self>) {
         let Some(ix) = self.doc_index(rel) else {
             return;
         };
-        let text = match read.map(String::from_utf8) {
-            Ok(Ok(text)) => text,
+        let known = self.docs[ix].encoding;
+        match read.map(|bytes| OldEncoding::read(bytes, known)) {
+            Ok(Some((text, encoding))) if encoding.is_none() || is_text_file(rel) => {
+                self.disk_text(rel, (text, encoding), cx);
+            }
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
                 self.docs[ix].deleted = true;
                 cx.notify();
-                return;
             }
             // unreadable for now, or no longer text: leave the editor's copy alone
-            _ => return,
+            _ => {}
+        }
+    }
+
+    /// An open file has this text on disk.
+    fn disk_text(&mut self, rel: &Path, (text, encoding): DiskText, cx: &mut Context<Self>) {
+        let Some(ix) = self.doc_index(rel) else {
+            return;
         };
         let hash = text_hash(&text);
         let doc = &mut self.docs[ix];
         doc.deleted = false;
+        doc.encoding = encoding;
         if hash == doc.disk {
             cx.notify();
             return;
