@@ -292,7 +292,7 @@ impl ComposerView {
                     t.paste(clip, w, cx);
                 }))
                 .item(item(t(Key::Duplicate), selected, |t, w, cx| {
-                    let clip = t.editor().and_then(|e| e.session.copy(&e.selection));
+                    let clip = t.editor_mut().and_then(|e| e.session.copy(&e.selection));
                     t.paste(clip, w, cx);
                 }))
                 .item(item(t(Key::DeleteSelection), selected, |t, w, cx| {

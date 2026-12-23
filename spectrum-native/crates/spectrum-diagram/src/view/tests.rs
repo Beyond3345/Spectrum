@@ -586,7 +586,12 @@ fn kept_copies(root: &Path) -> Vec<String> {
     std::fs::read_dir(root.join("diagrams"))
         .unwrap()
         .flatten()
-        .filter(|entry| entry.file_name().to_string_lossy().contains("conflicted copy"))
+        .filter(|entry| {
+            entry
+                .file_name()
+                .to_string_lossy()
+                .contains("conflicted copy")
+        })
         .map(|entry| std::fs::read_to_string(entry.path()).unwrap())
         .collect()
 }
@@ -632,7 +637,8 @@ fn a_diagram_that_cannot_be_kept_says_so_and_stays_open(cx: &mut TestAppContext)
     let (view, resistors, cx) = ladder(cx, dir.path());
     typing_a_value(&view, &resistors[..1], "10", cx);
     std::fs::write(folder.join("ladder.tex"), "changed outside").unwrap();
-    let allow = |mode| std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(mode)).unwrap();
+    let allow =
+        |mode| std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(mode)).unwrap();
     allow(0o555);
     let failed = cx.update(|_, cx| view.update(cx, |v, _| v.flush()));
     let closes = cx.update(|window, cx| view.update(cx, |v, cx| v.flush_or_say(window, cx)));

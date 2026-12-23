@@ -416,7 +416,7 @@ impl ComposerView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let clip = self.editor().and_then(|e| e.session.copy(&e.selection));
+        let clip = self.editor_mut().and_then(|e| e.session.copy(&e.selection));
         self.paste(clip, window, cx);
     }
 

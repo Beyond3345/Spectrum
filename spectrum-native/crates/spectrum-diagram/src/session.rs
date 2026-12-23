@@ -68,6 +68,8 @@ pub struct Session {
     /// The code isn't what the drawing alone writes: typed, or with lines kept from a hand edit.
     hand: bool,
     paused: Option<ParseError>,
+    /// Code typed that [`Session::reparse`] hasn't read yet: the drawing is the one before it.
+    stale: bool,
     changed: bool,
     /// The file as it was opened, until it changes or is saved: one from before a version rule
     /// (2.0's siunitx) or a writer's change (labels kept clear) is written back as it was.
@@ -132,6 +134,7 @@ impl Session {
             tail: String::new(),
             hand: false,
             paused: None,
+            stale: false,
             changed: false,
             as_opened: Some(text.to_owned()),
             opened: Opened::Code,
@@ -358,6 +361,7 @@ impl Session {
         &mut self,
         change: impl FnOnce(&dyn Studio, &mut Drawing) -> Option<R>,
     ) -> Option<(R, Vec<(String, String)>)> {
+        self.read_typed();
         if !self.can_draw() {
             return None;
         }
@@ -408,7 +412,8 @@ impl Session {
             .is_some()
     }
 
-    pub fn copy(&self, ids: &[String]) -> Option<Value> {
+    pub fn copy(&mut self, ids: &[String]) -> Option<Value> {
+        self.read_typed();
         if ids.is_empty() || !self.can_draw() {
             return None;
         }
@@ -439,10 +444,23 @@ impl Session {
         self.code = text.into_owned();
         self.hand = true;
         self.changed = true;
+        self.stale = true;
+    }
+
+    /// Before the canvas changes or copies anything: code typed a moment ago is read first, as
+    /// its own undo step, so the drawing's next writing of the code has it. Code that doesn't
+    /// read back pauses the canvas, and stays as typed.
+    fn read_typed(&mut self) {
+        if self.stale {
+            self.commit();
+            self.reparse();
+            self.commit();
+        }
     }
 
     /// Reads the code back onto the canvas. `true` when the scene may have changed.
     pub fn reparse(&mut self) -> bool {
+        self.stale = false;
         let (Some(studio), Some(current)) = (self.studio.clone(), self.drawing.clone()) else {
             return self.tail.is_empty() && self.adopt();
         };
@@ -560,6 +578,7 @@ impl Session {
     /// Redraw from the canvas: the code as the drawing alone writes it, hand-written lines gone
     /// (Undo brings them back as they were last read).
     pub fn redraw(&mut self) {
+        self.read_typed();
         if !self.drawable() {
             return;
         }
@@ -602,6 +621,7 @@ impl Session {
     }
 
     fn step(&mut self, back: bool) -> bool {
+        self.read_typed();
         if !self.can_draw() {
             return false;
         }
