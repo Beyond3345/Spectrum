@@ -31,6 +31,7 @@ use crate::entry::{
 use crate::error::RefError;
 use crate::project::{append_entry, inline_inputs, project_files, read_bibs, safe_join};
 use crate::resolve::{Candidate, Found, FoundRecord, Resolver};
+use crate::review::loaded_bibs;
 use crate::text::{latex_to_text, re, squash, without_comments};
 
 const MAX_ITEMS: usize = 30;
@@ -88,7 +89,32 @@ pub fn bib_context(root: &Path, bib_file: &str) -> Result<BibContext, RefError> 
         || files.iter().any(|f| ends(f, &[".typ"])) && !files.iter().any(|f| ends(f, &[".tex"])),
         |m| ends(m, &[".typ"]),
     );
-    let target = pick_bib_target(&files, bib_file, &sources, typst)
+    // the .bib the documents load, by its path: of two with one name, only the one meant, and none when that
+    // can't be told
+    let bibs: Vec<String> = files
+        .iter()
+        .filter(|f| ends(f, &[".bib"]))
+        .cloned()
+        .collect();
+    let docs: Vec<&String> = match (&inlined, &main) {
+        (Some(_), Some(m)) => vec![m],
+        _ => files
+            .iter()
+            .filter(|f| ends(f, &[".tex", ".typ", ".md", ".markdown"]))
+            .collect(),
+    };
+    let loaded: Vec<String> = docs
+        .into_iter()
+        .flat_map(|doc| loaded_bibs(root, doc, &bibs))
+        .filter_map(|(at, mut hits)| match hits.len() {
+            0 => Some(at),
+            1 => hits.pop(),
+            _ => None,
+        })
+        .collect();
+    let on_disk: Vec<String> = bibs.into_iter().filter(|b| loaded.contains(b)).collect();
+    let choice = if on_disk.is_empty() { &files } else { &on_disk };
+    let target = pick_bib_target(choice, bib_file, &[], typst)
         .map_err(|e| RefError::Invalid(e.to_string()))?;
     let loading: Vec<String> = sources
         .iter()
@@ -112,7 +138,7 @@ pub fn bib_context(root: &Path, bib_file: &str) -> Result<BibContext, RefError> 
         .as_deref()
         .is_some_and(|m| ends(m, &[".md", ".markdown"]));
     // a Markdown main file whose front matter names no bibliography is given every .bib by pandoc
-    let included = tex_includes_bib(&sources, &target)
+    let included = loaded.contains(&target)
         || (markdown_main
             && !sources
                 .iter()
@@ -757,4 +783,62 @@ pub async fn commit_reference(
         }],
     )
     .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn project(files: &[(&str, &str)]) -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        for (rel, text) in files {
+            let path = dir.path().join(rel);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        }
+        dir
+    }
+
+    /// references-07: the .bib the paper loads, not another folder's of the same name.
+    #[test]
+    fn an_add_goes_to_the_bib_the_document_loads() {
+        let meta = |main: &str| format!(r#"{{"id":"p","name":"P","mainFile":"{main}"}}"#);
+        let target = |main: &str, files: &[(&str, &str)]| {
+            let meta = meta(main);
+            let mut all = vec![("refs.bib", ""), ("paper/refs.bib", "")];
+            if !main.is_empty() {
+                all.push((".spectrum/project.json", &meta));
+            }
+            all.extend(files);
+            let dir = project(&all);
+            let ctx = bib_context(dir.path(), "").unwrap();
+            (ctx.target, ctx.included)
+        };
+        let is = |path: &str, loaded| (path.to_owned(), loaded);
+        let latex = ("paper/main.tex", "\\input{ch/one}\\bibliography{refs}");
+        assert_eq!(
+            target("paper/main.tex", &[latex]),
+            is("paper/refs.bib", true)
+        );
+        assert_eq!(target("", &[latex]), is("paper/refs.bib", true));
+        let typst = [
+            ("main.typ", "#include \"paper/refs.typ\""),
+            ("paper/refs.typ", "#bibliography(\"refs.bib\")"),
+        ];
+        assert_eq!(target("main.typ", &typst), is("paper/refs.bib", true));
+        // LaTeX finds a file from the project's folder too, whatever else has its name
+        let from_root = ("notes/main.tex", "\\bibliography{refs}");
+        assert_eq!(target("notes/main.tex", &[from_root]), is("refs.bib", true));
+        // two of the name and neither where the document says: not said to be loaded
+        let gone = ("main.tex", "\\bibliography{old/refs}");
+        assert_eq!(target("main.tex", &[gone]), is("refs.bib", false));
+        // the one asked for is another than the one loaded
+        let dir = project(&[
+            ("main.tex", "\\bibliography{refs}"),
+            ("refs.bib", ""),
+            ("old/refs.bib", ""),
+        ]);
+        let ctx = bib_context(dir.path(), "old/refs.bib").unwrap();
+        assert_eq!((ctx.target, ctx.included), is("old/refs.bib", false));
+    }
 }
