@@ -290,82 +290,12 @@ impl WorkspaceView {
         cx: &mut Context<Self>,
     ) -> Option<impl IntoElement + use<>> {
         let id = self.template_draft.clone()?;
-        let paths = cx.try_global::<crate::shell::Paths>()?.0.clone();
-        let (root, save_paths) = (self.root.clone(), paths.clone());
         let save = spectrum_ui::PillButton::secondary("template-save", tr(cx, K::SaveTemplate))
-            .on_click(move |_, window, cx| {
-                let (root, paths) = (root.clone(), save_paths.clone());
-                let task = cx.background_executor().spawn(async move {
-                    crate::home::shared(&paths, crate::home::templates(&paths).save_draft(&root))
-                });
-                window
-                    .spawn(cx, async move |cx| {
-                        let saved = task.await;
-                        let _ = cx.update(|window, cx| match saved {
-                            Ok(t) => {
-                                let n = UserNotice::new(
-                                    tr_fill(cx, K::SavedTemplate, &[("name", &t.label)]),
-                                    "",
-                                );
-                                show_notice(window, cx, &n, Tone::Success);
-                            }
-                            Err(err) => show_notice(window, cx, &err.notice(), Tone::Error),
-                        });
-                    })
-                    .detach();
-            });
+            .on_click(cx.listener(|this, _, window, cx| this.save_template_draft(window, cx)));
         let as_new = PillButton::secondary("template-save-as", tr(cx, K::SaveAsNewTemplate))
             .on_click(cx.listener(|this, _, window, cx| this.begin_save_as_template(window, cx)));
-        let root = self.root.clone();
-        let entity = cx.entity().downgrade();
-        let done = spectrum_ui::PillButton::primary("template-done", tr(cx, K::Done)).on_click(
-            move |_, window, cx| {
-                let close = |discard: bool, window: &mut Window, cx: &mut App| {
-                    let (root, paths, entity) = (root.clone(), paths.clone(), entity.clone());
-                    let (job_root, job_paths) = (root.clone(), paths.clone());
-                    let task = cx.background_executor().spawn(async move {
-                        crate::home::templates(&job_paths).close_draft(&job_root, discard)
-                    });
-                    window
-                        .spawn(cx, async move |cx| {
-                            let closed = task.await;
-                            let _ = cx.update(|window, cx| match closed {
-                                Ok(()) => {
-                                    let _ = entity
-                                        .update(cx, |_, cx| cx.emit(WorkspaceEvent::ShowProjects));
-                                }
-                                Err(spectrum_core::CoreError::UnsavedTemplate) => {
-                                    let (root, paths, entity) =
-                                        (root.clone(), paths.clone(), entity.clone());
-                                    spectrum_ui::confirm(
-                                        window,
-                                        cx,
-                                        tr(cx, K::CloseTemplateUnsaved).into(),
-                                        tr(cx, K::CloseTemplateUnsavedDetail).into(),
-                                        tr(cx, K::Close).into(),
-                                        move |_, cx| {
-                                            let (root, paths, entity) =
-                                                (root.clone(), paths.clone(), entity.clone());
-                                            cx.background_executor()
-                                                .spawn(async move {
-                                                    crate::home::templates(&paths)
-                                                        .close_draft(&root, true)
-                                                })
-                                                .detach();
-                                            let _ = entity.update(cx, |_, cx| {
-                                                cx.emit(WorkspaceEvent::ShowProjects);
-                                            });
-                                        },
-                                    );
-                                }
-                                Err(err) => show_notice(window, cx, &err.notice(), Tone::Error),
-                            });
-                        })
-                        .detach();
-                };
-                close(false, window, cx);
-            },
-        );
+        let done = spectrum_ui::PillButton::primary("template-done", tr(cx, K::Done))
+            .on_click(cx.listener(|this, _, window, cx| this.template_done(window, cx)));
         Some(
             div()
                 .flex_none()
@@ -388,6 +318,76 @@ impl WorkspaceView {
                 .child(as_new)
                 .child(done),
         )
+    }
+
+    /// Save template: the open files are saved, then the working copy's files go in the template's place.
+    pub(super) fn save_template_draft(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(paths) = cx.try_global::<crate::shell::Paths>().map(|p| p.0.clone()) else {
+            return;
+        };
+        let (typed, root) = (self.save_all(window, cx), self.root.clone());
+        let task = cx.background_executor().spawn(async move {
+            typed.await;
+            crate::home::shared(&paths, crate::home::templates(&paths).save_draft(&root))
+        });
+        cx.spawn_in(window, async move |_, cx| {
+            let saved = task.await;
+            let _ = cx.update(|window, cx| match saved {
+                Ok(t) => {
+                    let n =
+                        UserNotice::new(tr_fill(cx, K::SavedTemplate, &[("name", &t.label)]), "");
+                    show_notice(window, cx, &n, Tone::Success);
+                }
+                Err(err) => show_notice(window, cx, &err.notice(), Tone::Error),
+            });
+        })
+        .detach();
+    }
+
+    /// Done: the open files are saved, then the working copy is closed, asking first when it has
+    /// changes the template hasn't.
+    pub(super) fn template_done(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(paths) = cx.try_global::<crate::shell::Paths>().map(|p| p.0.clone()) else {
+            return;
+        };
+        let (typed, root) = (self.save_all(window, cx), self.root.clone());
+        let (job_root, job_paths) = (root.clone(), paths.clone());
+        let task = cx.background_executor().spawn(async move {
+            typed.await;
+            crate::home::templates(&job_paths).close_draft(&job_root, false)
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let closed = task.await;
+            let _ = this.update_in(cx, |_, window, cx| match closed {
+                Ok(()) => cx.emit(WorkspaceEvent::ShowProjects),
+                Err(spectrum_core::CoreError::UnsavedTemplate) => {
+                    let entity = cx.entity().downgrade();
+                    let title = tr(cx, K::CloseTemplateUnsaved).into();
+                    let detail = tr(cx, K::CloseTemplateUnsavedDetail).into();
+                    let button = tr(cx, K::Close).into();
+                    spectrum_ui::confirm(
+                        window,
+                        cx,
+                        title,
+                        detail,
+                        button,
+                        move |_, cx| {
+                            let (root, paths) = (root.clone(), paths.clone());
+                            cx.background_executor()
+                                .spawn(async move {
+                                    crate::home::templates(&paths).close_draft(&root, true)
+                                })
+                                .detach();
+                            let _ = entity.update(cx, |_, cx| {
+                                cx.emit(WorkspaceEvent::ShowProjects);
+                            });
+                        },
+                    );
+                }
+                Err(err) => show_notice(window, cx, &err.notice(), Tone::Error),
+            });
+        })
+        .detach();
     }
 
     /// The project's name, opening the project switcher (Home's folders and projects).

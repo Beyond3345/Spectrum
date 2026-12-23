@@ -450,6 +450,38 @@ fn a_save_asks_about_a_change_the_watcher_missed(cx: &mut TestAppContext) {
     assert!(t.checkpoint_has("one.tex", "theirs\n"));
 }
 
+/// workspace-20: a template's working copy, Save template and Done pressed right after typing.
+#[gpui_kit::test]
+fn save_template_and_done_take_the_last_typing(cx: &mut TestAppContext) {
+    let mut t = open(&[("x.tex", "x\n")], cx);
+    let data = t.base.join("data");
+    let paths = AppPaths::new(data.clone(), data.join("logs"), t.base.join("Spectrum"));
+    let templates = crate::home::templates(&paths);
+    templates.seed().unwrap();
+    let draft = templates.edit("simple-document").unwrap();
+    let (root, main) = (draft.root.clone(), draft.meta.main_file.clone().unwrap());
+    let shell = t.shell.clone();
+    t.cx.update(|window, cx| shell.update(cx, |s, cx| s.open_project(root.clone(), window, cx)));
+    t.workspace = t.cx.read(|cx| shell.read(cx).workspace()).unwrap();
+    t.root = root;
+    t.open_file(&main);
+    t.type_in(&main, "% typed\n");
+    t.update(WorkspaceView::save_template_draft);
+    t.cx.run_until_parked();
+    let template = std::fs::read_to_string(templates.dir().join("simple-document").join(&main));
+    assert!(
+        template.unwrap().starts_with("% typed\n"),
+        "the template lacks the last typing"
+    );
+    t.type_in(&main, "% more\n");
+    t.update(WorkspaceView::template_done);
+    t.cx.run_until_parked();
+    assert!(
+        t.disk(&main).starts_with("% more\n"),
+        "closed for good without what was typed since Save template"
+    );
+}
+
 /// workspace-11: a save whose task was dropped after its write is told of by the watcher.
 #[gpui_kit::test]
 fn the_editors_own_text_on_disk_is_not_asked_about(cx: &mut TestAppContext) {
