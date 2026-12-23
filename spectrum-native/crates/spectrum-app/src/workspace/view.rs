@@ -994,12 +994,7 @@ impl Render for WorkspaceView {
             }))
             .on_action(cx.listener(|this, _: &RecompileAll, window, cx| {
                 this.show_pdf_pane(cx);
-                // the documents are read when the menu opens; without them, the compile target alone
-                if this.menu_info.docs.is_empty() {
-                    this.compile(false, window, cx);
-                } else {
-                    this.recompile_all(window, cx);
-                }
+                this.recompile_all(window, cx);
             }))
             .on_action(cx.listener(|this, _: &SaveFile, window, cx| this.save_active(window, cx)))
             .on_action(cx.listener(|this, _: &SaveCheckpoint, window, cx| {

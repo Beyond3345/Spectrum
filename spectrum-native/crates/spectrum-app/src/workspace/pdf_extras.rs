@@ -117,7 +117,7 @@ pub(super) struct Live {
 #[derive(Default)]
 pub(super) struct PdfExtras {
     /// The project's documents (a `.tex` with `\documentclass`, `.typ`, `.md`), read with the tree.
-    docs: Vec<PathBuf>,
+    pub(super) docs: Vec<PathBuf>,
     docs_task: Option<Task<()>>,
     memory: Memory,
     /// The memory has been read (nothing is written before, so a launch never loses it).

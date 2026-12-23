@@ -819,7 +819,7 @@ fn stop_ends_recompile_all(cx: &mut TestAppContext) {
         return;
     }
     t.update(|w, window, cx| {
-        w.menu_info.docs = vec!["a.tex".into(), "b.tex".into(), "c.tex".into()];
+        w.extras.docs = vec!["a.tex".into(), "b.tex".into(), "c.tex".into()];
         w.recompile_all(window, cx);
     });
     t.wait("the first document's compile", |w, _| {
@@ -844,10 +844,9 @@ fn recompile_all_builds_every_document(cx: &mut TestAppContext) {
     if !use_tex(&mut t) {
         return;
     }
-    t.update(|w, window, cx| {
-        w.menu_info.docs = vec!["a.tex".into(), "b.tex".into(), "c.tex".into()];
-        w.recompile_all(window, cx);
-    });
+    // from the palette: the compile menu was never opened
+    t.wait("the project's documents", |w, _| w.extras.docs.len() == 3);
+    t.update(WorkspaceView::recompile_all);
     t.wait("the last document", |w, _| {
         w.last_compile()
             .is_some_and(|l| l.doc == Path::new("c.tex"))
@@ -868,7 +867,7 @@ fn going_to_a_mistake_forgets_the_rest_of_recompile_all(cx: &mut TestAppContext)
         return;
     }
     t.update(|w, window, cx| {
-        w.menu_info.docs = vec!["a.tex".into(), "b.tex".into()];
+        w.extras.docs = vec!["a.tex".into(), "b.tex".into()];
         w.recompile_all(window, cx);
     });
     t.wait("the question", |w, _| w.syntax_question().is_some());
