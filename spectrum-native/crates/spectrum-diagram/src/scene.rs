@@ -412,6 +412,30 @@ pub struct Item {
     pub line: bool,
 }
 
+impl Item {
+    /// The outline of an item that is a frame: a closed shape with nothing filled, so what is
+    /// behind it shows.
+    fn frame(&self) -> Option<Rect> {
+        let filled = |shape: &Shape| {
+            matches!(
+                shape,
+                Shape::Rect { fill: Some(_), .. }
+                    | Shape::Ellipse { fill: Some(_), .. }
+                    | Shape::Polygon { fill: Some(_), .. }
+                    | Shape::Path { fill: Some(_), .. }
+            )
+        };
+        if self.line || self.shapes.iter().any(filled) {
+            return None;
+        }
+        self.shapes.iter().find_map(|shape| match shape {
+            Shape::Rect { rect, .. } | Shape::Ellipse { rect, .. } => Some(*rect),
+            Shape::Polygon { points, .. } => Rect::around(points),
+            _ => None,
+        })
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Scene {
     /// In drawing order: later items are over earlier ones.
@@ -440,8 +464,24 @@ impl Scene {
     }
 
     /// The topmost item at `p`: a box anywhere in its bounds, a line within `reach` grid units.
+    /// Inside an unfilled frame, what it goes round comes first.
     pub fn hit(&self, p: Pt, reach: f32) -> Option<&Item> {
-        self.items.iter().rev().find(|item| {
+        let mut under = self.hits(p, reach);
+        let mut found = under.next()?;
+        for item in under {
+            let Some(inside) = found.frame() else { break };
+            if !inside.grown(-reach).contains(p) {
+                break;
+            }
+            if found.bounds.holds(item.bounds) {
+                found = item;
+            }
+        }
+        Some(found)
+    }
+
+    fn hits(&self, p: Pt, reach: f32) -> impl Iterator<Item = &Item> {
+        self.items.iter().rev().filter(move |item| {
             if !item.line {
                 return item.bounds.contains(p);
             }
@@ -653,6 +693,38 @@ mod tests {
             handles: Vec::new(),
             line: false,
         }
+    }
+
+    #[test]
+    fn a_click_inside_an_unfilled_frame_picks_what_it_goes_round() {
+        let frame = |id: &str, rect: Rect, fill: Option<Paint>| Item {
+            shapes: vec![Shape::Rect {
+                rect,
+                radius: 0.,
+                fill,
+                stroke: Some(Stroke::INK),
+            }],
+            ..boxed(id, rect.grown(0.3))
+        };
+        let part = || boxed("r1", Rect::new(4., 4., 2., 2.));
+        let hit = |items: Vec<Item>, x, y| {
+            let scene = Scene { items };
+            scene.hit(Pt::new(x, y), 0.4).map(|i| i.id.clone()).unwrap()
+        };
+        let all = |fill| {
+            let inner = frame("inner", Rect::new(2., 2., 6., 6.), fill);
+            vec![
+                part(),
+                inner,
+                frame("outer", Rect::new(0., 0., 10., 10.), fill),
+            ]
+        };
+        assert_eq!(hit(all(None), 5., 5.), "r1");
+        assert_eq!(hit(all(None), 3., 3.), "inner");
+        // its own line, and where there is nothing in it
+        assert_eq!(hit(all(None), 0.1, 5.), "outer");
+        assert_eq!(hit(all(None), 1., 5.), "outer");
+        assert_eq!(hit(all(Some(Paint::Paper)), 5., 5.), "outer");
     }
 
     #[test]
