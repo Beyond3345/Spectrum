@@ -502,6 +502,8 @@ mod tests {
 
     #[gpui_kit::test]
     fn a_second_new_version_takes_the_first_ones_place(cx: &mut gpui_kit::TestAppContext) {
+        cx.executor().allow_parking();
+        crate::runtime::init().unwrap();
         let version = |patch| Version {
             minor: current().minor + 1,
             patch,
@@ -533,7 +535,16 @@ mod tests {
                     "the later version is asked for"
                 );
             });
-            cx.run_until_parked();
+            // there is no address to fetch, so it ends at once; the test never ends before it
+            for _ in 0..500 {
+                cx.run_until_parked();
+                if !cx.update(|cx| matches!(sheet_state(cx), Some((_, _, Stage::Checking)))) {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            let ended = cx.update(|cx| sheet_state(cx));
+            assert!(matches!(ended, Some((_, None, Stage::PageOnly(_)))));
         }
         // one that is downloading is finished with first, under its own name
         let busy = Stage::Downloading { done: 0, total: 1 };
