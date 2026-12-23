@@ -299,7 +299,7 @@ fn why_the_default_apps_didnt_change_is_told_in_the_uis_language() {
     assert_eq!(
         said,
         [
-            "偵錯版本不會更改這部 Mac 的預設 App。",
+            "偵錯版本不會更改這台 Mac 的預設 App。",
             "调试版本不会更改这台 Mac 的默认 App。",
             "A debug build leaves this Mac’s defaults alone.",
         ]

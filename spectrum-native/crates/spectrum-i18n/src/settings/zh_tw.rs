@@ -340,7 +340,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::SeKey => "搜尋模型金鑰",
         Key::ZoOnComputer => "這台電腦上的 Zotero",
         Key::ZoOnComputerHelp => "Zotero 7 或以上版本，並安裝 Better BibTeX",
-        Key::ZoCompletion => "在 \\cite 自動完成中建議 Zotero 資料庫的項目",
+        Key::ZoCompletion => "在 \\cite 自動完成中建議 Zotero 文獻庫的項目",
         Key::ZoCompletionHelp => "排在專案自己的引用鍵之後",
         Key::EdAnotherFontChoice => "其他字型⋯",
         Key::KeyNotSet => "未設定",
@@ -465,7 +465,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::NowOpens => "Spectrum 現在會開啟 {exts} 檔案",
         Key::CantTake => "無法將 Spectrum 設為預設 App",
         Key::CantGiveBack => "無法將檔案交還給原本的 App",
-        Key::DefaultsDebugBuild => "偵錯版本不會更改這部 Mac 的預設 App。",
+        Key::DefaultsDebugBuild => "偵錯版本不會更改這台 Mac 的預設 App。",
         Key::CouldntNoteApps => "無法記下這些檔案原本以哪個 App 打開：{why}",
         Key::AppBeforeUnknown => {
             "Spectrum 不知道 {exts} 檔案原本以哪個 App 打開。請在 Finder 中選取一個，選擇「檔案」›「取得資訊」，在「打開檔案的應用程式」下選擇 App，然後按一下「全部更改⋯」。"

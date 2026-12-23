@@ -87,7 +87,9 @@ before using a new one in more than one place.
 | bibliography | 參考書目 | |
 | preprint / open access | 預印本／開放取用 | |
 | library / collection (Zotero) | 文獻庫／收藏集 | |
-| overfull / underfull box | 過滿／欠滿 | |
+| overfull / underfull box | 過滿／欠滿的方框 | 盒子 |
+| release page (GitHub) | 發行頁面 | 發布頁面 |
+| this computer, this Mac | 這台電腦、這台 Mac | 這部 |
 | TeX pass n | 第 n 遍 | |
 | language names | macOS style: 英文（澳洲） | |
 
@@ -244,7 +246,9 @@ way round from Taiwan; a page's columns stay 栏.
 | settings file | 配置文件 |
 | archive file (.zip) | 压缩包 |
 | checksum | 校验和 |
-| release | 发布版 |
+| release, release page | 发布版、发布页面 |
+| overfull / underfull box | 过满／欠满的方框 |
+| claim | 主张 |
 | licence | 许可证 |
 | metadata | 元数据 |
 | function | 函数 |
