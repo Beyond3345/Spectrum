@@ -179,6 +179,8 @@ pub struct AgentPanel {
     pub(super) open_task: Task<()>,
     /// The thread the user was last told isn't saved: said once a thread, and again after a save that worked.
     told_unsaved: Option<String>,
+    /// Ends when the thread's save under way, and those waiting behind it, are done.
+    saving: Option<futures::channel::oneshot::Receiver<()>>,
     pub(super) review: Option<super::review::ReviewState>,
     /// Open the review once the tray is read (the Assistant's changes, A4).
     pub(super) review_on_read: bool,
@@ -328,6 +330,7 @@ impl AgentPanel {
             tray_task: Task::ready(()),
             open_task: Task::ready(()),
             told_unsaved: None,
+            saving: None,
             review: None,
             review_on_read: false,
             compare: None,
@@ -618,7 +621,25 @@ impl AgentPanel {
         }
         let (root, copy, base) = (self.root.clone(), self.thread.clone(), self.base.clone());
         let (locale, id) = (spectrum_ui::locale(cx), self.thread.id.clone());
+        // one save at a time, in the order asked for: a second one begun before the first is done took
+        // the first's file for another computer's and merged it in, which reopened a settled change
+        // (a save goes on after the panel is gone, so the turn is a channel and not a task held here)
+        let (done, turn) = futures::channel::oneshot::channel::<()>();
+        let before = self.saving.replace(turn);
         cx.spawn(async move |this, cx| {
+            let _done = done;
+            if let Some(before) = before {
+                let _ = before.await;
+            }
+            // ponytail: the base the save before this one left; a thread left for another between two of
+            // its saves keeps the older base (merged, as before). A base per thread id if that shows up.
+            let base = this
+                .update(cx, |this, _| {
+                    (this.thread.id == copy.id).then(|| this.base.clone())
+                })
+                .ok()
+                .flatten()
+                .unwrap_or(base);
             let saved = cx
                 .background_spawn(
                     async move { thread::save(&root, &copy, base.as_deref(), locale) },

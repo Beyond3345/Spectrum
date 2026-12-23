@@ -312,6 +312,45 @@ fn reject_all_leaves_the_files_alone(cx: &mut TestAppContext) {
     assert_eq!(s.checkpoints(), 0);
 }
 
+/// panels-22: Reject all pressed while the save that ended the turn is still being written.
+#[gpui_kit::test]
+fn a_change_settled_during_a_save_stays_settled(cx: &mut TestAppContext) {
+    let mut s = open(
+        cx,
+        vec![
+            Reply::Call(
+                "edit_file",
+                json!({ "path": "notes.txt", "old": "Last line.", "new": "The end." }),
+            ),
+            Reply::Text("Changed the last line."),
+        ],
+    );
+    let panel = s.panel.clone();
+    s.cx.update(|_, cx| panel.update(cx, |p, cx| p.send_message("Change the ending", cx)));
+    // on, one step at a time, until the turn has ended: its save has yet to be written
+    let ended = |s: &mut Setup| {
+        s.cx.read(|cx| !panel.read(cx).is_running() && panel.read(cx).tray().len() == 1)
+    };
+    for _ in 0..100_000 {
+        if ended(&mut s) {
+            break;
+        }
+        if !s.cx.executor().tick() {
+            s.cx.executor().advance_clock(Duration::from_millis(20));
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    }
+    assert!(ended(&mut s), "the turn ended with its change in the tray");
+    s.cx.update(|_, cx| panel.update(cx, |p, cx| p.settle_all(false, cx)));
+    s.wait("the tray to empty", |p, _| p.tray().is_empty());
+    s.cx.run_until_parked();
+    let id = s.cx.read(|cx| panel.read(cx).thread().id.clone());
+    let saved =
+        spectrum_app::agent::thread::load(&s.root, &id, spectrum_i18n::Locale::EnAu).unwrap();
+    let open = spectrum_app::agent::thread::open_changes(&saved.messages);
+    assert!(open.is_empty(), "the rejected change is open again: {open:?}");
+}
+
 /// AX3: the review from the keyboard. E opens the edit, Escape puts it away with the review's keys
 /// working again, A accepts the change under the cursor.
 #[gpui_kit::test]
