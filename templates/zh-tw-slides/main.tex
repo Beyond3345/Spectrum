@@ -14,13 +14,15 @@
 \usepackage{iftex}                      % 判斷目前用的是哪一個 TeX 編譯引擎
 \RequireXeTeX                           % xeCJK 需要 XeLaTeX；Spectrum 內建的 Tectonic 就是
 \usepackage{xeCJK}                      % 中文排版：中文字型、任兩字之間可換行、中英文之間自動留空
-% 中文字型：用這台電腦上有的第一套，macOS、Windows 都不必另外安裝；英文與數字仍用 Latin Modern
-\newcommand{\cjkfont}[1]{%               一套字型用在內文、無襯線與等寬字；中文沒有斜體，斜體處也用正體
-  \setCJKmainfont[ItalicFont={#1}]{#1}\setCJKsansfont[ItalicFont={#1}]{#1}\setCJKmonofont{#1}}
-\IfFontExistsTF{PingFang TC}{\cjkfont{PingFang TC}}{%                 macOS：蘋方
-  \IfFontExistsTF{Microsoft JhengHei}{\cjkfont{Microsoft JhengHei}}{% Windows：微軟正黑體
-    \IfFontExistsTF{Noto Serif CJK TC}{\cjkfont{Noto Serif CJK TC}}{% Linux：思源宋體
-      \cjkfont{Noto Sans CJK TC}}}}                                   % Linux：思源黑體
+% 中文字型：先用 Spectrum 內附的，別處編譯時用電腦上有的第一套；英文與數字仍用 Latin Modern
+\newcommand{\cjkfont}[2][]{%             一套字型用在內文、無襯線與等寬字；中文沒有斜體，斜體處也用正體
+  \setCJKmainfont[ItalicFont={#2},#1]{#2}\setCJKsansfont[ItalicFont={#2},#1]{#2}\setCJKmonofont[#1]{#2}}
+\IfFontExistsTF{NotoSansTC-Regular.otf}{%     Spectrum 內附的思源黑體
+  \cjkfont[BoldFont=NotoSansTC-Bold.otf,BoldItalicFont=NotoSansTC-Bold.otf]{NotoSansTC-Regular.otf}}{%
+  \IfFontExistsTF{PingFang TC}{\cjkfont{PingFang TC}}{%               macOS：蘋方
+    \IfFontExistsTF{Microsoft JhengHei}{\cjkfont{Microsoft JhengHei}}{% Windows：微軟正黑體
+      \IfFontExistsTF{Noto Serif CJK TC}{\cjkfont{Noto Serif CJK TC}}{% Linux：思源宋體
+        \cjkfont{Noto Sans CJK TC}}}}}                              % Linux：思源黑體
 
 % Maths
 \usepackage{amsmath}                    % 多行公式、矩陣，以及公式中的 \text

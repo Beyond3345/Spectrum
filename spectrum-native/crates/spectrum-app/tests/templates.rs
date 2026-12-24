@@ -925,6 +925,8 @@ fn every_latex_template_compiles_offline_with_tectonic() {
         let own_font = match t.id.as_str() {
             "zh-cn-slides" => "[NotoSansSC-Regular.otf]",
             id if id.starts_with("zh-cn") => "[NotoSerifSC-Regular.otf]",
+            "zh-tw-slides" => "[NotoSansTC-Regular.otf]",
+            id if id.starts_with("zh-tw") => "[NotoSerifTC-Regular.otf]",
             _ => "",
         };
         if fonts.is_some() && !log.contains(own_font) {
