@@ -36,6 +36,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::ATool => "工具",
         Key::Direct => "直接",
         Key::Isolated => "隔離",
+        Key::WorksOnCopy => "在副本上工作",
         Key::LocalModeTip => {
             "隔離：代理程式在副本上工作，由你審閱它的變更；你尚未允許的指示檔案（AGENTS.md、CLAUDE.md 等）不會放進副本。直接：代理程式直接編輯你的專案，每項任務前都會儲存檢查點，並在專案中讀取這些檔案。"
         }

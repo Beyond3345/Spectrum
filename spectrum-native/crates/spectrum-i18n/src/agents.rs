@@ -64,6 +64,8 @@ crate::area! {
         Direct,
         /// The Isolated mode chip and label.
         Isolated,
+        /// Windows: Isolated's label for an agent that runs with the user's normal access.
+        WorksOnCopy,
         /// The Isolated and Direct chips' tooltip.
         LocalModeTip,
         /// Windows: the mode label's tooltip, where Direct isn't offered.

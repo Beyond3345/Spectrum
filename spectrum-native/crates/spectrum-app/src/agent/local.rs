@@ -457,10 +457,16 @@ impl AgentPanel {
     }
 
     /// Isolated or Direct: chips before a session, then said; where Direct isn't offered (Windows), Isolated
-    /// alone, its tooltip saying why.
+    /// alone, its tooltip saying why, or "Works on a copy" for an agent that isn't sandboxed there.
     fn local_mode(&self, theme: &SpectrumTheme, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let offers_direct = self.local_offers_direct();
         let direct = self.local.direct && offers_direct;
+        let unconfined = self.picked_entry().is_some_and(|e| e.unconfined);
+        let mode = match (direct, unconfined) {
+            (true, _) => T::Direct,
+            (false, true) => T::WorksOnCopy,
+            (false, false) => T::Isolated,
+        };
         if self.local.session.is_some() || !offers_direct {
             return vec![
                 div()
@@ -468,7 +474,7 @@ impl AgentPanel {
                     .text_size(px(11.))
                     .text_color(theme.text_tertiary)
                     .when(!offers_direct, |d| d.tooltip(tip(tr(cx, T::WindowsLimits))))
-                    .child(tr(cx, if direct { T::Direct } else { T::Isolated }))
+                    .child(tr(cx, mode))
                     .into_any_element(),
             ];
         }

@@ -36,6 +36,7 @@ pub(super) fn text(key: Key) -> Option<&'static str> {
         Key::ATool => "工具",
         Key::Direct => "直接",
         Key::Isolated => "隔离",
+        Key::WorksOnCopy => "在副本上工作",
         Key::LocalModeTip => {
             "隔离：智能体在副本上工作，由你审阅它的变更；你尚未允许的指示文件（AGENTS.md、CLAUDE.md 等）不会放进副本。直接：智能体直接编辑你的项目，每项任务前都会保存检查点，并在项目中读取这些文件。"
         }

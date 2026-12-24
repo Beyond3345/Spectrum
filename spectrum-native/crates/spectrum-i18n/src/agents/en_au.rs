@@ -31,6 +31,7 @@ pub(super) fn text(key: Key) -> &'static str {
         Key::ATool => "A tool",
         Key::Direct => "Direct",
         Key::Isolated => "Isolated",
+        Key::WorksOnCopy => "Works on a copy",
         Key::LocalModeTip => {
             "Isolated: the agent works on a copy and you review its changes; instruction files you haven’t allowed (AGENTS.md, CLAUDE.md and the like) are left out of it. Direct: it edits your project, with a checkpoint saved before each task, and reads them there."
         }
