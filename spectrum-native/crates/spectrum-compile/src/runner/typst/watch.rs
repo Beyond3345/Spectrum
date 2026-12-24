@@ -105,6 +105,9 @@ struct Watcher {
     /// One compile at a time asks this watcher.
     turn: tokio::sync::Mutex<()>,
     child: Mutex<Option<Child>>,
+    /// Ends it with this program, a crash or a forced quit included; elsewhere `on_exit` does, at a normal exit.
+    #[cfg(windows)]
+    _job: Option<spectrum_core::EndingJob>,
 }
 
 enum Change {
@@ -261,7 +264,42 @@ pub(super) fn stop_at_exit() {
     }
 }
 
+/// Removes watchers' folders a day old: each quit leaves the last one's, and no watcher runs so long unused. Were
+/// one in use, its next compile would only run in a fresh Typst.
+fn sweep(dir: &Path) {
+    const OLD_MS: f64 = 24.0 * 60.0 * 60.0 * 1000.0;
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let name = entry.file_name();
+        let ours = name
+            .to_str()
+            .and_then(|n| n.split_once('-'))
+            .is_some_and(|(pid, n)| pid.parse::<u32>().is_ok() && n.parse::<u64>().is_ok());
+        let folder = entry.path();
+        if !ours || !entry.file_type().is_ok_and(|t| t.is_dir()) {
+            continue;
+        }
+        let used = [
+            folder.clone(),
+            folder.join("out.pdf"),
+            folder.join("deps.json"),
+        ]
+        .iter()
+        .filter_map(|p| modified_ms(p))
+        .fold(0.0, f64::max);
+        if used > 0.0 && now_ms() - used > OLD_MS {
+            let _ = std::fs::remove_dir_all(&folder);
+        }
+    }
+}
+
 fn start(spec: &Spec<'_>, key: String) -> std::io::Result<Arc<Watcher>> {
+    static SWEPT: std::sync::Once = std::sync::Once::new();
+    SWEPT.call_once(|| {
+        let dir = spec.dir.to_path_buf();
+        tokio::task::spawn_blocking(move || sweep(&dir));
+    });
+    #[cfg(unix)]
+    super::on_exit::register();
     let dir = spec.dir.join(format!(
         "{}-{}",
         std::process::id(),
@@ -287,7 +325,8 @@ fn start(spec: &Spec<'_>, key: String) -> std::io::Result<Arc<Watcher>> {
         .kill_on_drop(true);
     process::no_window(&mut command);
     let mut child = command.spawn()?;
-    super::on_exit::tie(&child);
+    #[cfg(windows)]
+    let job = process::ending_job(&child);
     let Some(stderr) = child.stderr.take() else {
         let _ = child.start_kill();
         return Err(std::io::Error::other("no output pipe"));
@@ -302,6 +341,8 @@ fn start(spec: &Spec<'_>, key: String) -> std::io::Result<Arc<Watcher>> {
         changes: signal::channel(0).0,
         turn: tokio::sync::Mutex::new(()),
         child: Mutex::new(Some(child)),
+        #[cfg(windows)]
+        _job: job,
     });
     tokio::spawn(read(spec.root.to_path_buf(), Arc::clone(&watcher), stderr));
     Ok(watcher)
@@ -521,6 +562,33 @@ async fn settle(root: &Path, watcher: &Arc<Watcher>, cancel: &CancelToken) -> Op
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_sweep_takes_only_watchers_folders_left_a_day_ago() {
+        let dir = tempfile::tempdir().unwrap();
+        let old = SystemTime::now() - Duration::from_hours(25);
+        let age = |path: &Path| {
+            let file = std::fs::File::open(path).unwrap();
+            file.set_modified(old).unwrap();
+        };
+        for name in ["12-0", "12-1", "34-0", "notes", "12-x"] {
+            let folder = dir.path().join(name);
+            std::fs::create_dir(&folder).unwrap();
+            std::fs::write(folder.join("out.pdf"), "%PDF").unwrap();
+            if name != "12-1" {
+                age(&folder.join("out.pdf"));
+            }
+            if name != "34-0" {
+                age(&folder);
+            }
+        }
+        sweep(dir.path());
+        let left = |name: &str| dir.path().join(name).is_dir();
+        assert!(!left("12-0"), "a day old");
+        assert!(left("12-1"), "its PDF is new");
+        assert!(left("34-0"), "the folder is new");
+        assert!(left("notes") && left("12-x"), "not a watcher's");
+    }
 
     #[test]
     fn status_lines_and_pdf_ends() {

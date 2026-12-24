@@ -168,23 +168,65 @@ fn taskkill(pid: u32) -> std::io::Result<std::process::Child> {
         .spawn()
 }
 
-/// Kills the group when dropped, so a compile future dropped mid-pass leaves nothing running; on a Mac or Linux
-/// also when this program exits with the group still running (`unix::kill_at_exit`).
-struct GroupGuard(Option<u32>);
+/// Ends `child`, and what it starts from now on, when the job is dropped or this program ends in any way.
+#[cfg(windows)]
+pub(crate) fn ending_job(child: &tokio::process::Child) -> Option<spectrum_core::EndingJob> {
+    spectrum_core::EndingJob::holding(child)
+        .inspect_err(|e| tracing::warn!("a program isn't tied to Spectrum: {e}"))
+        .ok()
+}
+
+/// Kills the group when dropped, so a compile future dropped mid-pass leaves nothing running; also when this
+/// program ends with the group still running: on a Mac or Linux when it exits (`unix::kill_at_exit`), on Windows
+/// however it ends ([`ending_job`]).
+struct GroupGuard {
+    pid: Option<u32>,
+    #[cfg(windows)]
+    job: Option<spectrum_core::EndingJob>,
+}
 
 impl GroupGuard {
-    fn new(pid: Option<u32>) -> Self {
+    fn new(child: &tokio::process::Child) -> Self {
+        let pid = child.id();
         #[cfg(unix)]
         if let Some(pid) = pid {
             unix::kill_at_exit(pid);
         }
-        Self(pid)
+        Self {
+            pid,
+            #[cfg(windows)]
+            job: ending_job(child),
+        }
+    }
+
+    /// Kills the program and what it started; the program is still waited for.
+    fn kill(&mut self) {
+        #[cfg(windows)]
+        if self.job.take().is_some() {
+            self.pid = None;
+        }
+        if let Some(pid) = self.pid {
+            kill_group(pid);
+        }
+    }
+
+    /// The program ended by itself: what it left running goes too. Its number may be another's by now, which
+    /// taskkill would end.
+    fn ended(mut self) {
+        if cfg!(windows) {
+            self.pid = None;
+        }
     }
 }
 
 impl Drop for GroupGuard {
     fn drop(&mut self) {
-        if let Some(pid) = self.0.take() {
+        // on Windows the job, dropped next, ends them all
+        #[cfg(windows)]
+        if self.job.is_some() {
+            return;
+        }
+        if let Some(pid) = self.pid.take() {
             #[cfg(unix)]
             {
                 kill_group(pid);
@@ -338,7 +380,7 @@ pub(crate) async fn run(
         }
     })?;
     // after the child, so it is dropped before it
-    let mut guard = GroupGuard::new(child.id());
+    let mut guard = GroupGuard::new(&child);
     if let (Some(input), Some(mut pipe)) = (spawn.stdin, child.stdin.take()) {
         // a program that never reads it closes the pipe first
         tokio::spawn(async move {
@@ -367,26 +409,22 @@ pub(crate) async fn run(
                 sink.line(&line);
                 if sink.is_full() && !timed_out {
                     timed_out = true;
-                    if let Some(pid) = guard.0 { kill_group(pid); }
+                    guard.kill();
                 }
             }
             status = child.wait() => break status,
             () = &mut deadline, if !timed_out => {
                 timed_out = true;
-                if let Some(pid) = guard.0 { kill_group(pid); }
+                guard.kill();
             }
             () = cancel.cancelled(), if !stopped => {
                 stopped = true;
-                if let Some(pid) = guard.0 { kill_group(pid); }
+                guard.kill();
             }
         }
     };
     // what it left running would hold the pipes open; the output still drains into the log
-    if cfg!(unix) {
-        drop(guard);
-    } else {
-        guard.0 = None;
-    }
+    guard.ended();
     let drain = async {
         while let Some(line) = rx.recv().await {
             sink.line(&line);

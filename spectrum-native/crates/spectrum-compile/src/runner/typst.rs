@@ -3,6 +3,7 @@
 //! [`export`] writes the other formats.
 
 mod export;
+#[cfg(unix)]
 mod on_exit;
 mod watch;
 
