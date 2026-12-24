@@ -1303,4 +1303,12 @@ The user reviews this when 3.0.0 is finished. Newest last. Each entry: what, why
 409. **Kept Typst stops when any program using it exits normally**, through a C `atexit` hook in
      `runner/typst/on_exit.rs`. The watchers sit in a static list that is never dropped, so tests, which end
      without the app's quit, left `typst watch` running for hours. The hook only tries the locks. On Windows each
-     watcher joins one kill-on-close job instead, which also covers a crash or a forced quit.
+     watcher, and each program of a compile with what it starts, is in a kill-on-close job of its own instead
+     (`spectrum_core::EndingJob`), which also covers a crash or a forced quit.
+410. **A deleted file's unsaved text is put back when a quit can't be stopped** (the Dock's Quit, logging out, a
+     restart), the one exception to 157: nobody can be asked then. (the user, 24 Dec 2026)
+411. **"Works on a copy" in place of "Isolated"** for the Windows agents that run with the user's normal access
+     (374); sandboxed ones keep the label of 373. (the user, 24 Dec 2026)
+412. **A tag's GitHub release is a draft**, published by hand once its packages are tried. (the user, 24 Dec 2026)
+413. **The Taiwan LaTeX starters print in the bundled fonts first** (Noto Serif TC; Noto Sans TC in the slides), in
+     place of 391's order. Hong Kong's keep Chiron Hei HK. (the user, 24 Dec 2026)
