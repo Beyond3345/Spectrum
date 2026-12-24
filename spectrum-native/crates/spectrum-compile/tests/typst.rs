@@ -258,7 +258,6 @@ async fn markdown_typst_goes_through_the_kept_typst_too() {
 }
 
 /// Starts a kept Typst and ends without stopping it; run by the test below in a program of its own.
-#[cfg(unix)]
 #[tokio::test]
 #[ignore = "run by a_program_that_ends_leaves_no_typst_running"]
 async fn starts_a_kept_typst_and_ends() {
@@ -274,6 +273,7 @@ async fn starts_a_kept_typst_and_ends() {
         .to_str()
         .unwrap()
         .to_owned();
+    #[cfg(unix)]
     assert!(running(&root), "no kept Typst for {root}");
     println!("kept Typst under {root}");
 }

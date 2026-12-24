@@ -1301,5 +1301,6 @@ The user reviews this when 3.0.0 is finished. Newest last. Each entry: what, why
      Microsoft's own `fxc.exe`). The three Visual C++ DLLs come from the previous release's installer, through
      `SPECTRUM_VCRUNTIME140`. The result still has to be started on a real Windows computer.
 409. **Kept Typst stops when any program using it exits normally**, through a C `atexit` hook in
-     `runner/typst/on_exit.rs` (Unix only). The watchers sit in a static list that is never dropped, so tests,
-     which end without the app's quit, left `typst watch` running for hours. The hook only tries the locks.
+     `runner/typst/on_exit.rs`. The watchers sit in a static list that is never dropped, so tests, which end
+     without the app's quit, left `typst watch` running for hours. The hook only tries the locks. On Windows each
+     watcher joins one kill-on-close job instead, which also covers a crash or a forced quit.

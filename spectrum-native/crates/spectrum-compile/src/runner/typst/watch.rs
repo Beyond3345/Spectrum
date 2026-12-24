@@ -262,7 +262,6 @@ pub(super) fn stop_at_exit() {
 }
 
 fn start(spec: &Spec<'_>, key: String) -> std::io::Result<Arc<Watcher>> {
-    super::on_exit::register();
     let dir = spec.dir.join(format!(
         "{}-{}",
         std::process::id(),
@@ -288,6 +287,7 @@ fn start(spec: &Spec<'_>, key: String) -> std::io::Result<Arc<Watcher>> {
         .kill_on_drop(true);
     process::no_window(&mut command);
     let mut child = command.spawn()?;
+    super::on_exit::tie(&child);
     let Some(stderr) = child.stderr.take() else {
         let _ = child.start_kill();
         return Err(std::io::Error::other("no output pipe"));
