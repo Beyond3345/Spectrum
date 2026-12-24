@@ -599,9 +599,19 @@ impl WorkspaceView {
         })
     }
 
+    /// A quit that can't be stopped, so nobody can be asked: files deleted outside the app whose tabs
+    /// have unsaved text are written with the rest by the [`Self::flush_now`] that follows.
+    pub fn put_back_deleted(&mut self, cx: &gpui_kit::App) {
+        for doc in &mut self.docs {
+            if doc.document.read(cx).document().is_dirty() {
+                doc.deleted = false;
+            }
+        }
+    }
+
     /// Writes every changed open file now, on this thread (quitting, leaving the project: session
     /// 10a). Returns the files that aren't saved, with why: ones that couldn't be written, and ones
-    /// deleted outside, which only Save puts back. A file still asked about ("changed on disk") is
+    /// deleted outside, which only Save or [`Self::put_back_deleted`] puts back. A file still asked about ("changed on disk") is
     /// written once a checkpoint has the text on disk.
     pub fn flush_now(&mut self, cx: &mut Context<Self>) -> Vec<(PathBuf, String)> {
         let mut failed = Vec::new();

@@ -219,6 +219,24 @@ fn quitting_says_a_file_deleted_outside_has_unsaved_text(cx: &mut TestAppContext
     );
 }
 
+/// The Dock's Quit and logging out can't be stopped: the unsaved text is put back, in its folder.
+#[gpui_kit::test]
+fn a_quit_nothing_can_stop_puts_a_deleted_files_unsaved_text_back(cx: &mut TestAppContext) {
+    let mut t = open(&[("parts/one.tex", "one\n"), ("two.tex", "two\n")], cx);
+    std::fs::remove_dir_all(t.root.join("parts")).unwrap();
+    std::fs::remove_file(t.root.join("two.tex")).unwrap();
+    t.wait("the deleted marks", |w, _| {
+        w.is_deleted(Path::new("parts/one.tex")) && w.is_deleted(Path::new("two.tex"))
+    });
+    t.type_in("parts/one.tex", "typed ");
+    t.cx.cx.update(|cx| drop(crate::quit::on_app_quit(cx)));
+    assert_eq!(t.disk("parts/one.tex"), "typed one\n");
+    assert!(
+        !t.root.join("two.tex").exists(),
+        "nothing unsaved in it: it stays deleted"
+    );
+}
+
 /// workspace-02
 #[gpui_kit::test]
 fn closing_a_file_deleted_outside_asks_about_its_unsaved_text(cx: &mut TestAppContext) {

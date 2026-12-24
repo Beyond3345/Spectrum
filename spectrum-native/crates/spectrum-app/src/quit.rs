@@ -107,9 +107,10 @@ pub fn quit(cx: &mut App) {
     }
 }
 
-/// The Dock's Quit, logging out, `cx.quit()`: write what can be written and end the compiles and
-/// LanguageTool. Nothing can stop it now.
+/// The Dock's Quit, logging out, `cx.quit()`: write what can be written, a deleted file's unsaved
+/// text too, and end the compiles and LanguageTool. Nothing can stop it now.
 pub fn on_app_quit(cx: &mut App) -> impl Future<Output = ()> + use<> {
+    each_workspace(cx, |workspace, _, cx| workspace.put_back_deleted(cx));
     let failed = flush_all(cx);
     if !failed.is_empty() {
         tracing::error!(?failed, "quitting: changes weren't saved");
